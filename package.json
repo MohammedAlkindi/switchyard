@@ -12,6 +12,7 @@
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p scripts/tsconfig.json",
-    "benchmark": "node --experimental-strip-types scripts/benchmark-harness.ts"
+    "benchmark": "node --experimental-strip-types scripts/benchmark-harness.ts",
+    "check:workflows": "node scripts/check-workflows.mjs"
   }
 }

@@ -4,17 +4,22 @@ on:
   push:
     tags: ['v*']
 
-permissions:
-  contents: read
-  id-token: write
+# No default permissions. Each job asks for what it needs.
+permissions: {}
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # npm publish --provenance signs with the OIDC token.
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -57,5 +62,7 @@ jobs:
         if: steps.registry.outputs.published == 'false'
         working-directory: packages/switchyard
         run: npm publish --provenance --access public
+        # NODE_AUTH_TOKEN can be dropped once npm Trusted Publishing is
+        # configured for this package on npmjs.com.
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
