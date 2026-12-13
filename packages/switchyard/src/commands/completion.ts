@@ -22,6 +22,7 @@ const COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ['exec', 'run a command inside an agent worktree'],
   ['merge', 'merge an agent branch into the current branch and clean up'],
   ['undo', 'roll back the last fleet merge'],
+  ['trust', 'approve the commands .fleetrc.json configures'],
   ['pr', 'push an agent branch and open a pull request via gh'],
   ['remove', 'remove an agent worktree'],
   ['clean', 'remove fully merged agents'],

@@ -6,6 +6,7 @@ import { getMainRepoRoot, gitAt, revParseOid, uncommittedFiles, verifyBranch } f
 import { withLock } from '../lib/lock.js';
 import { runShell } from '../lib/proc.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
+import { assertHooksTrusted } from '../lib/trust.js';
 import { assertValidationResultClean } from '../lib/validation.js';
 
 export interface ValidateOptions {
@@ -38,9 +39,10 @@ export interface ValidateAllResult {
 /**
  * Run the configured `validate` command inside an agent's worktree and record
  * the outcome on the agent's state entry, pinned to the branch tip. The record
- * is what `fleet list` displays and what `fleet merge` trusts — a tip that
- * already passed is not re-run at merge time — so it is only ever written for
- * a clean worktree: a dirty tree would certify content the commit doesn't have.
+ * is what `fleet list` displays. `fleet merge` does not rely on it: the state
+ * file is writable by every agent worktree, so merge runs the command itself.
+ * The record is only ever written for a clean worktree: a dirty tree would
+ * certify content the commit doesn't have.
  *
  * A failing command is a result (recorded, reported, exit 1 at the CLI), not
  * an exception; only infrastructure problems throw.
@@ -65,12 +67,14 @@ async function validateLocked(
   const git = gitAt(repoRoot);
   const state = readState(repoRoot);
   const record = getAgent(state, name);
-  const command = readConfig(repoRoot).validate;
+  const config = readConfig(repoRoot);
+  const command = config.validate;
   if (!command) {
     throw new FleetError(
       `No "validate" command configured. Add e.g. {"validate": "npm test"} to ${CONFIG_FILE}.`,
     );
   }
+  assertHooksTrusted(repoRoot, config, 'validate');
   await verifyBranch(git, record.branch, 'Agent');
 
   const abs = worktreeAbsPath(repoRoot, record);
@@ -122,11 +126,13 @@ async function validateLocked(
 export async function validateAll(options: ValidateOptions = {}): Promise<ValidateAllResult> {
   const repoRoot = await getMainRepoRoot(options.cwd ?? process.cwd());
   return withLock(repoRoot, 'validate', async () => {
-    if (!readConfig(repoRoot).validate) {
+    const config = readConfig(repoRoot);
+    if (!config.validate) {
       throw new FleetError(
         `No "validate" command configured. Add e.g. {"validate": "npm test"} to ${CONFIG_FILE}.`,
       );
     }
+    assertHooksTrusted(repoRoot, config, 'validate');
     const names = Object.keys(readState(repoRoot).agents).sort();
     const result: ValidateAllResult = { validated: [], failed: [] };
     if (names.length === 0) {

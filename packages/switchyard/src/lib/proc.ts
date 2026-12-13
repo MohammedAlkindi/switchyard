@@ -22,13 +22,14 @@ export function runFile(
   file: string,
   args: string[],
   cwd: string,
-  opts: { quiet?: boolean } = {},
+  opts: { quiet?: boolean; env?: NodeJS.ProcessEnv } = {},
 ): Promise<number> {
   return new Promise((resolve) => {
     const child = spawnChild(file, args, {
       cwd,
       shell: false,
       stdio: opts.quiet ? 'ignore' : 'inherit',
+      ...(opts.env ? { env: opts.env } : {}),
     });
     child.on('error', () => resolve(-1));
     child.on('close', (code) => resolve(code ?? 1));

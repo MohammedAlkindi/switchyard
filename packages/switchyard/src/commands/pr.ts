@@ -1,6 +1,6 @@
 import { FleetError } from '../lib/errors.js';
 import { dim, ok } from '../lib/format.js';
-import { getMainRepoRoot, gitAt, verifyBranch } from '../lib/git.js';
+import { getMainRepoRoot, gitAt, hardenedGitEnv, verifyBranch } from '../lib/git.js';
 import { runFile } from '../lib/proc.js';
 import { getAgent, readState } from '../lib/state.js';
 
@@ -66,7 +66,8 @@ export async function pr(name: string, options: PrOptions = {}): Promise<PrResul
   if (options.draft) args.push('--draft');
 
   console.log(dim(`$ ${ghBin} ${args.join(' ')}`));
-  const exitCode = await runFile(ghBin, args, repoRoot);
+  // gh runs git itself; give it the same inert fsmonitor and hooks settings.
+  const exitCode = await runFile(ghBin, args, repoRoot, { env: hardenedGitEnv() });
   if (exitCode !== 0) {
     throw new FleetError(
       `gh pr create failed (exit ${exitCode}). The branch was pushed — ` +

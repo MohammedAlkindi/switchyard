@@ -1,11 +1,56 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { devNull } from 'node:os';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import type { SimpleGit } from 'simple-git';
 import { FleetError } from './errors.js';
 
-export function gitAt(dir: string): SimpleGit {
-  return simpleGit({ baseDir: dir });
+/**
+ * Config forced onto every git command fleet runs.
+ *
+ * Linked worktrees share the main repository's `.git/config` and hooks
+ * directory, so any process in any agent worktree can write them. Without
+ * this, a planted `core.fsmonitor` command runs on the operator's next
+ * `fleet list`, and a planted hook runs on `fleet sync` or `fleet merge`.
+ * Command-scope config wins over every file, so these values hold whatever
+ * the repository says.
+ *
+ * Hooks are off for fleet's own git calls. An operator who wants their hooks
+ * to run sets FLEET_GIT_HOOKS=1 in their own environment, which no repository
+ * file can do for them.
+ */
+export function hardenedGitConfig(env: NodeJS.ProcessEnv = process.env): string[] {
+  const config = ['core.fsmonitor=false'];
+  if (env['FLEET_GIT_HOOKS'] !== '1') config.push(`core.hooksPath=${devNull}`);
+  return config;
+}
+
+/**
+ * The same overrides as environment variables, for child processes that run
+ * git themselves (`gh`).
+ */
+export function hardenedGitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const entries = hardenedGitConfig(env);
+  const base = Number.parseInt(env['GIT_CONFIG_COUNT'] ?? '0', 10);
+  const start = Number.isInteger(base) && base > 0 ? base : 0;
+  const out: NodeJS.ProcessEnv = { ...env, GIT_CONFIG_COUNT: String(start + entries.length) };
+  entries.forEach((entry, i) => {
+    const eq = entry.indexOf('=');
+    out[`GIT_CONFIG_KEY_${start + i}`] = entry.slice(0, eq);
+    out[`GIT_CONFIG_VALUE_${start + i}`] = entry.slice(eq + 1);
+  });
+  return out;
+}
+
+/** A simple-git handle with the hardened config applied. Use this, never `simpleGit()`. */
+export function gitAt(dir?: string): SimpleGit {
+  return simpleGit({
+    ...(dir === undefined ? {} : { baseDir: dir }),
+    config: hardenedGitConfig(),
+    // simple-git refuses these keys by default because they can run code. We
+    // set them only to the inert values above.
+    unsafe: { allowUnsafeFsMonitor: true, allowUnsafeHooksPath: true },
+  });
 }
 
 /**
@@ -16,7 +61,7 @@ export function gitAt(dir: string): SimpleGit {
 export async function getMainRepoRoot(cwd: string): Promise<string> {
   let out: string;
   try {
-    out = await simpleGit({ baseDir: cwd }).raw([
+    out = await gitAt(cwd).raw([
       'rev-parse',
       '--path-format=absolute',
       '--show-toplevel',
@@ -42,6 +87,69 @@ export async function getMainRepoRoot(cwd: string): Promise<string> {
     return path.resolve(path.dirname(commonDir));
   }
   return path.resolve(toplevel);
+}
+
+/**
+ * Repository-level config keys that make git run a command or load config
+ * from somewhere else. Subsection names are matched loosely on purpose.
+ */
+const EXECUTION_CONFIG_KEYS: RegExp[] = [
+  /^core\.(fsmonitor|hookspath|sshcommand|editor|pager|askpass|gitproxy|alternaterefscommand)$/,
+  /^sequence\.editor$/,
+  /^diff\.external$/,
+  /^diff\..+\.(textconv|command)$/,
+  /^filter\..+\.(clean|smudge|process)$/,
+  /^merge\..+\.driver$/,
+  /^credential\.(.+\.)?helper$/,
+  /^gpg\.(.+\.)?program$/,
+  /^pager\..+$/,
+  /^alias\..+$/,
+  /^include\.path$/,
+  /^includeif\..+\.path$/,
+  /^remote\..+\.(receivepack|uploadpack)$/,
+  /^url\..+\.(insteadof|pushinsteadof)$/,
+  /^uploadpack\.packobjectshook$/,
+  /^protocol\.ext\.allow$/,
+  /^submodule\..+\.update$/,
+  /^(mergetool|difftool)\..+\.cmd$/,
+];
+
+const BOOLEAN_VALUES = new Set(['', 'true', 'false', 'yes', 'no', 'on', 'off', '1', '0']);
+
+/**
+ * Keys in the repository's own config (shared `.git/config` and per-worktree
+ * config) that can run commands. Every agent worktree can write that file, so
+ * a key the operator did not set is worth a look. `FLEET_ALLOW_GIT_CONFIG`
+ * (comma-separated key names) accepts keys the operator knows are theirs.
+ */
+export async function executionConfigKeys(
+  repoRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string[]> {
+  const allowed = new Set(
+    (env['FLEET_ALLOW_GIT_CONFIG'] ?? '')
+      .split(',')
+      .map((k) => k.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const out = await gitAt(repoRoot).raw(['config', '--list', '--show-scope', '-z']);
+  // -z output: scope NUL key LF value NUL, repeated.
+  const tokens = out.split('\0');
+  const found = new Set<string>();
+  for (let i = 0; i + 1 < tokens.length; i += 2) {
+    const scope = tokens[i];
+    if (scope !== 'local' && scope !== 'worktree') continue;
+    const entry = tokens[i + 1] ?? '';
+    const nl = entry.indexOf('\n');
+    const key = (nl === -1 ? entry : entry.slice(0, nl)).toLowerCase();
+    const value = nl === -1 ? '' : entry.slice(nl + 1);
+    if (allowed.has(key)) continue;
+    if (!EXECUTION_CONFIG_KEYS.some((re) => re.test(key))) continue;
+    // A boolean core.fsmonitor selects git's built-in daemon, not a command.
+    if (key === 'core.fsmonitor' && BOOLEAN_VALUES.has(value.trim().toLowerCase())) continue;
+    found.add(key);
+  }
+  return [...found].sort();
 }
 
 export async function branchExists(git: SimpleGit, branch: string): Promise<boolean> {

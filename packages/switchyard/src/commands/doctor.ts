@@ -1,12 +1,12 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { simpleGit } from 'simple-git';
 import type { SimpleGit } from 'simple-git';
 import { dim, fail, ok, relativeTime, warn } from '../lib/format.js';
 import {
   atLeast,
   currentBranch,
   defaultBaseBranch,
+  executionConfigKeys,
   getMainRepoRoot,
   gitAt,
   gitVersion,
@@ -34,6 +34,7 @@ export interface DoctorCheck {
     | 'git-version'
     | 'conflict-prediction'
     | 'repository'
+    | 'git-config'
     | 'lock'
     | 'undo-record'
     | 'state-file'
@@ -76,7 +77,7 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
   checks.push(await checkGitVersion());
 
   {
-    const v = await gitVersion(simpleGit());
+    const v = await gitVersion(gitAt());
     const capable = v !== null && atLeast(v, MERGE_TREE_MIN);
     checks.push({
       name: 'conflict-prediction',
@@ -100,6 +101,32 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
       fixed: false,
     });
     return finish(checks, options.json ?? false);
+  }
+
+  // --- shared git config -----------------------------------------------------
+  // Agent worktrees share .git/config with the main repository. Fleet's own
+  // git calls neutralise fsmonitor and hooks, but plain `git` in this
+  // repository still honours every key, so surface the ones that run commands.
+  try {
+    const keys = await executionConfigKeys(repoRoot);
+    checks.push({
+      name: 'git-config',
+      ok: keys.length === 0,
+      detail:
+        keys.length === 0
+          ? 'no repository config that runs commands'
+          : `repository config can run commands: ${keys.join(', ')}. ` +
+            'Any agent worktree can write these. Remove the ones you did not set ' +
+            '(`git config --unset <key>`), or list your own in FLEET_ALLOW_GIT_CONFIG',
+      fixed: false,
+    });
+  } catch (err) {
+    checks.push({
+      name: 'git-config',
+      ok: false,
+      detail: `could not read repository config: ${err instanceof Error ? err.message : String(err)}`,
+      fixed: false,
+    });
   }
 
   // --- mutation lock ---------------------------------------------------------
@@ -297,7 +324,7 @@ function finish(checks: DoctorCheck[], json: boolean): DoctorResult {
 }
 
 async function checkGitVersion(): Promise<DoctorCheck> {
-  const version = await simpleGit().version();
+  const version = await gitAt().version();
   if (!version.installed) {
     return { name: 'git-version', ok: false, detail: 'git is not installed or not on PATH', fixed: false };
   }

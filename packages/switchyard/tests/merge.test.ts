@@ -280,32 +280,34 @@ describe('fleet merge validation gate', () => {
     expect(record?.ok).toBe(false);
   });
 
-  it('trusts a passing record at the tip instead of re-running the command', async () => {
+  it('does not trust a passing record at the tip: the command runs and its failure refuses', async () => {
     await spawn('alice', { cwd: repo.root });
     await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
-    // The configured command would fail if it ran; the seeded passing record
-    // for this exact tip and command means it must not run.
+    // state.json is writable by every agent worktree, so a recorded pass for
+    // this exact tip and command must not stand in for running the command.
     configureValidate(FAIL);
     const tip = await revParseOid(gitAt(repo.root), 'fleet/alice');
     seedValidation('alice', { commit: tip ?? '', ok: true, command: FAIL });
+
+    await expect(merge('alice', { cwd: repo.root })).rejects.toThrow(/validate failed \(exit 1\)/);
+
+    expect(existsSync(path.join(repo.root, 'feature.txt'))).toBe(false);
+    expect(readState(repo.root).agents['alice']?.validation?.ok).toBe(false);
+  });
+
+  it('re-runs past a failing record at the tip: a now-passing command merges', async () => {
+    await spawn('alice', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
+    // The record is advisory in both directions. What decides the merge is
+    // the command's result at merge time.
+    configureValidate(PASS);
+    const tip = await revParseOid(gitAt(repo.root), 'fleet/alice');
+    seedValidation('alice', { commit: tip ?? '', ok: false, command: PASS });
 
     const result = await merge('alice', { cwd: repo.root });
 
     expect(result).toMatchObject({ branch: 'fleet/alice', into: 'main' });
     expect(existsSync(path.join(repo.root, 'feature.txt'))).toBe(true);
-  });
-
-  it('refuses a failing record at the tip without re-running', async () => {
-    await spawn('alice', { cwd: repo.root });
-    await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
-    // The configured command would pass if it ran; the seeded failing record
-    // must refuse the merge on its own — same commit, same command, same answer.
-    configureValidate(PASS);
-    const tip = await revParseOid(gitAt(repo.root), 'fleet/alice');
-    seedValidation('alice', { commit: tip ?? '', ok: false, command: PASS });
-
-    await expect(merge('alice', { cwd: repo.root })).rejects.toThrow(/Validation failed at the tip/);
-    expect(existsSync(path.join(repo.root, 'feature.txt'))).toBe(false);
   });
 
   it('re-runs when the record is stale (tip moved on)', async () => {

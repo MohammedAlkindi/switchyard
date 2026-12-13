@@ -129,14 +129,36 @@ certify a commit, regardless of its exit code, so no result is recorded. A
 command that commits its changes and leaves the worktree clean is supported;
 the tip is re-resolved after the run and that new commit is recorded.
 
-`fleet merge` consumes the record rather than duplicating the run: a passing
-record at the tip for the currently configured command is trusted and the
-command is not re-run; a failing record at the tip refuses immediately — same
-commit, same command, same answer; a missing or stale record is run and
-recorded on the spot. `preMerge` is unrelated and still runs at merge time:
-`validate` is the recorded, skippable gate, `preMerge` the always-run hook.
-The distinction is what lets an agent (or CI) make the fleet green *before*
-merge time without merge losing any protection.
+`fleet merge` does not rely on the record. `.fleet/state.json` is writable by
+every agent worktree, so a recorded pass proves nothing about the commit, and
+merge runs the `validate` command itself at the tip every time, then records
+the outcome. The record is what `fleet list` shows, and what tells an agent
+(or CI) whether the fleet is green before merge time. `preMerge` still runs at
+merge time as well.
+
+## Trust boundary
+
+Worktrees isolate working directories. They are not a security boundary: every
+agent worktree shares the main repository's `.git` directory and can reach
+`.fleet/` and `.fleetrc.json`. Fleet therefore treats all of them as input it
+does not trust:
+
+- Every git command fleet runs forces `core.fsmonitor=false` and an empty hooks
+  path, so a command or hook planted in the shared `.git` does not run on the
+  operator's `fleet list`, `fleet sync` or `fleet merge`. Set
+  `FLEET_GIT_HOOKS=1` in your own environment to let your hooks run.
+- `fleet doctor` lists repository config keys that can run commands
+  (`git-config` check). Plain `git` in the repository still honours them.
+- The shell commands in `.fleetrc.json` (`postSpawn`, `preMerge`, `validate`)
+  run only after `fleet trust` has approved exactly those commands for that
+  repository. The approval is a hash stored under the operator's home
+  directory, and any change to a command needs a new approval.
+  `FLEET_TRUST_HOOKS=1` waives it for scripted use.
+- `fleet merge` re-runs validation, and `fleet undo` checks its record against
+  the merge commit and the branch reflog before moving the branch back.
+
+None of this stops an agent that runs as the same OS user with no sandbox from
+doing harm directly. Separate OS users or containers are the real boundary.
 
 ## Undo model
 

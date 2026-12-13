@@ -19,6 +19,7 @@ import { remove } from './commands/remove.js';
 import { spawn } from './commands/spawn.js';
 import { status } from './commands/status.js';
 import { sync, syncAll } from './commands/sync.js';
+import { trust } from './commands/trust.js';
 import { undo } from './commands/undo.js';
 import { validate, validateAll } from './commands/validate.js';
 import { watch } from './commands/watch.js';
@@ -242,6 +243,17 @@ program
   .command('undo')
   .description('roll back the last fleet merge: branch pointer, agent branch, worktree, state')
   .action(() => run(() => undo()));
+
+program
+  .command('trust')
+  .description('show the shell commands .fleetrc.json configures and approve them for this repository')
+  .option('--check', 'report whether they are approved without approving; exits 1 if not')
+  .action((opts: { check?: boolean }) =>
+    run(async () => {
+      const result = await trust(opts);
+      if (!result.trusted) process.exitCode = 1;
+    }),
+  );
 
 program
   .command('doctor')

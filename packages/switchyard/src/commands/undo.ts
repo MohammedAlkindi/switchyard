@@ -9,13 +9,16 @@ import {
   deleteRef,
   getMainRepoRoot,
   gitAt,
+  isMergedInto,
   resetHardTo,
   revParseOid,
   uncommittedFiles,
 } from '../lib/git.js';
+import type { SimpleGit } from 'simple-git';
 import { withLock } from '../lib/lock.js';
 import { readState, worktreeAbsPath, writeState } from '../lib/state.js';
 import { clearUndoRecord, readUndoRecord, UNDO_BRANCH_REF, UNDO_HEAD_REF } from '../lib/undo.js';
+import type { UndoRecord } from '../lib/undo.js';
 
 export interface UndoOptions {
   cwd?: string;
@@ -37,6 +40,30 @@ export interface UndoResult {
 export async function undo(options: UndoOptions = {}): Promise<UndoResult> {
   const repoRoot = await getMainRepoRoot(options.cwd ?? process.cwd());
   return withLock(repoRoot, 'undo', () => undoLocked(repoRoot));
+}
+
+/**
+ * Whether `headBefore` really is where the target branch stood before the
+ * recorded merge, judged from git history instead of the record alone.
+ */
+async function recordMatchesMerge(git: SimpleGit, record: UndoRecord): Promise<boolean> {
+  // "Already up to date": nothing moved, so the reset is a no-op.
+  if (record.headBefore === record.headAfter) return true;
+
+  const line = (await git.raw(['rev-list', '--parents', '-n', '1', record.headAfter])).trim();
+  const parents = line.split(/\s+/).slice(1);
+  if (parents.length >= 2) {
+    // A real merge commit names both sides itself.
+    return parents[0] === record.headBefore && parents[1] === record.branchTip;
+  }
+
+  // Fast-forward: the target simply moved to the agent's tip.
+  if (record.headAfter !== record.branchTip) return false;
+  if (!(await isMergedInto(git, record.headBefore, record.headAfter))) return false;
+  // The branch reflog's previous entry is the pre-merge commit. When there is
+  // no reflog to consult, the ancestry check above is all git can offer.
+  const previous = await revParseOid(git, `${record.into}@{1}`);
+  return previous === null || previous === record.headBefore;
 }
 
 async function undoLocked(repoRoot: string): Promise<UndoResult> {
@@ -71,6 +98,17 @@ async function undoLocked(repoRoot: string): Promise<UndoResult> {
     throw new FleetError(
       'History moved since the merge: HEAD is no longer the recorded post-merge commit.\n' +
         'Undo would discard newer work — refusing. Revert manually if you still need to.',
+    );
+  }
+
+  // undo.json and the undo refs live where every agent worktree can write
+  // them, so agreeing with each other proves nothing. Check the record
+  // against what the merge commit itself says before resetting to it.
+  if (!(await recordMatchesMerge(git, record))) {
+    throw new FleetError(
+      'The undo record does not match the merge it claims to undo: its pre-merge commit is not ' +
+        `where ${record.into} was before the merge.\n` +
+        'Refusing to reset. Delete .fleet/undo.json to discard the record, and revert manually if needed.',
     );
   }
 

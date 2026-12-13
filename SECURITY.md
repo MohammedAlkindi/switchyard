@@ -28,9 +28,10 @@ the reports that matter most are:
 - Switchyard writing or deleting files outside `.fleet/` and the repository it
   manages, without an explicit flag asking for it;
 - any way a crafted repository (state file, worktree layout, or config) can
-  make Switchyard execute commands the user didn't intend — note that
-  `.fleetrc.json` hooks (`postSpawn`, `preMerge`) run shell commands by
-  design; the trust boundary is the repository the user chose to work in.
+  make Switchyard execute commands the user didn't intend. `.fleetrc.json`
+  commands (`postSpawn`, `preMerge`, `validate`) run shell commands by design,
+  but only after the operator approves them with `fleet trust`. Worktrees are
+  not a security boundary; see "Trust boundary" in `docs/architecture.md`.
 
 A missed collision in `fleet check` is a correctness bug, not a vulnerability —
 please file a regular issue for those.

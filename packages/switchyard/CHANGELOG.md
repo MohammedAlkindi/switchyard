@@ -37,6 +37,34 @@ this package.
 - Semantic checks read all blobs through one `git cat-file --batch` process
   instead of one `git show` per file.
 
+### Security
+
+- Fleet's own git commands no longer run code planted in the shared `.git`.
+  Agent worktrees share the main repository's config and hooks directory, so a
+  `core.fsmonitor` command ran on the operator's next `fleet list` and a
+  planted hook ran on `fleet sync` and `fleet merge`. Every git call fleet makes
+  now forces `core.fsmonitor=false` and an empty hooks path.
+  **Behaviour change:** your own git hooks no longer run during fleet commands
+  unless you set `FLEET_GIT_HOOKS=1`.
+- `fleet merge` always runs the `validate` command at the agent's tip. A pass
+  recorded in `.fleet/state.json` used to skip the run, and any agent could
+  write that record. **Behaviour change:** validation runs at merge time even
+  after `fleet validate` passed.
+- `fleet undo` checks its record against the merge commit's parents and the
+  branch reflog before moving the branch back. A rewritten `undo.json` and undo
+  ref could point that reset at any commit.
+- New `fleet trust`. The shell commands in `.fleetrc.json` (`postSpawn`,
+  `preMerge`, `validate`) run only after the operator approves exactly those
+  commands for that repository. **Behaviour change:** run `fleet trust` once per
+  repository, and again after changing a command; `FLEET_TRUST_HOOKS=1` waives
+  it for scripted use.
+- `fleet doctor` has a `git-config` check that lists repository config keys
+  able to run commands. `FLEET_ALLOW_GIT_CONFIG` accepts keys you set yourself.
+- The gateway requires a random per-start bearer token on every route, sends no
+  CORS headers, checks the Host header, caps request bodies and applies its
+  rate limit and audit log. `fleet gateway` writes the token to
+  `.fleet/gateway-token`, and `fleet spawn --gateway` points `.env.fleet` at it.
+
 ### Fixed
 
 - The CLI no longer imports `typescript` at startup. It is a devDependency, so
