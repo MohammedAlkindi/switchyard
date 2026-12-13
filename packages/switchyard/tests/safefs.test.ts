@@ -55,11 +55,20 @@ describe('writeFileAtomic', () => {
     expect(readdirSync(dir.name)).toEqual(['token']);
   });
 
-  it('refuses to replace a link to a directory, and writes nothing through it', () => {
+  it('never writes through a link to a directory at the file name', () => {
     const file = path.join(dir.name, 'token');
     linkDir(elsewhere.name, file);
 
-    expect(() => writeFileAtomic(file, 'secret\n')).toThrow(/Refusing to replace/);
+    // A Windows junction cannot be replaced by a rename, so the write is
+    // refused. A POSIX symlink is replaced by the new file. Either way
+    // nothing lands in the directory the link pointed at.
+    if (process.platform === 'win32') {
+      expect(() => writeFileAtomic(file, 'secret\n')).toThrow(/Refusing to replace/);
+    } else {
+      writeFileAtomic(file, 'secret\n');
+      expect(readFileSync(file, 'utf8')).toBe('secret\n');
+      expect(isLink(file)).toBe(false);
+    }
     expect(readdirSync(elsewhere.name)).toEqual([]);
   });
 
