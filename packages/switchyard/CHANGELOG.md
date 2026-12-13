@@ -122,6 +122,8 @@ this package.
   from names other agents wrote, strings and lists are capped, and the tool
   descriptions say those names are data, not instructions. This narrows a
   prompt-injection channel; it does not judge whether a name is hostile.
+- `simple-git` 3.36 to 4.3.0, which clears the advisories `npm audit` reported
+  against the runtime dependencies.
 - The gateway requires a random per-start bearer token on every route, sends no
   CORS headers, checks the Host header, caps request bodies and applies its
   rate limit and audit log. `fleet gateway` writes the token to

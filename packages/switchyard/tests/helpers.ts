@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
@@ -97,7 +98,7 @@ export async function commitFileAt(
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && CHILD_ENV_KEYS.has(key.toUpperCase())) env[key] = value;
   }
-  const git = simpleGit({ baseDir: repoDir }).env(env);
-  await git.add([file]);
-  await git.commit(message);
+  // Plain git: simple-git 4 refuses GIT_AUTHOR_DATE in a task environment.
+  execFileSync('git', ['add', '--', file], { cwd: repoDir, env });
+  execFileSync('git', ['commit', '-q', '-m', message], { cwd: repoDir, env });
 }
