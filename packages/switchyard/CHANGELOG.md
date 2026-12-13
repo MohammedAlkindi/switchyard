@@ -39,13 +39,50 @@ this package.
 
 ### Security
 
-- Fleet's own git commands no longer run code planted in the shared `.git`.
-  Agent worktrees share the main repository's config and hooks directory, so a
-  `core.fsmonitor` command ran on the operator's next `fleet list` and a
-  planted hook ran on `fleet sync` and `fleet merge`. Every git call fleet makes
-  now forces `core.fsmonitor=false` and an empty hooks path.
+- Fleet's own git commands no longer run a `core.fsmonitor` command or a git
+  hook planted in the shared `.git`. Agent worktrees share the main
+  repository's config and hooks directory, so a `core.fsmonitor` command ran on
+  the operator's next `fleet list` and a planted hook ran on `fleet sync` and
+  `fleet merge`. Every git call fleet makes now forces `core.fsmonitor=false`
+  and an empty hooks path.
   **Behaviour change:** your own git hooks no longer run during fleet commands
-  unless you set `FLEET_GIT_HOOKS=1`.
+  unless you set `FLEET_GIT_HOOKS=1`, and then only after `fleet trust` has
+  approved the hook files; a changed hook file needs a new approval.
+- Fleet stops before running git while the repository's config holds other
+  keys that run commands and that you have not approved: filter and merge
+  drivers, `diff.external` and textconv, `core.sshCommand`, credential helpers,
+  `gpg.program`, URL rewrites, `include.path`, git-lfs transfer agents and a
+  remote that names a transport helper. Per-worktree config files are read
+  too, and an include is approved together with a hash of the file it names.
+  These keys cannot all be neutralised by overriding them, because their names
+  are open-ended, so fleet refuses and names the keys. `fleet doctor` and
+  `fleet trust` still run, so you can see and settle it; shell completion and
+  the gateway's path lookup also skip the check and run no other git command.
+  `fleet merge` checks again after the `validate` and `preMerge` commands have
+  run.
+- Fleet refuses to run git inside an agent worktree whose `.git` is not the
+  link `git worktree add` wrote. An agent owns that file; replaced with a
+  directory or pointed elsewhere, it made `git status` and `git diff` read a
+  private config with filter and diff commands of the agent's choosing.
+  **Behaviour change:** a repository with such a key (for example
+  `git lfs install --local`, or a per-repository `core.sshCommand`) needs
+  `fleet trust` once, and again when a value changes.
+  This is a list of known keys and a check before use. It does not cover
+  submodule config, includes nested inside a conditionally included file, a
+  key git adds later, a remote URL repointed at another ordinary server, or a
+  process that rewrites the config between the check and the git command.
+- Fleet no longer writes through links in `.fleet/`. The state file, the undo
+  record, the gateway token and `.env.fleet` were written to fixed names that
+  any agent could replace with a symlink or hard link, so the next write
+  overwrote the file it pointed at, and for the token put the token in it.
+  They are now written to a new, unpredictably named file and renamed into
+  place. Writes, the lock and the `fleet doctor --fix` sweep of leftover
+  directories refuse when `.fleet` or `.fleet/worktrees` is a link to
+  somewhere else; the sweep used to delete whatever such a link pointed at.
+  `fleet init` refuses a file or parent directory that links out of the
+  repository, `fleet spawn` skips a `copyOnSpawn` entry that is a symlink in
+  the new worktree, and the `.fleet/` ignore entry is not appended through a
+  link.
 - `fleet merge` always runs the `validate` command at the agent's tip. A pass
   recorded in `.fleet/state.json` used to skip the run, and any agent could
   write that record. **Behaviour change:** validation runs at merge time even
@@ -56,14 +93,22 @@ this package.
 - New `fleet trust`. The shell commands in `.fleetrc.json` (`postSpawn`,
   `preMerge`, `validate`) run only after the operator approves exactly those
   commands for that repository. **Behaviour change:** run `fleet trust` once per
-  repository, and again after changing a command; `FLEET_TRUST_HOOKS=1` waives
-  it for scripted use.
-- `fleet doctor` has a `git-config` check that lists repository config keys
-  able to run commands. `FLEET_ALLOW_GIT_CONFIG` accepts keys you set yourself.
-- The gateway requires a random per-start bearer token on every route, sends no
-  CORS headers, checks the Host header, caps request bodies and applies its
-  rate limit and audit log. `fleet gateway` writes the token to
-  `.fleet/gateway-token`, and `fleet spawn --gateway` points `.env.fleet` at it.
+  repository, and again after changing a command. For scripted use, set
+  `FLEET_TRUST_HOOKS` to the fingerprint `fleet trust --check` prints to
+  approve exactly those commands; `FLEET_TRUST_HOOKS=1` waives the check for
+  everything and prints a notice each time it is relied on. The approval lives
+  in your home directory: it holds against an agent confined to its worktree,
+  not against a process that can write anywhere as you. It approves the
+  command line, not the code that command runs: `npm test` still runs the
+  agent's tests.
+- `fleet doctor` has a `git-config` check that sorts repository config keys
+  able to run commands into unapproved, approved, overridden by fleet and not
+  read by fleet. `FLEET_ALLOW_GIT_CONFIG` accepts a key by name, whatever its
+  value; `fleet trust` approves the value too.
+- A base branch recorded in `.fleet/state.json` that git would read as an
+  option, or that is not a valid ref name, is reported as a corrupted state
+  file that `fleet doctor --fix` rebuilds. `fleet spawn` refuses such a name
+  from `--from` or `defaultBase` before it creates anything.
 - `fleet exec` passes each token to the program as typed. `$(...)`, backticks
   and `$VAR` in a token no longer expand on POSIX shells, and a `"` inside a
   token can no longer end the quoting on cmd.exe, including through `.cmd`
@@ -77,6 +122,10 @@ this package.
   from names other agents wrote, strings and lists are capped, and the tool
   descriptions say those names are data, not instructions. This narrows a
   prompt-injection channel; it does not judge whether a name is hostile.
+- The gateway requires a random per-start bearer token on every route, sends no
+  CORS headers, checks the Host header, caps request bodies and applies its
+  rate limit and audit log. `fleet gateway` writes the token to
+  `.fleet/gateway-token`, and `fleet spawn --gateway` points `.env.fleet` at it.
 
 ### Fixed
 

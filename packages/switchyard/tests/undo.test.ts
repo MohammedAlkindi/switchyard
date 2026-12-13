@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { merge } from '../src/commands/merge.js';
@@ -58,18 +58,27 @@ describe('fleet undo', () => {
     const headBefore = await revParseOid(gitAt(repo.root), 'HEAD');
     await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
 
-    // A leftover temp directory makes the atomic state write fail only after
-    // Git has merged and cleanup has removed the worktree and branch.
-    const blockedStateTemp = `${statePath(repo.root)}.tmp`;
-    mkdirSync(blockedStateTemp);
+    // Make the state write fail only after Git has merged and cleanup has
+    // removed the worktree and branch: a preMerge command, which runs after
+    // merge has read the state, swaps state.json for a directory. The state
+    // write refuses to replace a directory.
+    const stateFile = statePath(repo.root);
+    const keptState = `${stateFile}.keep`;
+    const swap =
+      "const fs=require('fs');fs.renameSync('../../state.json','../../state.json.keep');fs.mkdirSync('../../state.json')";
+    writeFileSync(
+      path.join(repo.root, '.fleetrc.json'),
+      `${JSON.stringify({ preMerge: `node -e "${swap}"` })}\n`,
+    );
 
-    await expect(merge('alice', { cwd: repo.root })).rejects.toThrow();
+    await expect(merge('alice', { cwd: repo.root })).rejects.toThrow(/Refusing to replace/);
     expect(await revParseOid(gitAt(repo.root), 'HEAD')).not.toBe(headBefore);
     expect(await branchExists(gitAt(repo.root), 'fleet/alice')).toBe(false);
     expect(existsSync(worktreePath(repo.root, 'alice'))).toBe(false);
     expect(readUndoRecord(repo.root)).not.toBeNull();
 
-    rmSync(blockedStateTemp, { recursive: true });
+    rmSync(stateFile, { recursive: true });
+    renameSync(keptState, stateFile);
     const result = await undo({ cwd: repo.root });
 
     expect(result).toMatchObject({ restoredBranch: true, restoredWorktree: true });

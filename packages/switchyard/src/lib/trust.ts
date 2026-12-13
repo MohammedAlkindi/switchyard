@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import path from 'node:path';
 import { CONFIG_FILE } from './config.js';
 import type { FleetConfig } from './config.js';
 import { FleetError } from './errors.js';
+import { dim } from './format.js';
+import { readTrustEntry, updateTrustEntry } from './truststore.js';
+
+export { trustFilePath } from './truststore.js';
 
 /**
  * Approval for the shell commands in `.fleetrc.json`.
@@ -35,35 +36,29 @@ export function hooksFingerprint(config: FleetConfig): string {
   return createHash('sha256').update(payload).digest('hex');
 }
 
-/** Where approvals are kept. FLEET_TRUST_FILE overrides it (used by tests). */
-export function trustFilePath(env: NodeJS.ProcessEnv = process.env): string {
-  return env['FLEET_TRUST_FILE'] ?? path.join(homedir(), '.switchyard', 'trusted-hooks.json');
-}
+export type HooksApproval = 'none' | 'approved' | 'pinned' | 'waived' | 'unapproved';
 
-function repoKey(repoRoot: string): string {
-  let resolved = path.resolve(repoRoot);
-  try {
-    resolved = realpathSync.native(resolved);
-  } catch {
-    // Keep the unresolved path.
-  }
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-}
-
-function readTrustStore(file: string): Record<string, string> {
-  if (!existsSync(file)) return {};
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
-    const out: Record<string, string> = {};
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value === 'string') out[key] = value;
-    }
-    return out;
-  } catch {
-    // An unreadable store approves nothing.
-    return {};
-  }
+/**
+ * How the configured commands stand with the operator.
+ *
+ * `FLEET_TRUST_HOOKS` comes from the operator's own environment, which no
+ * repository file can set. Set to the fingerprint `fleet trust --check`
+ * prints, it approves exactly those commands and nothing else (`pinned`).
+ * Set to `1` it waives the check for every repository and every command
+ * (`waived`), so fleet says so each time it relies on it.
+ */
+export function hooksApproval(
+  repoRoot: string,
+  config: FleetConfig,
+  env: NodeJS.ProcessEnv = process.env,
+): HooksApproval {
+  if (configuredHooks(config).length === 0) return 'none';
+  const fingerprint = hooksFingerprint(config);
+  if (readTrustEntry(repoRoot, env).hooks === fingerprint) return 'approved';
+  const override = env['FLEET_TRUST_HOOKS'];
+  if (override === fingerprint) return 'pinned';
+  if (override === '1') return 'waived';
+  return 'unapproved';
 }
 
 export function hooksTrusted(
@@ -71,10 +66,7 @@ export function hooksTrusted(
   config: FleetConfig,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  if (configuredHooks(config).length === 0) return true;
-  // The operator's own environment can waive the check (CI, scripted use).
-  if (env['FLEET_TRUST_HOOKS'] === '1') return true;
-  return readTrustStore(trustFilePath(env))[repoKey(repoRoot)] === hooksFingerprint(config);
+  return hooksApproval(repoRoot, config, env) !== 'unapproved';
 }
 
 /** Record approval of the current hook commands for this repository. */
@@ -83,19 +75,27 @@ export function trustHooks(
   config: FleetConfig,
   env: NodeJS.ProcessEnv = process.env,
 ): string {
-  const file = trustFilePath(env);
-  const store = readTrustStore(file);
-  store[repoKey(repoRoot)] = hooksFingerprint(config);
-  mkdirSync(path.dirname(file), { recursive: true });
-  const tmpFile = `${file}.tmp`;
-  writeFileSync(tmpFile, `${JSON.stringify(store, null, 2)}\n`, 'utf8');
-  renameSync(tmpFile, file);
-  return file;
+  return updateTrustEntry(repoRoot, { hooks: hooksFingerprint(config) }, env);
 }
+
+const waiverWarned = new Set<string>();
 
 /** Refuse to run a hook whose commands the operator has not approved. */
 export function assertHooksTrusted(repoRoot: string, config: FleetConfig, about: HookName): void {
-  if (hooksTrusted(repoRoot, config)) return;
+  const approval = hooksApproval(repoRoot, config);
+  if (approval === 'waived') {
+    // Once per repository per process: a blanket waiver should be visible.
+    if (!waiverWarned.has(repoRoot)) {
+      waiverWarned.add(repoRoot);
+      console.error(
+        dim(
+          `FLEET_TRUST_HOOKS=1: running commands from ${CONFIG_FILE} that were not approved with \`fleet trust\`.`,
+        ),
+      );
+    }
+    return;
+  }
+  if (approval !== 'unapproved') return;
   const lines = configuredHooks(config)
     .map((h) => `  ${h.name}: ${h.command}`)
     .join('\n');

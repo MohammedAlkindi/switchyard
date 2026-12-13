@@ -6,14 +6,17 @@ import {
   atLeast,
   currentBranch,
   defaultBaseBranch,
-  executionConfigKeys,
+  executionConfig,
   getMainRepoRoot,
   gitAt,
   gitVersion,
   MERGE_TREE_MIN,
   pruneWorktrees,
+  unapprovedGitConfig,
+  unapprovedGitHooks,
 } from '../lib/git.js';
 import { holdingLock, lockPath, lockStatus, withLock } from '../lib/lock.js';
+import { assertDirNotRedirected } from '../lib/safefs.js';
 import { readState, worktreeAbsPath, worktreesDir, writeState } from '../lib/state.js';
 import type { AgentRecord, FleetState } from '../lib/state.js';
 import { readUndoRecord } from '../lib/undo.js';
@@ -62,7 +65,7 @@ export async function doctor(options: DoctorOptions = {}): Promise<DoctorResult>
   if (!(options.fix ?? false)) return doctorRun(options);
   let repoRoot: string;
   try {
-    repoRoot = await getMainRepoRoot(options.cwd ?? process.cwd());
+    repoRoot = await getMainRepoRoot(options.cwd ?? process.cwd(), { skipTrustCheck: true });
   } catch {
     // Not in a repo: doctorRun's repository check reports it; nothing to lock.
     return doctorRun(options);
@@ -91,7 +94,7 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
 
   let repoRoot: string;
   try {
-    repoRoot = await getMainRepoRoot(options.cwd ?? process.cwd());
+    repoRoot = await getMainRepoRoot(options.cwd ?? process.cwd(), { skipTrustCheck: true });
     checks.push({ name: 'repository', ok: true, detail: `inside a git repository (${repoRoot})`, fixed: false });
   } catch {
     checks.push({
@@ -104,20 +107,38 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
   }
 
   // --- shared git config -----------------------------------------------------
-  // Agent worktrees share .git/config with the main repository. Fleet's own
-  // git calls neutralise fsmonitor and hooks, but plain `git` in this
-  // repository still honours every key, so surface the ones that run commands.
+  // Agent worktrees share .git/config with the main repository. Fleet refuses
+  // to run while a key its git calls would honour is unapproved; doctor is
+  // where the operator sees which keys those are.
   try {
-    const keys = await executionConfigKeys(repoRoot);
+    const entries = await executionConfig(repoRoot);
+    const unapproved = new Set((await unapprovedGitConfig(repoRoot)).map((e) => e.key));
+    const names = (list: typeof entries): string => [...new Set(list.map((e) => e.key))].join(', ');
+    const blocking = entries.filter((e) => e.effect === 'blocking');
+    const parts: string[] = [];
+    const pending = blocking.filter((e) => unapproved.has(e.key));
+    const approved = blocking.filter((e) => !unapproved.has(e.key));
+    if (pending.length > 0) {
+      parts.push(
+        `runs commands and is not approved: ${names(pending)}. Fleet commands stop until you ` +
+          'remove what you did not set (`git config --unset <key>`) or approve the values with `fleet trust`',
+      );
+    }
+    if (approved.length > 0) parts.push(`approved with fleet trust: ${names(approved)}`);
+    const overridden = entries.filter((e) => e.effect === 'overridden');
+    if (overridden.length > 0) parts.push(`set, but overridden in fleet's own git calls: ${names(overridden)}`);
+    const unused = entries.filter((e) => e.effect === 'unused');
+    if (unused.length > 0) parts.push(`not read by fleet's git calls (plain git still honours them): ${names(unused)}`);
+    const hooks = await unapprovedGitHooks(repoRoot);
+    if (hooks !== null) {
+      parts.push(
+        `FLEET_GIT_HOOKS=1 and these hook files are not approved: ${hooks.files.map((f) => f.name).join(', ')} in ${hooks.dir}`,
+      );
+    }
     checks.push({
       name: 'git-config',
-      ok: keys.length === 0,
-      detail:
-        keys.length === 0
-          ? 'no repository config that runs commands'
-          : `repository config can run commands: ${keys.join(', ')}. ` +
-            'Any agent worktree can write these. Remove the ones you did not set ' +
-            '(`git config --unset <key>`), or list your own in FLEET_ALLOW_GIT_CONFIG',
+      ok: pending.length === 0 && hooks === null,
+      detail: parts.length === 0 ? 'no repository config that runs commands' : parts.join('; '),
       fixed: false,
     });
   } catch (err) {
@@ -231,6 +252,9 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
   let orphanCount = 0;
   let orphansFixed = 0;
   const wtDir = worktreesDir(repoRoot);
+  // --fix deletes leftover directories found here. If .fleet or .fleet/worktrees
+  // is a link, "here" is somewhere else: refuse instead of sweeping it.
+  if (existsSync(wtDir)) assertDirNotRedirected(wtDir, repoRoot);
   const entries = existsSync(wtDir) ? readdirSync(wtDir, { withFileTypes: true }) : [];
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;

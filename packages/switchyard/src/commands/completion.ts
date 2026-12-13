@@ -53,7 +53,8 @@ export async function completion(shell: string, options: CompletionOptions = {})
   // list is just empty.
   let agents: string[] = [];
   try {
-    const repoRoot = await getMainRepoRoot(options.cwd ?? process.cwd());
+    // Reads state only; completion must stay quiet and run no git with repo config.
+    const repoRoot = await getMainRepoRoot(options.cwd ?? process.cwd(), { skipTrustCheck: true });
     agents = Object.keys(readState(repoRoot).agents).sort();
   } catch {
     agents = [];

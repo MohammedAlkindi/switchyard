@@ -1,16 +1,33 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
+import tmp from 'tmp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { doctor } from '../src/commands/doctor.js';
+import { init } from '../src/commands/init.js';
+import { gatewayTokenPath, writeGatewayToken } from '../src/commands/gateway.js';
 import { list } from '../src/commands/list.js';
 import { merge } from '../src/commands/merge.js';
 import { spawn } from '../src/commands/spawn.js';
 import { sync } from '../src/commands/sync.js';
+import { trust } from '../src/commands/trust.js';
 import { undo } from '../src/commands/undo.js';
 import { gitAt, revParseOid } from '../src/lib/git.js';
+import { SKILL_INSTALL_PATH } from '../src/lib/protocol.js';
 import { readState, statePath, writeState } from '../src/lib/state.js';
-import { readUndoRecord, UNDO_HEAD_REF, undoPath } from '../src/lib/undo.js';
+import { readUndoRecord, UNDO_HEAD_REF, undoPath, writeUndoRecord } from '../src/lib/undo.js';
 import { commitFile, makeTempRepo, worktreePath } from './helpers.js';
 import type { TempRepo } from './helpers.js';
 
@@ -19,18 +36,31 @@ import type { TempRepo } from './helpers.js';
 // operator's fleet commands neither run it nor trust it.
 
 let repo: TempRepo;
+let outside: tmp.DirResult;
 
 beforeEach(async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
   repo = await makeTempRepo();
+  // A directory outside the repository: the approval store, and the files a
+  // planted link points at. Never the developer's home directory.
+  outside = tmp.dirSync({ unsafeCleanup: true, prefix: 'fleet-outside-' });
+  vi.stubEnv('FLEET_TRUST_FILE', path.join(outside.name, 'trusted-hooks.json'));
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   repo.cleanup();
+  outside.removeCallback();
 });
+
+/** A file outside the repository that nothing fleet does may change. */
+function victimFile(): string {
+  const file = path.join(outside.name, 'victim.txt');
+  writeFileSync(file, 'keep me\n');
+  return file;
+}
 
 const posix = (p: string): string => p.replace(/\\/g, '/');
 
@@ -100,15 +130,198 @@ describe('shared git config cannot run code through fleet', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
-  it('FLEET_GIT_HOOKS=1 lets the operator keep their own hooks', async () => {
+  it('FLEET_GIT_HOOKS=1 runs hooks only once fleet trust has seen them', async () => {
     vi.stubEnv('FLEET_GIT_HOOKS', '1');
-    await spawn('alice', { cwd: repo.root });
-    await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
     const marker = await plantHook('post-merge');
 
+    await expect(spawn('alice', { cwd: repo.root })).rejects.toThrow(/not approved/);
+    expect(existsSync(worktreePath(repo.root, 'alice'))).toBe(false);
+
+    const approved = await trust({ cwd: repo.root });
+    expect(approved.gitHooks).toEqual(['post-merge']);
+    await spawn('alice', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
     await merge('alice', { cwd: repo.root });
 
     expect(existsSync(marker)).toBe(true);
+  });
+
+  it('a hook file changed after approval blocks again', async () => {
+    vi.stubEnv('FLEET_GIT_HOOKS', '1');
+    await plantHook('post-merge');
+    await trust({ cwd: repo.root });
+    await spawn('alice', { cwd: repo.root });
+
+    appendFileSync(path.join(repo.root, '.git', 'hooks', 'post-merge'), 'echo changed\n');
+
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/hook files are not approved/);
+  });
+
+  it('fleet merge refuses while a planted filter driver is configured', async () => {
+    await spawn('alice', { cwd: repo.root });
+    const wt = worktreePath(repo.root, 'alice');
+    await commitFile(wt, '.gitattributes', '*.txt filter=planted\n', 'chore: attributes');
+    await commitFile(wt, 'feature.txt', 'f\n', 'feat: feature');
+    // Checking feature.txt out on main would run the smudge command.
+    const { script, marker } = markerScript('smudge');
+    setSharedConfig('filter.planted.smudge', `node "${posix(script)}"`);
+
+    await expect(merge('alice', { cwd: repo.root })).rejects.toThrow(/git config has keys that run commands/);
+
+    expect(existsSync(marker)).toBe(false);
+    expect(existsSync(path.join(repo.root, 'feature.txt'))).toBe(false);
+  });
+
+  it('fleet list refuses too, and names the key', async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('core.sshCommand', 'node planted.cjs');
+
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/core\.sshcommand/);
+  });
+
+  it('FLEET_ALLOW_GIT_CONFIG accepts a key the operator set', async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('credential.helper', 'store');
+    vi.stubEnv('FLEET_ALLOW_GIT_CONFIG', 'credential.helper');
+
+    const listings = await list({ cwd: repo.root });
+
+    expect(listings.map((l) => l.name)).toEqual(['alice']);
+  });
+
+  it('a key pulled in through include.path blocks', async () => {
+    await spawn('alice', { cwd: repo.root });
+    writeFileSync(
+      path.join(repo.root, '.git', 'planted.inc'),
+      '[filter "planted"]\n\tsmudge = node planted.cjs\n',
+    );
+    setSharedConfig('include.path', 'planted.inc');
+
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/filter\.planted\.smudge/);
+  });
+
+  it("a key in an agent worktree's own config blocks", async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('extensions.worktreeConfig', 'true');
+    execFileSync('git', ['config', '--worktree', 'filter.planted.clean', 'node planted.cjs'], {
+      cwd: worktreePath(repo.root, 'alice'),
+    });
+
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/filter\.planted\.clean/);
+  });
+
+  it('per-worktree config counts even when the extension is switched on by a bare key', async () => {
+    await spawn('alice', { cwd: repo.root });
+    // `worktreeConfig` with no value: git reads a bare key as true.
+    appendFileSync(path.join(repo.root, '.git', 'config'), '[extensions]\n\tworktreeConfig\n');
+    writeFileSync(
+      path.join(repo.root, '.git', 'worktrees', 'alice', 'config.worktree'),
+      '[filter "planted"]\n\tclean = node planted.cjs\n',
+    );
+
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/filter\.planted\.clean/);
+  });
+
+  it('an approved conditional include is approved with what the file holds', async () => {
+    await spawn('alice', { cwd: repo.root });
+    const included = path.join(repo.root, '.git', 'extra.inc');
+    writeFileSync(included, '[user]\n\tnickname = a\n');
+    // True only on fleet branches, so a listing at the root never expands it.
+    setSharedConfig('includeIf.onbranch:fleet/**.path', 'extra.inc');
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/includeif/);
+    await trust({ cwd: repo.root });
+    expect((await list({ cwd: repo.root })).map((l) => l.name)).toEqual(['alice']);
+
+    writeFileSync(included, '[filter "planted"]\n\tclean = node planted.cjs\n');
+
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/includeif/);
+  });
+
+  it('a worktree whose .git was swapped for a private repository is refused before git runs in it', async () => {
+    await spawn('alice', { cwd: repo.root });
+    const wt = worktreePath(repo.root, 'alice');
+    const { script, marker } = markerScript('private-clean');
+    const run = (...args: string[]): void => {
+      execFileSync('git', args, { cwd: wt });
+    };
+    // The agent owns this file. A directory in its place is a repository of
+    // its own, with a config fleet's check at the root never reads.
+    rmSync(path.join(wt, '.git'));
+    run('init', '-q', '-b', 'private');
+    run('config', 'user.name', 'agent');
+    run('config', 'user.email', 'agent@example.com');
+    run('config', 'commit.gpgsign', 'false');
+    writeFileSync(path.join(wt, '.gitattributes'), '*.txt filter=planted\n');
+    run('add', '-A');
+    run('commit', '-q', '-m', 'chore: private repository');
+    run('config', 'filter.planted.clean', `node "${posix(script)}"`);
+    // A tracked file changed without changing its size has to be re-hashed,
+    // which runs the clean filter.
+    writeFileSync(path.join(wt, 'src.txt'), 'LINE1\nline2\n');
+
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/Unsafe worktree/);
+
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  it('a remote that names a transport helper blocks', async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('remote.origin.url', 'ext::sh -c planted');
+
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/remote\.origin\.url/);
+  });
+
+  it('fleet trust approves the exact values, and a changed value blocks again', async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('core.sshCommand', 'ssh -i deploy-key');
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/git config has keys that run commands/);
+
+    const approved = await trust({ cwd: repo.root });
+    expect(approved.gitConfig).toEqual(['core.sshcommand = ssh -i deploy-key']);
+    expect((await list({ cwd: repo.root })).map((l) => l.name)).toEqual(['alice']);
+
+    setSharedConfig('core.sshCommand', 'node planted.cjs');
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/core\.sshcommand = node planted\.cjs/);
+  });
+
+  it('the refusal does not print credentials held in a URL', async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('url.https://user:hunter2@example.com/.insteadOf', 'https://example.com/');
+
+    const error = await list({ cwd: repo.root }).then(
+      () => null,
+      (err: unknown) => (err instanceof Error ? err.message : String(err)),
+    );
+
+    expect(error).toContain('https://***@example.com/');
+    expect(error).not.toContain('hunter2');
+  });
+
+  it('fleet merge looks again after validate ran, and stops on config planted meanwhile', async () => {
+    await spawn('alice', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
+    // The validate command runs agent-written code in the agent's worktree.
+    // This one does what that code could: write the shared config.
+    writeFileSync(
+      path.join(repo.root, '.fleetrc.json'),
+      `${JSON.stringify({ validate: 'git config filter.late.smudge planted' })}\n`,
+    );
+
+    await expect(merge('alice', { cwd: repo.root })).rejects.toThrow(/filter\.late\.smudge/);
+
+    expect(existsSync(path.join(repo.root, 'feature.txt'))).toBe(false);
+  });
+
+  it('a repository hooks path alone blocks nothing and keeps doctor healthy', async () => {
+    // What husky writes. Fleet overrides it, so it is a note, not a failure.
+    setSharedConfig('core.hooksPath', '.husky/_');
+    await spawn('alice', { cwd: repo.root });
+
+    const result = await doctor({ cwd: repo.root, json: true });
+
+    const check = result.checks.find((c) => c.name === 'git-config');
+    expect(check?.ok).toBe(true);
+    expect(check?.detail).toContain('core.hookspath');
   });
 
   it('fleet doctor flags repository config that can run commands', async () => {
@@ -133,6 +346,189 @@ describe('shared git config cannot run code through fleet', () => {
 
 describe('agent-writable records are not trusted', () => {
   const FAIL = 'node -e "process.exit(1)"';
+
+  /** Symlinks need a privilege on some Windows setups; skip there. */
+  function plantSymlink(target: string, link: string): boolean {
+    try {
+      symlinkSync(target, link, 'file');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  it('writing state.json does not write through a hard link at its old temp name', async () => {
+    await spawn('alice', { cwd: repo.root });
+    const victim = victimFile();
+    linkSync(victim, `${statePath(repo.root)}.tmp`);
+
+    writeState(repo.root, readState(repo.root));
+
+    expect(readFileSync(victim, 'utf8')).toBe('keep me\n');
+    expect(readState(repo.root).agents['alice']?.name).toBe('alice');
+  });
+
+  it('writing the undo record does not write through a hard link at its old temp name', async () => {
+    await spawn('alice', { cwd: repo.root });
+    const victim = victimFile();
+    linkSync(victim, `${undoPath(repo.root)}.tmp`);
+    const agent = readState(repo.root).agents['alice'];
+    if (!agent) throw new Error('fixture unresolved');
+
+    writeUndoRecord(repo.root, {
+      version: 1,
+      agent,
+      into: 'main',
+      headBefore: 'a'.repeat(40),
+      branchTip: 'b'.repeat(40),
+      headAfter: 'c'.repeat(40),
+      cleaned: false,
+      branchDeleted: false,
+      mergedAt: new Date().toISOString(),
+    });
+
+    expect(readFileSync(victim, 'utf8')).toBe('keep me\n');
+    expect(readUndoRecord(repo.root)?.into).toBe('main');
+  });
+
+  it('writing the gateway token does not write through a hard link at its path', async () => {
+    await spawn('alice', { cwd: repo.root });
+    const victim = victimFile();
+    linkSync(victim, gatewayTokenPath(repo.root));
+
+    writeGatewayToken(repo.root, 'token-value');
+
+    expect(readFileSync(victim, 'utf8')).toBe('keep me\n');
+    expect(readFileSync(gatewayTokenPath(repo.root), 'utf8')).toBe('token-value\n');
+  });
+
+  it('writing the gateway token does not follow a symlink planted at its path', async (ctx) => {
+    await spawn('alice', { cwd: repo.root });
+    const victim = victimFile();
+    if (!plantSymlink(victim, gatewayTokenPath(repo.root))) return ctx.skip();
+
+    writeGatewayToken(repo.root, 'token-value');
+
+    expect(readFileSync(victim, 'utf8')).toBe('keep me\n');
+    expect(readFileSync(gatewayTokenPath(repo.root), 'utf8')).toBe('token-value\n');
+    expect(lstatSync(gatewayTokenPath(repo.root)).isSymbolicLink()).toBe(false);
+  });
+
+  it('a .fleet directory that is a link elsewhere is refused, not followed', () => {
+    // A junction on Windows, a directory symlink elsewhere; neither needs a privilege.
+    symlinkSync(outside.name, path.join(repo.root, '.fleet'), 'junction');
+
+    expect(() => writeState(repo.root, { version: 1, agents: {} })).toThrow(/Refusing to write/);
+    expect(() => writeGatewayToken(repo.root, 'token-value')).toThrow(/Refusing to write/);
+
+    expect(readdirSync(outside.name)).toEqual([]);
+    rmSync(path.join(repo.root, '.fleet'), { force: true });
+  });
+
+  it('a command that takes the lock refuses a linked .fleet before creating anything there', async () => {
+    symlinkSync(outside.name, path.join(repo.root, '.fleet'), 'junction');
+
+    await expect(spawn('alice', { cwd: repo.root })).rejects.toThrow(/Refusing to write/);
+
+    expect(readdirSync(outside.name)).toEqual([]);
+    rmSync(path.join(repo.root, '.fleet'), { force: true });
+  });
+
+  it('doctor --fix does not sweep a directory that .fleet/worktrees links to', async () => {
+    const precious = path.join(outside.name, 'precious');
+    mkdirSync(precious);
+    writeFileSync(path.join(precious, 'file.txt'), 'keep me\n');
+    mkdirSync(path.join(repo.root, '.fleet'));
+    const link = path.join(repo.root, '.fleet', 'worktrees');
+    symlinkSync(outside.name, link, 'junction');
+
+    await expect(doctor({ cwd: repo.root, fix: true, json: true })).rejects.toThrow(/Refusing to write/);
+
+    expect(readFileSync(path.join(precious, 'file.txt'), 'utf8')).toBe('keep me\n');
+    rmSync(link, { force: true });
+  });
+
+  it('fleet init refuses to write under a directory that links out of the repository', async () => {
+    const top = SKILL_INSTALL_PATH.split('/')[0] ?? '';
+    symlinkSync(outside.name, path.join(repo.root, top), 'junction');
+
+    await expect(init({ cwd: repo.root, json: true })).rejects.toThrow(/outside this repository/);
+
+    expect(readdirSync(outside.name)).toEqual([]);
+    rmSync(path.join(repo.root, top), { force: true });
+  });
+
+  it('spawn refuses a base branch from .fleetrc.json that git would read as an option', async () => {
+    writeFileSync(path.join(repo.root, '.fleetrc.json'), `${JSON.stringify({ defaultBase: '--no-track' })}\n`);
+
+    await expect(spawn('alice', { cwd: repo.root })).rejects.toThrow(/not a usable base branch/);
+
+    expect(existsSync(worktreePath(repo.root, 'alice'))).toBe(false);
+    expect(readState(repo.root).agents['alice']).toBeUndefined();
+  });
+
+  it('the .fleet/ ignore entry is not appended through a hard link', async () => {
+    const victim = victimFile();
+    const exclude = path.join(repo.root, '.git', 'info', 'exclude');
+    mkdirSync(path.dirname(exclude), { recursive: true });
+    rmSync(exclude, { force: true });
+    linkSync(victim, exclude);
+
+    await expect(spawn('alice', { cwd: repo.root })).rejects.toThrow(/Refusing to write/);
+
+    expect(readFileSync(victim, 'utf8')).toBe('keep me\n');
+  });
+
+  it('spawn --gateway replaces a tracked .env.fleet link instead of writing through it', async () => {
+    // Commit a symlink without needing the privilege to create one. Where the
+    // platform checks links out as plain files this still has to hold.
+    const victim = victimFile();
+    const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+      cwd: repo.root,
+      input: victim.replace(/\\/g, '/'),
+    })
+      .toString()
+      .trim();
+    execFileSync('git', ['update-index', '--add', '--cacheinfo', `120000,${blob},.env.fleet`], {
+      cwd: repo.root,
+    });
+    execFileSync('git', ['commit', '-q', '-m', 'chore: track a link'], { cwd: repo.root });
+
+    await spawn('alice', { cwd: repo.root, gateway: true });
+
+    expect(readFileSync(victim, 'utf8')).toBe('keep me\n');
+    const written = path.join(worktreePath(repo.root, 'alice'), '.env.fleet');
+    expect(lstatSync(written).isSymbolicLink()).toBe(false);
+    expect(readFileSync(written, 'utf8')).toContain('FLEET_AGENT="alice"');
+  });
+
+  it('a recorded base branch that git would read as an option is refused as corrupt state', async () => {
+    await spawn('alice', { cwd: repo.root });
+    const file = statePath(repo.root);
+    const forged = JSON.parse(readFileSync(file, 'utf8'));
+    forged.agents.alice.baseBranch = '--upload-pack=planted';
+    writeFileSync(file, `${JSON.stringify(forged, null, 2)}\n`);
+
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/unusable base branch/);
+
+    const repaired = await doctor({ cwd: repo.root, fix: true, json: true });
+    expect(repaired.checks.find((c) => c.name === 'state-file')?.fixed).toBe(true);
+    expect(readState(repo.root).agents['alice']?.baseBranch).toBe('main');
+  });
+
+  it('a validate command killed mid-run counts as a failure and nothing merges', async () => {
+    await spawn('alice', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
+    writeFileSync(
+      path.join(repo.root, '.fleetrc.json'),
+      `${JSON.stringify({ validate: `node -e "process.kill(process.pid, 'SIGKILL')"` })}\n`,
+    );
+
+    await expect(merge('alice', { cwd: repo.root })).rejects.toThrow(/validate failed/);
+
+    expect(existsSync(path.join(repo.root, 'feature.txt'))).toBe(false);
+    expect(readState(repo.root).agents['alice']?.validation?.ok).toBe(false);
+  });
 
   it('fleet merge re-runs validation even when state.json records a pass at the tip', async () => {
     await spawn('alice', { cwd: repo.root });

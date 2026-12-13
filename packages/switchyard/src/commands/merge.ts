@@ -3,6 +3,7 @@ import { readConfig } from '../lib/config.js';
 import { FleetError } from '../lib/errors.js';
 import { dim, ok, plural, warn } from '../lib/format.js';
 import {
+  assertRepoTrusted,
   currentBranch,
   deleteBranch,
   deleteRef,
@@ -204,6 +205,11 @@ async function mergeLocked(
       'Could not resolve HEAD or the agent branch; refusing to merge without undo state.',
     );
   }
+  // The validate and preMerge commands just ran agent-written code in the
+  // agent's worktree. Look at the shared config again before the merge that
+  // checks files out on the target branch.
+  await assertRepoTrusted(repoRoot);
+
   clearUndoRecord(repoRoot);
   await updateRef(git, UNDO_HEAD_REF, headBefore);
   await updateRef(git, UNDO_BRANCH_REF, branchTip);

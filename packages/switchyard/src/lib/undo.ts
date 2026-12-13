@@ -1,5 +1,6 @@
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { writeFileAtomic } from './safefs.js';
 import { fleetDir } from './state.js';
 import type { AgentRecord } from './state.js';
 
@@ -43,12 +44,10 @@ export function readUndoRecord(repoRoot: string): UndoRecord | null {
 }
 
 export function writeUndoRecord(repoRoot: string, record: UndoRecord): void {
-  const file = undoPath(repoRoot);
-  const tmpFile = `${file}.tmp`;
   // Write-then-rename, same as state.json: a crash mid-write can't leave a
-  // half-written record that `fleet undo` would then act on.
-  writeFileSync(tmpFile, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
-  renameSync(tmpFile, file);
+  // half-written record that `fleet undo` would then act on, and a link left
+  // at the file's name is replaced, not followed.
+  writeFileAtomic(undoPath(repoRoot), `${JSON.stringify(record, null, 2)}\n`, { root: repoRoot });
 }
 
 export function clearUndoRecord(repoRoot: string): void {

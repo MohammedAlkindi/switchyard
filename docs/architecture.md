@@ -90,7 +90,7 @@ Switchyard also writes `.fleet/` into `.git/info/exclude` (not `.gitignore`) on 
   commit got this exact result". Doctor rebuilds drop it — it is re-derivable
   by re-running `fleet validate`.
 
-Writes go through a write-then-rename (`state.json.tmp` → `state.json`) in `src/lib/state.ts`, so a crash mid-write can't corrupt the file. Commands tolerate drift between state and reality (a manually deleted worktree shows as `worktree missing` in `fleet list`; a manually deleted branch becomes a `fleet clean` candidate) rather than crashing — and `fleet doctor --fix` actively repairs drift: it rebuilds a corrupted `state.json` from real `git worktree list` output, adopts orphaned worktrees back into state, removes leftover non-worktree directories under `.fleet/worktrees/`, and prunes entries whose worktree is gone (branches are never deleted by doctor). Rebuilt entries carry re-derived `baseBranch`/`createdAt` values, not the originals.
+Writes go through a write-then-rename (a new, randomly named temp file → `state.json`) in `src/lib/safefs.ts`, so a crash mid-write can't corrupt the file and a link left at either name is not followed. Commands tolerate drift between state and reality (a manually deleted worktree shows as `worktree missing` in `fleet list`; a manually deleted branch becomes a `fleet clean` candidate) rather than crashing — and `fleet doctor --fix` actively repairs drift: it rebuilds a corrupted `state.json` from real `git worktree list` output, adopts orphaned worktrees back into state, removes leftover non-worktree directories under `.fleet/worktrees/`, and prunes entries whose worktree is gone (branches are never deleted by doctor). Rebuilt entries carry re-derived `baseBranch`/`createdAt` values, not the originals.
 
 Persisted agent identity is treated as a safety boundary, not trusted as an
 arbitrary filesystem location or branch. Every record must resolve to the
@@ -144,21 +144,79 @@ agent worktree shares the main repository's `.git` directory and can reach
 does not trust:
 
 - Every git command fleet runs forces `core.fsmonitor=false` and an empty hooks
-  path, so a command or hook planted in the shared `.git` does not run on the
-  operator's `fleet list`, `fleet sync` or `fleet merge`. Set
-  `FLEET_GIT_HOOKS=1` in your own environment to let your hooks run.
-- `fleet doctor` lists repository config keys that can run commands
-  (`git-config` check). Plain `git` in the repository still honours them.
+  path, so a `core.fsmonitor` command or a hook planted in the shared `.git`
+  does not run on the operator's `fleet list`, `fleet sync` or `fleet merge`.
+  `FLEET_GIT_HOOKS=1` in your own environment lets hooks run again, but only
+  the hook files `fleet trust` has approved; a changed file blocks until it is
+  approved again.
+- Other config keys also run commands: filter and merge drivers,
+  `diff.external` and textconv, `core.sshCommand`, credential helpers,
+  `gpg.program`, URL rewrites, `include.path`, git-lfs transfer agents, a
+  remote that names a transport helper. Their names are open-ended, so they
+  cannot all be overridden. Instead every command resolves the repository
+  through one function (`getMainRepoRoot` in `src/lib/git.ts`) that lists the
+  repository's own config and the per-worktree config files, and refuses
+  while a key fleet's git calls would honour is not approved. `fleet trust`
+  approves the keys together with their values; for an include, the value
+  carries a hash of the included file. `fleet merge` repeats the check after
+  `validate` and `preMerge` have run, because those run agent-written code.
+  `fleet doctor` (`git-config` check) and `fleet trust` skip the check so the
+  operator can see and settle it. Shell completion and the gateway's path
+  lookup skip it too and run no other git command.
+- Fleet runs `git status`, `git diff` and `git merge` inside agent worktrees.
+  Git finds its repository through `<worktree>/.git`, a file the agent owns,
+  so `worktreeAbsPath` (`src/lib/state.ts`) accepts a worktree only when that
+  file is the gitfile `git worktree add` wrote: it must name an entry of this
+  repository's `.git/worktrees/`, whose `commondir` leads back here. A
+  directory in its place would be a private repository with its own config.
 - The shell commands in `.fleetrc.json` (`postSpawn`, `preMerge`, `validate`)
   run only after `fleet trust` has approved exactly those commands for that
   repository. The approval is a hash stored under the operator's home
-  directory, and any change to a command needs a new approval.
-  `FLEET_TRUST_HOOKS=1` waives it for scripted use.
+  directory, and any change to a command needs a new approval. For scripted
+  use, `FLEET_TRUST_HOOKS=<fingerprint>` approves exactly the commands with
+  that fingerprint (`fleet trust --check` prints it). `FLEET_TRUST_HOOKS=1`
+  waives the check for every repository and command, and fleet prints a
+  notice when it relies on it.
 - `fleet merge` re-runs validation, and `fleet undo` checks its record against
   the merge commit and the branch reflog before moving the branch back.
+- Files under `.fleet/` are written through `writeFileAtomic`
+  (`src/lib/safefs.ts`): the content goes to a new file with an unpredictable
+  name, opened so the call fails if anything is already there, and is renamed
+  into place. A symlink or hard link left at the file's name is replaced, not
+  followed. A `.fleet` that is itself a link to another directory is refused
+  by those writes, by the lock, and by the `fleet doctor --fix` sweep of
+  leftover directories. The lock file itself is created with an exclusive
+  create, which does not follow a link either.
 
-None of this stops an agent that runs as the same OS user with no sandbox from
-doing harm directly. Separate OS users or containers are the real boundary.
+What this does not do:
+
+- It is a list of known keys and a check before use. A key git adds later, the
+  config of a submodule, includes nested inside a conditionally included
+  file, and a process that rewrites the config, a hook or a worktree's `.git`
+  between fleet's check and the git command are not covered.
+- A remote URL repointed at another ordinary server is not flagged. `fleet pr`
+  pushes to the remote the config names.
+- With `FLEET_GIT_HOOKS=1` the approval covers the hook files in the hooks
+  directory as seen from the main checkout when the command starts. A
+  repository-relative hooks path (husky) is resolved per worktree, and a
+  hook file that the merge itself changes runs in its new form.
+- Approving `validate` or `preMerge` approves the command line. The code it
+  runs comes from the agent's branch.
+- `FLEET_ALLOW_GIT_CONFIG` accepts a key by name whatever its value, so a key
+  listed there can be repointed by an agent.
+- The approval store is in the operator's home directory. That keeps it from
+  an agent confined to its worktree, for example by a vendor sandbox. It does
+  not keep it from a process that runs as the same OS user and writes where
+  it likes; such a process can approve its own commands, or skip fleet and do
+  the harm directly.
+- `validate` and `preMerge` run code from the agent's branch with the
+  operator's permissions. That is their purpose. A hung command holds the
+  fleet lock until it is stopped; a command that is killed or cannot start
+  counts as a failure and nothing merges. There is no timeout.
+- Reads are not guarded: fleet reads `.fleet/state.json` through whatever is at
+  that name. The content is agent-writable either way and is validated.
+
+Separate OS users or containers are the real boundary.
 
 ## Undo model
 

@@ -1,6 +1,6 @@
 import { spawn as spawnProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { FleetError } from '../lib/errors.js';
 import { bold, dim, ok, warn } from '../lib/format.js';
 import { getMainRepoRoot } from '../lib/git.js';
+import { writeFileAtomic } from '../lib/safefs.js';
 
 export interface GatewayOptions {
   port?: number;
@@ -28,13 +29,16 @@ export function gatewayTokenPath(repoRoot: string): string {
 
 /** Write the token to `.fleet/gateway-token`, readable by the owner only where the OS allows. */
 export function writeGatewayToken(repoRoot: string, token: string): string {
-  const file = gatewayTokenPath(repoRoot);
-  return writeTokenFile(file, token);
+  return writeTokenFile(gatewayTokenPath(repoRoot), token, repoRoot);
 }
 
-function writeTokenFile(file: string, token: string): string {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, `${token}\n`, { encoding: 'utf8', mode: 0o600 });
+/**
+ * `.fleet/` is agent-writable, so the token is never written through whatever
+ * sits at the file's name: a planted symlink or hard link would otherwise
+ * send the token into, and overwrite, a file of the agent's choosing.
+ */
+function writeTokenFile(file: string, token: string, root?: string): string {
+  writeFileAtomic(file, `${token}\n`, { mode: 0o600, ...(root === undefined ? {} : { root }) });
   try {
     chmodSync(file, 0o600);
   } catch {
@@ -123,7 +127,8 @@ export async function findCortexAiDir(startDir?: string): Promise<string> {
 
   // Try from repo root
   try {
-    const repoRoot = await getMainRepoRoot(startDir ?? process.cwd());
+    // Path lookup only; no further git command runs from here.
+    const repoRoot = await getMainRepoRoot(startDir ?? process.cwd(), { skipTrustCheck: true });
     const monorepoPath = path.join(repoRoot, 'packages', 'cortexai');
     if (existsSync(monorepoPath)) {
       return monorepoPath;
@@ -137,17 +142,18 @@ export async function findCortexAiDir(startDir?: string): Promise<string> {
   );
 }
 
-async function tokenFileFor(startDir?: string): Promise<string> {
+async function tokenFileFor(startDir?: string): Promise<{ file: string; root?: string }> {
   try {
-    return gatewayTokenPath(await getMainRepoRoot(startDir ?? process.cwd()));
+    const root = await getMainRepoRoot(startDir ?? process.cwd(), { skipTrustCheck: true });
+    return { file: gatewayTokenPath(root), root };
   } catch {
-    return path.join(os.homedir(), '.switchyard', 'gateway-token');
+    return { file: path.join(os.homedir(), '.switchyard', 'gateway-token') };
   }
 }
 
 async function readSavedToken(startDir?: string): Promise<string | undefined> {
   try {
-    return readFileSync(await tokenFileFor(startDir), 'utf8').trim() || undefined;
+    return readFileSync((await tokenFileFor(startDir)).file, 'utf8').trim() || undefined;
   } catch {
     return undefined;
   }
@@ -178,7 +184,8 @@ export async function gateway(opts: GatewayOptions = {}): Promise<void> {
   const cortexDir = await findCortexAiDir(opts.cwd);
 
   const token = generateGatewayToken();
-  const tokenFile = writeTokenFile(await tokenFileFor(opts.cwd), token);
+  const target = await tokenFileFor(opts.cwd);
+  const tokenFile = writeTokenFile(target.file, token, target.root);
 
   console.log(bold('Starting Switchyard Fleet Gateway (CortexAI Proxy)...'));
   console.log(`  Directory: ${cortexDir}`);

@@ -30,8 +30,16 @@ the reports that matter most are:
 - any way a crafted repository (state file, worktree layout, or config) can
   make Switchyard execute commands the user didn't intend. `.fleetrc.json`
   commands (`postSpawn`, `preMerge`, `validate`) run shell commands by design,
-  but only after the operator approves them with `fleet trust`. Worktrees are
-  not a security boundary; see "Trust boundary" in `docs/architecture.md`.
+  but only after the operator approves them with `fleet trust`. The same
+  approval covers repository git config keys that run commands and, with
+  `FLEET_GIT_HOOKS=1`, git hook files;
+- Switchyard writing through a symlink, hard link or junction placed under
+  `.fleet/`.
+
+Worktrees are not a security boundary. An agent that is not sandboxed runs as
+the operator, and can do directly what these checks stop fleet from doing on
+its behalf. "Trust boundary" in `docs/architecture.md` lists what is and is
+not covered.
 
 A missed collision in `fleet check` is a correctness bug, not a vulnerability —
 please file a regular issue for those.

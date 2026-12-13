@@ -1,9 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { CONFIG_FILE } from '../lib/config.js';
+import { FleetError } from '../lib/errors.js';
 import { ensureFleetExcluded, getMainRepoRoot, isFleetExcluded } from '../lib/git.js';
 import { bold, dim, fail, ok, warn } from '../lib/format.js';
 import { withLock } from '../lib/lock.js';
+import { isLink } from '../lib/safefs.js';
 import {
   AGENTS_BLOCK,
   AGENTS_MD_FILE,
@@ -46,8 +48,45 @@ const STARTER_CONFIG = `{
 }
 `;
 
+/**
+ * A symlink inside the repository is a choice people make (AGENTS.md pointing
+ * at CLAUDE.md), so it is followed. One that leaves the repository is not.
+ */
+function assertLinkStaysInside(file: string, repoRoot: string): void {
+  const root = realpathSync.native(repoRoot);
+  const inside = (target: string): boolean => {
+    const relative = path.relative(root, target);
+    return !relative.startsWith('..') && !path.isAbsolute(relative);
+  };
+  // A linked directory on the way (a tracked `.claude` pointing elsewhere)
+  // redirects the write just as a linked file does.
+  let dir = path.dirname(file);
+  while (!existsSync(dir)) dir = path.dirname(dir);
+  const realDir = realpathSync.native(dir);
+  if (!inside(realDir)) {
+    throw new FleetError(
+      `Refusing to write ${file}: ${dir} resolves to ${realDir}, outside this repository. Remove the link and re-run.`,
+    );
+  }
+  if (!isLink(file)) return;
+  let target: string;
+  try {
+    target = realpathSync.native(file);
+  } catch {
+    throw new FleetError(`Refusing to write ${file}: it is a dangling symlink. Remove it and re-run.`);
+  }
+  if (!inside(target)) {
+    throw new FleetError(
+      `Refusing to write ${file}: it is a symlink to ${target}, outside this repository. Remove it and re-run.`,
+    );
+  }
+}
+
 /** Write only when the content would actually change, so re-runs stay quiet. */
-function writeIfChanged(file: string, content: string): InitAction {
+function writeIfChanged(file: string, content: string, repoRoot: string): InitAction {
+  // A cloned repository can track a symlink at any of these names. Writing in
+  // place would follow it out of the repository.
+  assertLinkStaysInside(file, repoRoot);
   if (existsSync(file)) {
     if (readFileSync(file, 'utf8') === content) return 'unchanged';
     writeFileSync(file, content, 'utf8');
@@ -87,17 +126,17 @@ async function initLocked(options: InitOptions, repoRoot: string): Promise<InitR
   if (existsSync(configFile) && !options.force) {
     steps.push({ path: CONFIG_FILE, action: 'kept', note: 'already exists; --force overwrites' });
   } else {
-    steps.push({ path: CONFIG_FILE, action: writeIfChanged(configFile, STARTER_CONFIG) });
+    steps.push({ path: CONFIG_FILE, action: writeIfChanged(configFile, STARTER_CONFIG, repoRoot) });
   }
 
   const skillFile = path.join(repoRoot, ...SKILL_INSTALL_PATH.split('/'));
-  steps.push({ path: SKILL_INSTALL_PATH, action: writeIfChanged(skillFile, readPackagedSkill()) });
+  steps.push({ path: SKILL_INSTALL_PATH, action: writeIfChanged(skillFile, readPackagedSkill(), repoRoot) });
 
   const agentsFile = path.join(repoRoot, AGENTS_MD_FILE);
   const existingAgents = existsSync(agentsFile) ? readFileSync(agentsFile, 'utf8') : '';
   steps.push({
     path: AGENTS_MD_FILE,
-    action: writeIfChanged(agentsFile, upsertMarkedBlock(existingAgents, AGENTS_BLOCK)),
+    action: writeIfChanged(agentsFile, upsertMarkedBlock(existingAgents, AGENTS_BLOCK), repoRoot),
     note: existingAgents === '' ? undefined : 'switchyard block only; the rest is untouched',
   });
 

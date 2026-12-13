@@ -6,6 +6,8 @@ import { merge } from '../src/commands/merge.js';
 import { spawn } from '../src/commands/spawn.js';
 import { trust } from '../src/commands/trust.js';
 import { validate } from '../src/commands/validate.js';
+import { readConfig } from '../src/lib/config.js';
+import { hooksFingerprint } from '../src/lib/trust.js';
 import { commitFile, makeTempRepo, worktreePath } from './helpers.js';
 import type { TempRepo } from './helpers.js';
 
@@ -110,17 +112,44 @@ describe('fleet trust', () => {
   it('a repository with no commands needs no approval', async () => {
     const result = await trust({ cwd: repo.root });
 
-    expect(result).toEqual({ hooks: [], trusted: true });
+    expect(result).toEqual({ hooks: [], gitConfig: [], gitHooks: [], trusted: true });
     await spawn('alice', { cwd: repo.root });
     expect(existsSync(worktreePath(repo.root, 'alice'))).toBe(true);
   });
 
-  it('FLEET_TRUST_HOOKS=1 in the operator environment waives approval', async () => {
+  it('FLEET_TRUST_HOOKS=1 in the operator environment waives approval, and says so', async () => {
     vi.stubEnv('FLEET_TRUST_HOOKS', '1');
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
     configure({ postSpawn: MARK });
 
     await spawn('alice', { cwd: repo.root });
 
     expect(existsSync(path.join(worktreePath(repo.root, 'alice'), 'hook-ran.txt'))).toBe(true);
+    expect(stderr.mock.calls.flat().join('\n')).toContain('FLEET_TRUST_HOOKS=1');
+  });
+
+  it('FLEET_TRUST_HOOKS set to the fingerprint approves those commands and no others', async () => {
+    configure({ postSpawn: MARK });
+    vi.stubEnv('FLEET_TRUST_HOOKS', hooksFingerprint(readConfig(repo.root)));
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await spawn('alice', { cwd: repo.root });
+    expect(existsSync(path.join(worktreePath(repo.root, 'alice'), 'hook-ran.txt'))).toBe(true);
+    expect(stderr).not.toHaveBeenCalled();
+
+    configure({ postSpawn: `${MARK} && node -e "process.exit(0)"` });
+    await expect(spawn('bob', { cwd: repo.root })).rejects.toThrow(/not approved/);
+    expect(existsSync(worktreePath(repo.root, 'bob'))).toBe(false);
+  });
+
+  it('an approval written in the first store format still counts', async () => {
+    configure({ validate: PASS });
+    await trust({ cwd: repo.root });
+    const file = process.env['FLEET_TRUST_FILE'] ?? '';
+    const store = JSON.parse(readFileSync(file, 'utf8')) as Record<string, { hooks: string }>;
+    const legacy = Object.fromEntries(Object.entries(store).map(([key, entry]) => [key, entry.hooks]));
+    writeFileSync(file, `${JSON.stringify(legacy)}\n`);
+
+    expect((await trust({ cwd: repo.root, check: true })).trusted).toBe(true);
   });
 });

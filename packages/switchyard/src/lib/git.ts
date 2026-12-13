@@ -1,9 +1,13 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { devNull } from 'node:os';
+import { createHash } from 'node:crypto';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { devNull, homedir } from 'node:os';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import type { SimpleGit } from 'simple-git';
 import { FleetError } from './errors.js';
+import { assertNotLink } from './safefs.js';
+import { commonGitDir } from './state.js';
+import { readTrustEntry } from './truststore.js';
 
 /**
  * Config forced onto every git command fleet runs.
@@ -17,7 +21,12 @@ import { FleetError } from './errors.js';
  *
  * Hooks are off for fleet's own git calls. An operator who wants their hooks
  * to run sets FLEET_GIT_HOOKS=1 in their own environment, which no repository
- * file can do for them.
+ * file can do for them, and approves the hook files with `fleet trust`
+ * (`assertRepoTrusted` refuses until then).
+ *
+ * Only these two keys can be pinned this way. Filter drivers, merge drivers
+ * and the rest have open-ended names, so `assertRepoTrusted` stops fleet
+ * before git runs with them instead.
  */
 export function hardenedGitConfig(env: NodeJS.ProcessEnv = process.env): string[] {
   const config = ['core.fsmonitor=false'];
@@ -57,8 +66,26 @@ export function gitAt(dir?: string): SimpleGit {
  * Resolve the root of the *main* repository from any directory inside it —
  * including from inside a linked worktree, so every `fleet` command works when
  * run from `.fleet/worktrees/<agent>/`.
+ *
+ * Every command starts here, so this is also where fleet refuses to go on
+ * while the repository's git config can run commands nobody approved.
  */
-export async function getMainRepoRoot(cwd: string): Promise<string> {
+export interface RepoRootOptions {
+  /**
+   * Skip the check that stops on unapproved repository config. Only for the
+   * commands that report or approve it (`fleet doctor`, `fleet trust`) and for
+   * callers that run no further git command.
+   */
+  skipTrustCheck?: boolean;
+}
+
+export async function getMainRepoRoot(cwd: string, options: RepoRootOptions = {}): Promise<string> {
+  const root = await resolveMainRepoRoot(cwd);
+  if (!options.skipTrustCheck) await assertRepoTrusted(root);
+  return root;
+}
+
+async function resolveMainRepoRoot(cwd: string): Promise<string> {
   let out: string;
   try {
     out = await gitAt(cwd).raw([
@@ -89,12 +116,30 @@ export async function getMainRepoRoot(cwd: string): Promise<string> {
   return path.resolve(toplevel);
 }
 
+/** How a repository config key that can run a command stands with fleet. */
+export type ConfigEffect =
+  /** Fleet's git calls would honour it, so fleet stops until it is approved. */
+  | 'blocking'
+  /** Fleet forces its own value on every call (see `hardenedGitConfig`). */
+  | 'overridden'
+  /** No git command fleet runs reads it. Plain `git` here still does. */
+  | 'unused';
+
+export interface ExecutionConfigEntry {
+  key: string;
+  value: string;
+  scope: 'local' | 'worktree';
+  effect: ConfigEffect;
+}
+
 /**
- * Repository-level config keys that make git run a command or load config
- * from somewhere else. Subsection names are matched loosely on purpose.
+ * Repository config keys that make git run a command, load more config, or
+ * send traffic somewhere else. Subsection names are matched loosely on
+ * purpose. This is a list of known keys, not a proof that no other key can
+ * do harm; git grows new ones.
  */
-const EXECUTION_CONFIG_KEYS: RegExp[] = [
-  /^core\.(fsmonitor|hookspath|sshcommand|editor|pager|askpass|gitproxy|alternaterefscommand)$/,
+const BLOCKING_CONFIG_KEYS: RegExp[] = [
+  /^core\.(sshcommand|askpass|gitproxy|alternaterefscommand|editor)$/,
   /^sequence\.editor$/,
   /^diff\.external$/,
   /^diff\..+\.(textconv|command)$/,
@@ -102,54 +147,263 @@ const EXECUTION_CONFIG_KEYS: RegExp[] = [
   /^merge\..+\.driver$/,
   /^credential\.(.+\.)?helper$/,
   /^gpg\.(.+\.)?program$/,
-  /^pager\..+$/,
-  /^alias\..+$/,
+  /^gpg\.ssh\.defaultkeycommand$/,
   /^include\.path$/,
   /^includeif\..+\.path$/,
-  /^remote\..+\.(receivepack|uploadpack)$/,
+  /^remote\..+\.(receivepack|uploadpack|vcs)$/,
   /^url\..+\.(insteadof|pushinsteadof)$/,
-  /^uploadpack\.packobjectshook$/,
-  /^protocol\.ext\.allow$/,
-  /^submodule\..+\.update$/,
+  /^protocol\.(.+\.)?allow$/,
+  /^lfs\.(.+\.)?standalonetransferagent$/,
+  /^lfs\.customtransfer\..+\.path$/,
+  /^lfs\.extension\..+\.(clean|smudge)$/,
+];
+
+/** Read only by git commands fleet never runs, or only with a terminal. */
+const UNUSED_CONFIG_KEYS: RegExp[] = [
+  /^core\.pager$/,
+  /^pager\..+$/,
+  /^alias\..+$/,
   /^(mergetool|difftool)\..+\.cmd$/,
+  /^uploadpack\.packobjectshook$/,
+  /^trailer\..+\.(command|cmd)$/,
 ];
 
 const BOOLEAN_VALUES = new Set(['', 'true', 'false', 'yes', 'no', 'on', 'off', '1', '0']);
 
+function classifyConfig(key: string, value: string, env: NodeJS.ProcessEnv): ConfigEffect | null {
+  if (key === 'core.fsmonitor') {
+    // A boolean selects git's built-in daemon, not a command.
+    return BOOLEAN_VALUES.has(value.trim().toLowerCase()) ? null : 'overridden';
+  }
+  if (key === 'core.hookspath') {
+    // With FLEET_GIT_HOOKS=1 fleet stops overriding it, so it decides what runs.
+    return env['FLEET_GIT_HOOKS'] === '1' ? 'blocking' : 'overridden';
+  }
+  // `!command` is the only form that runs anything, and only `git submodule
+  // update` reads it.
+  if (/^submodule\..+\.update$/.test(key)) return value.trim().startsWith('!') ? 'unused' : null;
+  // `helper::address` runs `git-remote-helper`; `ext::` runs any command.
+  if (/^remote\..+\.(url|pushurl)$/.test(key)) {
+    return /^[a-z0-9+.-]+::/i.test(value.trim()) ? 'blocking' : null;
+  }
+  if (BLOCKING_CONFIG_KEYS.some((re) => re.test(key))) return 'blocking';
+  if (UNUSED_CONFIG_KEYS.some((re) => re.test(key))) return 'unused';
+  return null;
+}
+
+/** Split `git config --list -z` output (`key LF value NUL`, repeated). */
+function parseConfigList(out: string, withScope: boolean): Array<{ scope: string; key: string; value: string }> {
+  const tokens = out.split('\0');
+  const entries: Array<{ scope: string; key: string; value: string }> = [];
+  const step = withScope ? 2 : 1;
+  for (let i = 0; i + step - 1 < tokens.length; i += step) {
+    const scope = withScope ? (tokens[i] ?? '') : 'worktree';
+    const entry = tokens[i + step - 1] ?? '';
+    if (entry === '') continue;
+    const nl = entry.indexOf('\n');
+    entries.push({
+      scope,
+      key: (nl === -1 ? entry : entry.slice(0, nl)).toLowerCase(),
+      value: nl === -1 ? '' : entry.slice(nl + 1),
+    });
+  }
+  return entries;
+}
+
 /**
- * Keys in the repository's own config (shared `.git/config` and per-worktree
- * config) that can run commands. Every agent worktree can write that file, so
- * a key the operator did not set is worth a look. `FLEET_ALLOW_GIT_CONFIG`
- * (comma-separated key names) accepts keys the operator knows are theirs.
+ * Per-worktree config files of the linked worktrees. Git reads one only when
+ * a command runs inside that worktree, so a listing taken at the repository
+ * root does not show them. They are read whenever they exist, whether or not
+ * `extensions.worktreeConfig` looks switched on: deciding that from the
+ * listing would mean re-implementing how git reads a boolean.
  */
-export async function executionConfigKeys(
+function linkedWorktreeConfigFiles(repoRoot: string): string[] {
+  const commonDir = commonGitDir(repoRoot);
+  if (commonDir === null) return [];
+  const worktrees = path.join(commonDir, 'worktrees');
+  if (!existsSync(worktrees)) return [];
+  return readdirSync(worktrees)
+    .map((name) => path.join(worktrees, name, 'config.worktree'))
+    .filter((file) => existsSync(file));
+}
+
+/**
+ * For an `include.path` or `includeIf.*.path` entry, the value with a hash of
+ * the file it names. A conditional include may only take effect inside one
+ * worktree or on one branch, where the root listing never expands it, so the
+ * approval has to cover what the file holds, not just where it is.
+ */
+function withIncludeHash(key: string, value: string, repoRoot: string): string {
+  if (!/^include(if\..+)?\.path$/.test(key)) return value;
+  const expanded = value.startsWith('~/') ? path.join(homedir(), value.slice(2)) : value;
+  const file = path.resolve(commonGitDir(repoRoot) ?? repoRoot, expanded);
+  let digest: string;
+  try {
+    digest = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16);
+  } catch {
+    digest = 'missing';
+  }
+  return `${value} (file sha256 ${digest})`;
+}
+
+/**
+ * Keys in the repository's own config (the shared `.git/config`, anything it
+ * includes, and per-worktree config) that can run commands. Every agent
+ * worktree can write those files. `FLEET_ALLOW_GIT_CONFIG` (comma-separated
+ * key names) drops keys the operator knows are theirs, whatever their value;
+ * `fleet trust` is the stricter way, because it approves the values too.
+ */
+export async function executionConfig(
   repoRoot: string,
   env: NodeJS.ProcessEnv = process.env,
-): Promise<string[]> {
+): Promise<ExecutionConfigEntry[]> {
   const allowed = new Set(
     (env['FLEET_ALLOW_GIT_CONFIG'] ?? '')
       .split(',')
       .map((k) => k.trim().toLowerCase())
       .filter(Boolean),
   );
-  const out = await gitAt(repoRoot).raw(['config', '--list', '--show-scope', '-z']);
-  // -z output: scope NUL key LF value NUL, repeated.
-  const tokens = out.split('\0');
-  const found = new Set<string>();
-  for (let i = 0; i + 1 < tokens.length; i += 2) {
-    const scope = tokens[i];
-    if (scope !== 'local' && scope !== 'worktree') continue;
-    const entry = tokens[i + 1] ?? '';
-    const nl = entry.indexOf('\n');
-    const key = (nl === -1 ? entry : entry.slice(0, nl)).toLowerCase();
-    const value = nl === -1 ? '' : entry.slice(nl + 1);
-    if (allowed.has(key)) continue;
-    if (!EXECUTION_CONFIG_KEYS.some((re) => re.test(key))) continue;
-    // A boolean core.fsmonitor selects git's built-in daemon, not a command.
-    if (key === 'core.fsmonitor' && BOOLEAN_VALUES.has(value.trim().toLowerCase())) continue;
-    found.add(key);
+  const git = gitAt(repoRoot);
+  const listed = parseConfigList(await git.raw(['config', '--list', '--show-scope', '-z']), true).filter(
+    (e) => e.scope === 'local' || e.scope === 'worktree',
+  );
+
+  for (const file of linkedWorktreeConfigFiles(repoRoot)) {
+    const out = await git.raw(['config', '--file', file, '--includes', '--list', '-z']);
+    listed.push(...parseConfigList(out, false));
   }
-  return [...found].sort();
+
+  const seen = new Set<string>();
+  const found: ExecutionConfigEntry[] = [];
+  for (const { scope, key, value: listedValue } of listed) {
+    if (allowed.has(key)) continue;
+    const effect = classifyConfig(key, listedValue, env);
+    if (effect === null) continue;
+    const value = withIncludeHash(key, listedValue, repoRoot);
+    const id = `${key}\n${value}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    found.push({ key, value, scope: scope as 'local' | 'worktree', effect });
+  }
+  return found.sort((a, b) => a.key.localeCompare(b.key) || a.value.localeCompare(b.value));
+}
+
+/** Names of every repository config key that can run a command. */
+export async function executionConfigKeys(
+  repoRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string[]> {
+  return [...new Set((await executionConfig(repoRoot, env)).map((e) => e.key))].sort();
+}
+
+/** Hash of the blocking keys and their values: what `fleet trust` approves. */
+export function gitConfigFingerprint(entries: ExecutionConfigEntry[]): string {
+  const payload = JSON.stringify(
+    entries.filter((e) => e.effect === 'blocking').map((e) => [e.key, e.value]),
+  );
+  return createHash('sha256').update(payload).digest('hex');
+}
+
+/** Hide `user:password@` in a URL before printing a config key or value. */
+export function redactUrlCredentials(text: string): string {
+  return text.replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, '$1***@');
+}
+
+export function describeConfigEntry(entry: ExecutionConfigEntry): string {
+  return `${redactUrlCredentials(entry.key)} = ${redactUrlCredentials(entry.value)}`;
+}
+
+/** The blocking entries the operator has not approved. Empty means go ahead. */
+export async function unapprovedGitConfig(
+  repoRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<ExecutionConfigEntry[]> {
+  const blocking = (await executionConfig(repoRoot, env)).filter((e) => e.effect === 'blocking');
+  if (blocking.length === 0) return [];
+  if (readTrustEntry(repoRoot, env).gitConfig === gitConfigFingerprint(blocking)) return [];
+  return blocking;
+}
+
+export interface GitHooksInUse {
+  dir: string;
+  files: Array<{ name: string; sha256: string }>;
+}
+
+/** The hook files git would run from the hooks directory in effect. */
+export async function gitHooksInUse(repoRoot: string): Promise<GitHooksInUse> {
+  const dir = path.resolve(
+    repoRoot,
+    (await gitAt(repoRoot).raw(['rev-parse', '--path-format=absolute', '--git-path', 'hooks'])).trim(),
+  );
+  const files: GitHooksInUse['files'] = [];
+  if (existsSync(dir)) {
+    for (const name of readdirSync(dir).sort()) {
+      if (name.endsWith('.sample')) continue;
+      const file = path.join(dir, name);
+      try {
+        if (!statSync(file).isFile()) continue;
+        files.push({ name, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') });
+      } catch {
+        // Unreadable or gone: git could not run it either.
+      }
+    }
+  }
+  return { dir, files };
+}
+
+export function gitHooksFingerprint(hooks: GitHooksInUse): string {
+  const payload = JSON.stringify([hooks.dir, hooks.files.map((f) => [f.name, f.sha256])]);
+  return createHash('sha256').update(payload).digest('hex');
+}
+
+/**
+ * With FLEET_GIT_HOOKS=1 fleet lets git run the repository's hooks. Agents can
+ * write the shared hooks directory, so the hook files need the same approval
+ * as everything else. Returns the unapproved set, or null when there is
+ * nothing to approve or the current files are approved.
+ */
+export async function unapprovedGitHooks(
+  repoRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<GitHooksInUse | null> {
+  if (env['FLEET_GIT_HOOKS'] !== '1') return null;
+  const hooks = await gitHooksInUse(repoRoot);
+  if (hooks.files.length === 0) return null;
+  if (readTrustEntry(repoRoot, env).gitHooks === gitHooksFingerprint(hooks)) return null;
+  return hooks;
+}
+
+/**
+ * Stop before fleet runs git with repository config, or hooks, that can run
+ * commands and that the operator has not approved.
+ *
+ * This is a check, then a use. A process that rewrites the config between the
+ * two is not stopped; only keeping agents from writing the shared `.git`
+ * closes that.
+ */
+export async function assertRepoTrusted(
+  repoRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  const config = await unapprovedGitConfig(repoRoot, env);
+  if (config.length > 0) {
+    throw new FleetError(
+      "This repository's git config has keys that run commands, and they are not approved:\n" +
+        config.map((e) => `  ${describeConfigEntry(e)}`).join('\n') +
+        '\nEvery agent worktree can write that config, so fleet stops before running git with it.\n' +
+        'Remove the ones you did not set (`git config --unset <key>`), or read them and run ' +
+        '`fleet trust` to approve exactly these values.',
+    );
+  }
+  const hooks = await unapprovedGitHooks(repoRoot, env);
+  if (hooks !== null) {
+    throw new FleetError(
+      'FLEET_GIT_HOOKS=1 lets git hooks run, and these hook files are not approved:\n' +
+        hooks.files.map((f) => `  ${path.join(hooks.dir, f.name)}`).join('\n') +
+        '\nEvery agent worktree can write the shared hooks directory.\n' +
+        'Read them, then run `fleet trust` (with FLEET_GIT_HOOKS=1 set) to approve exactly these files.',
+    );
+  }
 }
 
 export async function branchExists(git: SimpleGit, branch: string): Promise<boolean> {
@@ -380,6 +634,8 @@ export async function ensureFleetExcluded(repoRoot: string): Promise<boolean> {
   const current = existsSync(excludeFile) ? readFileSync(excludeFile, 'utf8') : '';
   if (hasFleetEntry(current)) return false;
   mkdirSync(path.dirname(excludeFile), { recursive: true });
+  // The shared .git is agent-writable: never append through a planted link.
+  assertNotLink(excludeFile, 'the .fleet/ ignore entry');
   const prefix = current.length > 0 && !current.endsWith('\n') ? '\n' : '';
   appendFileSync(excludeFile, `${prefix}# added by fleet\n${FLEET_EXCLUDE_ENTRY}\n`, 'utf8');
   return true;

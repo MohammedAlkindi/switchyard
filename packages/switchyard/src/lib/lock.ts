@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } 
 import path from 'node:path';
 import { FleetError } from './errors.js';
 import { dim } from './format.js';
+import { assertDirNotRedirected } from './safefs.js';
 import { fleetDir } from './state.js';
 
 /** Metadata stored inside `.fleet/lock` for stale detection and diagnostics. */
@@ -174,6 +175,8 @@ export async function withLock<T>(
   };
 
   mkdirSync(fleetDir(repoRoot), { recursive: true });
+  // The lock must sit in this repository, not wherever a planted link leads.
+  assertDirNotRedirected(fleetDir(repoRoot), repoRoot);
   for (;;) {
     try {
       // Atomic exclusive create — the lock itself.

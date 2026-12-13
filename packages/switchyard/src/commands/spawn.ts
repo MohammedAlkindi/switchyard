@@ -1,9 +1,10 @@
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { readConfig } from '../lib/config.js';
 import { FleetError } from '../lib/errors.js';
 import { bold, dim, ok, warn } from '../lib/format.js';
 import { runShell } from '../lib/proc.js';
+import { assertDirNotRedirected, isLink, writeFileAtomic } from '../lib/safefs.js';
 import { assertHooksTrusted } from '../lib/trust.js';
 import { gatewayTokenPath } from './gateway.js';
 import {
@@ -16,7 +17,7 @@ import {
   verifyBranch,
 } from '../lib/git.js';
 import { withLock } from '../lib/lock.js';
-import { readState, worktreesDir, writeState } from '../lib/state.js';
+import { isSafeBranchName, readState, worktreesDir, writeState } from '../lib/state.js';
 import type { AgentRecord } from '../lib/state.js';
 
 export interface SpawnOptions {
@@ -123,6 +124,12 @@ async function spawnLocked(
     }
   }
 
+  if (!isSafeBranchName(base)) {
+    throw new FleetError(
+      `"${base}" is not a usable base branch name. Check --from, or defaultBase in .fleetrc.json.`,
+    );
+  }
+
   await ensureFleetExcluded(repoRoot);
   mkdirSync(worktreesDir(repoRoot), { recursive: true });
   await addWorktree(git, worktreeAbs, branch, base);
@@ -150,7 +157,16 @@ async function spawnLocked(
       console.log(dim(`  copyOnSpawn: ${entry} not found in the repo root — skipped`));
       continue;
     }
-    cpSync(source, path.join(worktreeAbs, entry), { recursive: true });
+    const dest = path.join(worktreeAbs, entry);
+    // The branch can carry a tracked symlink at this name. Copying onto it
+    // would write the operator's file to wherever the link points.
+    if (isLink(dest)) {
+      console.log(warn(`  copyOnSpawn: ${entry} is a symlink in the new worktree, so it was not copied`));
+      continue;
+    }
+    mkdirSync(path.dirname(dest), { recursive: true });
+    assertDirNotRedirected(path.dirname(dest), worktreeAbs);
+    cpSync(source, dest, { recursive: true });
     copied.push(entry);
     console.log(`  copied:   ${entry}`);
   }
@@ -169,7 +185,8 @@ async function spawnLocked(
       `FLEET_WORKTREE="${worktreeAbs}"`,
       '',
     ].join('\n');
-    writeFileSync(envPath, content, 'utf8');
+    // Replaces anything checked out at that name instead of writing through it.
+    writeFileAtomic(envPath, content, { root: repoRoot });
     console.log(dim(`  gateway:  written ${envPath}`));
   }
 

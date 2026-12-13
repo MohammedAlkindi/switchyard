@@ -1,13 +1,7 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { FleetError } from './errors.js';
+import { writeFileAtomic } from './safefs.js';
 
 /**
  * Result of the last `fleet validate` run for an agent, pinned to a commit.
@@ -67,6 +61,21 @@ function corruptedState(file: string, detail?: string): FleetError {
   );
 }
 
+/**
+ * Whether a recorded branch name is safe to hand to git as a revision. The
+ * record is agent-writable, so a value that starts with `-` (read as an
+ * option) or holds characters git forbids in ref names is refused up front
+ * instead of failing somewhere inside a command.
+ */
+export function isSafeBranchName(name: unknown): name is string {
+  if (typeof name !== 'string' || name.length === 0 || name.length > 255) return false;
+  if (name.startsWith('-') || name.startsWith('/') || name.endsWith('/') || name.endsWith('.')) return false;
+  if (name.endsWith('.lock') || name.includes('..') || name.includes('//') || name.includes('@{')) return false;
+  // Control characters, space and the characters git check-ref-format rejects.
+  // eslint-disable-next-line no-control-regex
+  return !/[\u0000-\u0020\u007f~^:?*[\\]/.test(name);
+}
+
 export function readState(repoRoot: string): FleetState {
   const file = statePath(repoRoot);
   if (!existsSync(file)) {
@@ -99,6 +108,12 @@ export function readState(repoRoot: string): FleetState {
     ) {
       throw corruptedState(file, `Agent record "${key}" has an invalid name or worktree path.`);
     }
+    if (!isSafeBranchName((value as AgentRecord).baseBranch)) {
+      throw corruptedState(
+        file,
+        `Agent record "${key}" has an unusable base branch: ${JSON.stringify((value as AgentRecord).baseBranch)}.`,
+      );
+    }
     try {
       worktreeAbsPath(repoRoot, value as AgentRecord);
     } catch (err) {
@@ -110,12 +125,10 @@ export function readState(repoRoot: string): FleetState {
 }
 
 export function writeState(repoRoot: string, state: FleetState): void {
-  mkdirSync(fleetDir(repoRoot), { recursive: true });
-  const file = statePath(repoRoot);
-  // Write-then-rename so a crash mid-write never leaves a half-written state file.
-  const tmpFile = `${file}.tmp`;
-  writeFileSync(tmpFile, `${JSON.stringify(state, null, 2)}\n`, 'utf8');
-  renameSync(tmpFile, file);
+  // Write-then-rename so a crash mid-write never leaves a half-written state
+  // file, through a helper that will not write through a link an agent left
+  // at the file's name or redirect through a linked `.fleet`.
+  writeFileAtomic(statePath(repoRoot), `${JSON.stringify(state, null, 2)}\n`, { root: repoRoot });
 }
 
 /** Look up an agent by name, with a helpful error listing known agents. */
@@ -130,6 +143,73 @@ export function getAgent(state: FleetState, name: string): AgentRecord {
     throw new FleetError(`No agent named "${name}". ${hint}`);
   }
   return record;
+}
+
+function sameRealPath(left: string, right: string): boolean {
+  const a = realpathSync.native(left);
+  const b = realpathSync.native(right);
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+/** The repository's common git directory, read from disk. Null when it cannot be found. */
+export function commonGitDir(repoRoot: string): string | null {
+  const dotGit = path.join(repoRoot, '.git');
+  try {
+    const stat = lstatSync(dotGit);
+    if (stat.isDirectory()) return dotGit;
+    if (stat.isFile()) {
+      // `git init --separate-git-dir` leaves a gitfile in the main checkout.
+      const match = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(dotGit, 'utf8'));
+      if (match?.[1]) return path.resolve(repoRoot, match[1]);
+    }
+  } catch {
+    // Fall through.
+  }
+  return null;
+}
+
+/**
+ * Why `worktree` is not safe to run git in, or null when it is.
+ *
+ * Fleet runs `git status`, `git diff` and `git merge` with an agent worktree
+ * as the working directory. Git finds its repository through `<worktree>/.git`,
+ * a file the agent owns. Replaced with a directory, or pointed somewhere else,
+ * it makes git read a config fleet never looked at, with filter and diff
+ * commands of the agent's choosing. So the link has to be the one
+ * `git worktree add` wrote: a gitfile naming an entry of this repository's
+ * `.git/worktrees/`, whose own `commondir` leads back to this repository.
+ *
+ * A directory with no `.git` at all is left to the callers, which already
+ * treat it as a missing worktree.
+ */
+export function linkedWorktreeProblem(repoRoot: string, worktree: string): string | null {
+  const dotGit = path.join(worktree, '.git');
+  let stat;
+  try {
+    stat = lstatSync(dotGit);
+  } catch {
+    return null;
+  }
+  if (!stat.isFile()) {
+    return `${dotGit} is a ${stat.isDirectory() ? 'directory' : 'link'}, not the gitfile git wrote`;
+  }
+  const common = commonGitDir(repoRoot);
+  if (common === null) return null; // An unusual layout this check cannot read.
+  try {
+    const match = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(dotGit, 'utf8'));
+    if (!match?.[1]) return `${dotGit} has no gitdir line`;
+    const admin = path.resolve(worktree, match[1]);
+    if (!sameRealPath(path.dirname(admin), path.join(common, 'worktrees'))) {
+      return `${dotGit} points at ${admin}, which is not under this repository's .git/worktrees`;
+    }
+    const commondir = readFileSync(path.join(admin, 'commondir'), 'utf8').trim();
+    if (!sameRealPath(path.resolve(admin, commondir), common)) {
+      return `${path.join(admin, 'commondir')} does not lead back to this repository`;
+    }
+  } catch (err) {
+    return `${dotGit} could not be checked (${err instanceof Error ? err.message : String(err)})`;
+  }
+  return null;
 }
 
 export function worktreeAbsPath(repoRoot: string, record: AgentRecord): string {
@@ -186,6 +266,17 @@ export function worktreeAbsPath(repoRoot: string, record: AgentRecord): string {
       // handle the now-missing worktree as it did before; every other failure
       // (including the explicit containment error above) is safety-relevant.
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+  }
+
+  if (existsSync(candidate)) {
+    const problem = linkedWorktreeProblem(repoRoot, candidate);
+    if (problem !== null) {
+      throw new FleetError(
+        `Unsafe worktree for agent "${record.name}": ${problem}.\n` +
+          'Fleet runs git inside agent worktrees, so each one must be linked to this repository the way ' +
+          '`git worktree add` linked it. Repair it (`git worktree repair`) or remove it by hand, then re-run.',
+      );
     }
   }
 
