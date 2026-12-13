@@ -296,8 +296,23 @@ export function codexCategory(name: string): ToolCategory {
   return 'other';
 }
 
+/**
+ * Upper bound for one field of a session's running counter. Far above any real
+ * session (the largest measured was about 6e7 tokens) and low enough that sums
+ * over a whole corpus stay exact integers, well under Number.MAX_SAFE_INTEGER.
+ */
+const MAX_TOKENS_PER_SESSION = 1e12;
+
+/**
+ * A usable token count, or 0.
+ *
+ * A rollout is other people's JSON. Strings, null, NaN, Infinity and negatives
+ * become 0, fractions are floored, and a huge finite value is clamped: two
+ * counters of 1e308 are each finite and their sum is not.
+ */
 function num(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(Math.floor(value), MAX_TOKENS_PER_SESSION);
 }
 
 function counter(raw: CodexTokenUsage | null | undefined): Counter | null {

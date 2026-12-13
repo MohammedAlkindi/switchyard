@@ -23,6 +23,9 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
   `byModel[].priced === false`, and a pill in the HTML report) instead of reading as $0.00.
 - Hostile numeric fields in a transcript line (negative, non-numeric, null, 1e999) are
   coerced to 0 or clamped to 1e9 per message, so totals and reports no longer print `NaN`.
+- The Codex rollout reader applies the same care: a token count that is not a finite positive
+  number becomes 0, fractions are floored, and a huge value is clamped to 1e12 per session
+  counter, so two enormous counters can no longer sum to `Infinity`.
 
 ### Added
 
