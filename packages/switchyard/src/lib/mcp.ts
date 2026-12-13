@@ -45,6 +45,8 @@ export interface McpTool {
   description: string;
   /** JSON Schema for the arguments. MUST be an object schema, never null. */
   inputSchema: Record<string, unknown>;
+  /** Result fields that hold multi-line text. Line breaks are kept only there. */
+  multilineFields?: readonly string[];
   /** Produce the tool's payload. Throw `FleetError` for expected failures. */
   run: (args: Record<string, unknown>) => Promise<unknown>;
 }
@@ -66,6 +68,96 @@ function textResult(text: string, isError = false): ToolCallResult {
   const result: ToolCallResult = { content: [{ type: 'text', text }] };
   if (isError) result.isError = true;
   return result;
+}
+
+/**
+ * Tool results carry text other agents wrote: file names, branch names, symbol
+ * names, hazard details. That text lands in the calling agent's context, so it
+ * is cleaned as untrusted data before it is serialised. Nothing here decides
+ * whether a name is hostile; it only makes sure a name cannot hide text, fake a
+ * new line, or flood the result.
+ */
+
+/** Longest single-line string, or line of multi-line text, a result may carry. */
+export const MAX_TEXT_LENGTH = 300;
+/** Most items a list, or lines a multi-line text, may carry. */
+export const MAX_LIST_ITEMS = 200;
+
+// CSI, then string sequences (OSC, DCS, SOS, PM, APC) up to their terminator,
+// then any other escape. The 8-bit C1 forms are covered too.
+const ANSI_SEQUENCE =
+  // eslint-disable-next-line no-control-regex
+  /(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|(?:\x1b[\]PX^_]|[\x90\x98\x9d-\x9f])[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?|\x1b[ -/]*[0-~]/g;
+// Zero-width and bidi characters, and the invisible Unicode tag block.
+const INVISIBLE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/gu;
+// Every line break and tab, and the same set without \n and \t.
+const BREAKS = /[\n\t\v\f\u0085\u2028\u2029]/g;
+const BREAKS_EXCEPT_NEWLINE_AND_TAB = /[\v\f\u0085\u2028\u2029]/g;
+// C0 and C1 control characters other than \n and \t.
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g;
+
+function capText(text: string): string {
+  if (text.length <= MAX_TEXT_LENGTH) return text;
+  // Do not cut a surrogate pair in half.
+  const last = text.charCodeAt(MAX_TEXT_LENGTH - 1);
+  const keep = last >= 0xd800 && last <= 0xdbff ? MAX_TEXT_LENGTH - 1 : MAX_TEXT_LENGTH;
+  return `${text.slice(0, keep)}... [truncated, ${text.length - keep} more characters]`;
+}
+
+/**
+ * Clean one string of agent-written text. ANSI escape sequences, control
+ * characters, and bidi and zero-width characters are removed. Line breaks and
+ * tabs become a space unless `multiline` is set, which is only for text that is
+ * meant to span lines. The result is capped, with a visible marker.
+ */
+export function sanitizeText(text: string, multiline = false): string {
+  const clean = text
+    .replace(ANSI_SEQUENCE, '')
+    .replace(INVISIBLE, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(multiline ? BREAKS_EXCEPT_NEWLINE_AND_TAB : BREAKS, ' ')
+    .replace(CONTROL, '');
+  if (!multiline) return capText(clean);
+  const lines = clean.split('\n');
+  const kept = lines.slice(0, MAX_LIST_ITEMS).map(capText);
+  if (lines.length > MAX_LIST_ITEMS) {
+    kept.push(`... [${lines.length - MAX_LIST_ITEMS} more lines not shown]`);
+  }
+  return kept.join('\n');
+}
+
+function sanitizeJson(value: unknown, multilineFields: readonly string[], key?: string): unknown {
+  if (typeof value === 'string') {
+    return sanitizeText(value, key !== undefined && multilineFields.includes(key));
+  }
+  if (Array.isArray(value)) {
+    const kept = value
+      .slice(0, MAX_LIST_ITEMS)
+      .map((item) => sanitizeJson(item, multilineFields, key));
+    if (value.length > MAX_LIST_ITEMS) {
+      kept.push(`... [${value.length - MAX_LIST_ITEMS} more items not shown]`);
+    }
+    return kept;
+  }
+  if (typeof value === 'object' && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [sanitizeText(k), sanitizeJson(v, multilineFields, k)]),
+    );
+  }
+  return value;
+}
+
+/**
+ * Clean every string in a tool result, keys included, and cap its lists. The
+ * shape is unchanged, except that a list over the cap ends with one string
+ * saying how many items were dropped. `multilineFields` names the fields that
+ * hold multi-line text and keep their line breaks.
+ */
+export function sanitizeToolResult(value: unknown, multilineFields: readonly string[] = []): unknown {
+  // Through JSON first, so what is cleaned is exactly what would be sent.
+  const json = JSON.stringify(value) as string | undefined;
+  return json === undefined ? undefined : sanitizeJson(JSON.parse(json), multilineFields);
 }
 
 /**
@@ -91,8 +183,8 @@ function describeTool(tool: McpTool) {
 }
 
 /**
- * Build the MCP method handler. Tool payloads are JSON-stringified into a text
- * content block.
+ * Build the MCP method handler. Tool payloads are sanitised (see
+ * `sanitizeToolResult`) and JSON-stringified into a text content block.
  *
  * The spec also offers `structuredContent`, which is rejected here: it must be
  * a JSON *object*, and `fleet_list` returns an array. Honoring it would mean
@@ -139,16 +231,18 @@ export function createMcpHandler(options: McpServerOptions): MethodHandler {
         : {};
 
     try {
-      return textResult(JSON.stringify(await tool.run(argObject), null, 2));
+      const payload = sanitizeToolResult(await tool.run(argObject), tool.multilineFields);
+      return textResult(JSON.stringify(payload, null, 2));
     } catch (err) {
       // Every execution failure comes back as an isError result rather than a
       // JSON-RPC error. FleetError messages are written for humans to act on
       // and read equally well as model-facing correction. Unexpected failures
       // land here too, deliberately: a branch deleted or a worktree removed in
       // another terminal must not take down the calling agent's session.
-      if (err instanceof FleetError) return textResult(err.message, true);
+      // Error text can quote a branch or file name, so it is cleaned as well.
+      if (err instanceof FleetError) return textResult(sanitizeText(err.message, true), true);
       const message = err instanceof Error ? err.message : String(err);
-      return textResult(`fleet ${name} failed: ${message}`, true);
+      return textResult(sanitizeText(`fleet ${name} failed: ${message}`, true), true);
     }
   };
 

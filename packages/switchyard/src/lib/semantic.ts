@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { SimpleGit } from 'simple-git';
 import type * as TS from 'typescript';
 import { FleetError } from './errors.js';
+import { hardenedGitEnv } from './git.js';
 import { parsePythonSource } from './pysymbols.js';
 
 export interface Param {
@@ -112,23 +113,34 @@ export const PRECISE_SEMANTIC: Required<SemanticOptions> = {
 
 let tsModule: typeof TS | undefined;
 
-function loadTypeScript(): typeof TS {
+/** True for a path inside an agent worktree (`.fleet/worktrees/...`), where agents write. */
+function insideAgentWorktree(p: string): boolean {
+  return /(^|[\\/])\.fleet[\\/]worktrees([\\/]|$)/i.test(path.resolve(p));
+}
+
+/**
+ * Load the compiler from the CLI's own install, else from the main repository
+ * root. Never from the current directory and never from an agent worktree: a
+ * module found there is written by an agent and would run in this process.
+ */
+function loadTypeScript(repoRoot?: string): typeof TS {
   if (tsModule) return tsModule;
   try {
     const req = createRequire(import.meta.url);
     let resolved: string;
     try {
       resolved = req.resolve('typescript');
-    } catch {
-      // Not next to the CLI: try the repository being checked.
-      resolved = createRequire(path.join(process.cwd(), 'noop.js')).resolve('typescript');
+    } catch (notNextToCli) {
+      if (repoRoot === undefined || insideAgentWorktree(repoRoot)) throw notNextToCli;
+      resolved = createRequire(path.join(repoRoot, 'noop.js')).resolve('typescript');
+      if (insideAgentWorktree(resolved)) throw notNextToCli;
     }
     tsModule = req(resolved) as typeof TS;
     return tsModule;
   } catch {
     throw new FleetError(
       'Semantic checks on TypeScript/JavaScript files need the "typescript" package. ' +
-        'Install it next to switchyard or in the repository (npm i -D typescript).',
+        'Install it next to switchyard or at the repository root (npm i -D typescript).',
     );
   }
 }
@@ -166,9 +178,12 @@ function tsMemberHeader(ts: typeof TS, sf: TS.SourceFile, m: TS.ClassElement | T
 /**
  * Fast in-memory AST parser that extracts exported declarations and symbol usages
  * from a TypeScript or JavaScript source string in sub-millisecond time.
+ *
+ * `repoRoot` is the main repository root, the one place besides the CLI's own
+ * install that the compiler may be loaded from.
  */
-export function parseSourceAst(fileName: string, content: string): FileAstSummary {
-  const ts = loadTypeScript();
+export function parseSourceAst(fileName: string, content: string, repoRoot?: string): FileAstSummary {
+  const ts = loadTypeScript(repoRoot);
   const sourceFile = ts.createSourceFile(
     fileName,
     content,
@@ -340,9 +355,9 @@ export function isSemanticFile(f: string): boolean {
 }
 
 /** Parse any supported file; null for unsupported extensions. */
-export function summarize(fileName: string, content: string): FileAstSummary | null {
+export function summarize(fileName: string, content: string, repoRoot?: string): FileAstSummary | null {
   if (PY_FILE.test(fileName)) return parsePythonSource(fileName, content);
-  if (TS_FILE.test(fileName)) return parseSourceAst(fileName, content);
+  if (TS_FILE.test(fileName)) return parseSourceAst(fileName, content, repoRoot);
   return null;
 }
 
@@ -584,7 +599,12 @@ export function readBlobs(cwd: string, specs: string[]): Promise<(string | null)
       resolve([]);
       return;
     }
-    const child = spawnProcess('git', ['cat-file', '--batch'], { cwd, stdio: ['pipe', 'pipe', 'ignore'] });
+    const child = spawnProcess('git', ['cat-file', '--batch'], {
+      cwd,
+      stdio: ['pipe', 'pipe', 'ignore'],
+      // Same hardened config as every other git call fleet makes.
+      env: hardenedGitEnv(),
+    });
     const chunks: Buffer[] = [];
     child.stdout.on('data', (c: Buffer) => chunks.push(c));
     child.on('error', reject);
@@ -631,6 +651,9 @@ interface FilePair {
  *
  * `options` defaults to LEGACY_SEMANTIC for API compatibility; `fleet check`
  * passes PRECISE_SEMANTIC.
+ *
+ * `io.cwd` is the main repository root. Blobs are read there in one batch,
+ * and it is where `typescript` is looked for when the CLI has none of its own.
  */
 export async function predictSemanticConflicts(
   git: SimpleGit,
@@ -676,7 +699,7 @@ export async function predictSemanticConflicts(
     const key = `${ref}:${f}`;
     if (parsed.has(key)) return parsed.get(key) ?? null;
     const content = prefetched.has(key) ? (prefetched.get(key) ?? null) : await getFileContentAtRef(git, ref, f);
-    const s = content === null ? null : summarize(f, content);
+    const s = content === null ? null : summarize(f, content, io.cwd);
     parsed.set(key, s);
     return s;
   }

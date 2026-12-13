@@ -64,6 +64,19 @@ this package.
   CORS headers, checks the Host header, caps request bodies and applies its
   rate limit and audit log. `fleet gateway` writes the token to
   `.fleet/gateway-token`, and `fleet spawn --gateway` points `.env.fleet` at it.
+- `fleet exec` passes each token to the program as typed. `$(...)`, backticks
+  and `$VAR` in a token no longer expand on POSIX shells, and a `"` inside a
+  token can no longer end the quoting on cmd.exe, including through `.cmd`
+  shims. `%VAR%` is still expanded by cmd.exe.
+- `fleet check --semantic` and `fleet merge --semantic` load `typescript` only
+  from the CLI's own install or the main repository root, never from the
+  current directory or an agent worktree, where a planted module would run
+  inside the operator's command.
+- MCP tool results are cleaned before they reach the calling agent: ANSI
+  escapes, control characters and bidi and zero-width characters are removed
+  from names other agents wrote, strings and lists are capped, and the tool
+  descriptions say those names are data, not instructions. This narrows a
+  prompt-injection channel; it does not judge whether a name is hostile.
 
 ### Fixed
 

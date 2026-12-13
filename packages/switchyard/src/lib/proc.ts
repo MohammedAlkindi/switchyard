@@ -39,14 +39,32 @@ export function runFile(
 // Tokens that survive both sh and cmd.exe without quoting.
 const SAFE_TOKEN = /^[A-Za-z0-9_\-./:=@,+]+$/;
 
+/** Single quotes: sh expands nothing inside them. */
+function quotePosix(token: string): string {
+  return `'${token.replace(/'/g, "'\\''")}'`;
+}
+
+/**
+ * Double quotes for cmd.exe. A quote inside the token is written `""`. Every
+ * quote flips cmd.exe's quote mode, so a pair leaves it and comes straight
+ * back: the rest of the token stays quoted however often cmd.exe parses the
+ * line, and it parses the arguments of a `.cmd` program (npm, npx) twice.
+ * Windows programs read `""` inside quotes as one quote. Backslashes in front
+ * of a quote are doubled, or the program would read them as escaping it.
+ */
+function quoteCmd(token: string): string {
+  return `"${token.replace(/(\\*)"/g, '$1$1""').replace(/(\\*)$/, '$1$1')}"`;
+}
+
 /**
  * Join argv tokens back into one shell command line, quoting anything that
- * needs it. A pragmatic heuristic that covers everyday commands on both sh
- * and cmd.exe — not a full shell-escaping engine; genuinely exotic quoting
- * belongs in a script file the command can call instead.
+ * needs it, so each token reaches the program as it was typed. Nothing in a
+ * token is expanded or run by sh. On cmd.exe a token cannot end its own
+ * quoting; `%VAR%` inside a token is still expanded there.
+ *
+ * `platform` is a parameter so both forms can be tested on any host.
  */
-export function shellJoin(tokens: string[]): string {
-  return tokens
-    .map((t) => (SAFE_TOKEN.test(t) ? t : `"${t.replace(/"/g, '\\"')}"`))
-    .join(' ');
+export function shellJoin(tokens: string[], platform: NodeJS.Platform = process.platform): string {
+  const quote = platform === 'win32' ? quoteCmd : quotePosix;
+  return tokens.map((t) => (SAFE_TOKEN.test(t) ? t : quote(t))).join(' ');
 }

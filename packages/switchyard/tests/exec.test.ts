@@ -73,7 +73,10 @@ describe('fleet exec', () => {
 
   it('shellJoin quotes only the tokens that need it', () => {
     expect(shellJoin(['npm', 'run', 'lint'])).toBe('npm run lint');
-    expect(shellJoin(['node', '-e', 'console.log(1)'])).toBe('node -e "console.log(1)"');
-    expect(shellJoin(['echo', 'two words'])).toBe('echo "two words"');
+    // The quote style follows the platform: double for cmd.exe, single for sh.
+    expect(shellJoin(['node', '-e', 'console.log(1)'], 'win32')).toBe('node -e "console.log(1)"');
+    expect(shellJoin(['echo', 'two words'], 'win32')).toBe('echo "two words"');
+    expect(shellJoin(['node', '-e', 'console.log(1)'], 'linux')).toBe("node -e 'console.log(1)'");
+    expect(shellJoin(['echo', 'two words'], 'linux')).toBe("echo 'two words'");
   });
 });
