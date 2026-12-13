@@ -89,6 +89,8 @@ class AICore(QObject):
         }
 
     def _setup_security(self):
+        # Only generates and stores a key. Nothing in the app encrypts data
+        # with it yet, so do not treat stored data as encrypted.
         if not HAS_CRYPTO:
             log.warning("cryptography not installed — encryption disabled.")
             self.encryption_key = None

@@ -1,6 +1,8 @@
 import { spawn as spawnProcess } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FleetError } from '../lib/errors.js';
@@ -14,10 +16,59 @@ export interface GatewayOptions {
   cwd?: string;
 }
 
+/** A fresh random bearer token for one gateway run. */
+export function generateGatewayToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+/** Where the token of the gateway started from this repo is kept (gitignored `.fleet/`). */
+export function gatewayTokenPath(repoRoot: string): string {
+  return path.join(repoRoot, '.fleet', 'gateway-token');
+}
+
+/** Write the token to `.fleet/gateway-token`, readable by the owner only where the OS allows. */
+export function writeGatewayToken(repoRoot: string, token: string): string {
+  const file = gatewayTokenPath(repoRoot);
+  return writeTokenFile(file, token);
+}
+
+function writeTokenFile(file: string, token: string): string {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, `${token}\n`, { encoding: 'utf8', mode: 0o600 });
+  try {
+    chmodSync(file, 0o600);
+  } catch {
+    // Not supported on every filesystem.
+  }
+  return file;
+}
+
+/** Command, args and environment for the Python gateway. The token travels in the environment only. */
+export function buildGatewayLaunch(
+  cortexDir: string,
+  host: string,
+  port: number,
+  token: string,
+): { cmd: string; args: string[]; env: NodeJS.ProcessEnv } {
+  const isWindows = process.platform === 'win32';
+  const uvicorn = ['-m', 'uvicorn', 'api.server:app', '--host', host, '--port', String(port)];
+  return {
+    cmd: isWindows ? 'py' : 'python3',
+    args: isWindows ? ['-3', ...uvicorn] : uvicorn,
+    env: {
+      ...process.env,
+      PYTHONPATH: cortexDir,
+      FLEET_GATEWAY_TOKEN: token,
+      FLEET_GATEWAY_PORT: String(port),
+    },
+  };
+}
+
 /** Check if the gateway is running and responding on the specified port. */
 export async function checkGatewayHealth(
   host = '127.0.0.1',
   port = 8000,
+  token?: string,
 ): Promise<{ running: boolean; status?: string; details?: Record<string, unknown> }> {
   return new Promise((resolve) => {
     const req = http.get(
@@ -26,6 +77,7 @@ export async function checkGatewayHealth(
         port,
         path: '/health',
         timeout: 1500,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       },
       (res) => {
         let raw = '';
@@ -40,6 +92,8 @@ export async function checkGatewayHealth(
             } catch {
               resolve({ running: true, status: 'ok' });
             }
+          } else if (res.statusCode === 401) {
+            resolve({ running: true, status: 'token required' });
           } else {
             resolve({ running: false, status: `HTTP ${res.statusCode}` });
           }
@@ -83,6 +137,22 @@ export async function findCortexAiDir(startDir?: string): Promise<string> {
   );
 }
 
+async function tokenFileFor(startDir?: string): Promise<string> {
+  try {
+    return gatewayTokenPath(await getMainRepoRoot(startDir ?? process.cwd()));
+  } catch {
+    return path.join(os.homedir(), '.switchyard', 'gateway-token');
+  }
+}
+
+async function readSavedToken(startDir?: string): Promise<string | undefined> {
+  try {
+    return readFileSync(await tokenFileFor(startDir), 'utf8').trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Start the CortexAI local model proxy and fleet gateway.
  */
@@ -91,7 +161,7 @@ export async function gateway(opts: GatewayOptions = {}): Promise<void> {
   const port = opts.port ?? 8000;
 
   if (opts.status) {
-    const health = await checkGatewayHealth(host, port);
+    const health = await checkGatewayHealth(host, port, await readSavedToken(opts.cwd));
     if (health.running) {
       console.log(ok(`Switchyard Fleet Gateway is running on http://${host}:${port}`));
       console.log(`  Health: ${health.status ?? 'ok'}`);
@@ -107,27 +177,23 @@ export async function gateway(opts: GatewayOptions = {}): Promise<void> {
 
   const cortexDir = await findCortexAiDir(opts.cwd);
 
+  const token = generateGatewayToken();
+  const tokenFile = writeTokenFile(await tokenFileFor(opts.cwd), token);
+
   console.log(bold('Starting Switchyard Fleet Gateway (CortexAI Proxy)...'));
   console.log(`  Directory: ${cortexDir}`);
   console.log(`  Endpoint:  http://${host}:${port}`);
   console.log(`  Base URL:  http://${host}:${port}/v1`);
+  console.log(`  Token:     ${tokenFile} (send as "Authorization: Bearer <token>")`);
   console.log(dim('  Press Ctrl+C to stop.\n'));
 
-  // Use python/py executable
-  const isWindows = process.platform === 'win32';
-  const pythonCmd = isWindows ? 'py' : 'python3';
-  const pythonArgs = isWindows
-    ? ['-3', '-m', 'uvicorn', 'api.server:app', '--host', host, '--port', String(port)]
-    : ['-m', 'uvicorn', 'api.server:app', '--host', host, '--port', String(port)];
+  const launch = buildGatewayLaunch(cortexDir, host, port, token);
 
   return new Promise((resolve, reject) => {
-    const child = spawnProcess(pythonCmd, pythonArgs, {
+    const child = spawnProcess(launch.cmd, launch.args, {
       cwd: cortexDir,
       stdio: 'inherit',
-      env: {
-        ...process.env,
-        PYTHONPATH: cortexDir,
-      },
+      env: launch.env,
     });
 
     child.on('error', (err) => {

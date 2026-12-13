@@ -45,5 +45,10 @@ A modular AI chat desktop application built with PyQt5, supporting Claude (Anthr
 
 4. **Run Local API Gateway**
    ```bash
-   uvicorn api.server:create_api_app --port 8000
+   uvicorn api.server:app --host 127.0.0.1 --port 8000
    ```
+   Every request needs `Authorization: Bearer <token>`. Set `FLEET_GATEWAY_TOKEN`, or the server
+   generates one and prints the file it was written to (`~/.switchyard/gateway-token`, or
+   `FLEET_GATEWAY_TOKEN_FILE`). `fleet gateway` does this for you. Only loopback `Host` headers are
+   accepted, there is no CORS, bodies are capped at 1 MiB (`CORTEXAI_MAX_BODY_BYTES`) and requests are
+   rate limited (`CORTEXAI_RATE_LIMIT` per minute).
