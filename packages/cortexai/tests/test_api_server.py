@@ -19,8 +19,12 @@ def _gateway_env(monkeypatch, tmp_path):
 
 
 def _client(app, token=TOKEN, host="127.0.0.1:8000"):
-    headers = {"Authorization": f"Bearer {token}"} if token else {}
-    return TestClient(app, base_url=f"http://{host}", headers=headers)
+    # The Host header is set directly, not through base_url: older Starlette
+    # test clients cannot parse a bracketed IPv6 host in a URL.
+    headers = {"Host": host}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return TestClient(app, base_url="http://127.0.0.1:8000", headers=headers)
 
 
 def test_estimate_tokens():
