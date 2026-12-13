@@ -1,5 +1,5 @@
 import { classify, isMutatingTool, mcpServer } from './classify.js';
-import { zeroUsage } from './cost.js';
+import { addUsage, maxUsage, zeroUsage } from './cost.js';
 import type { BilledMessage, ModelUsage, RawUsage, SessionStat, ToolCategory } from './types.js';
 
 /**
@@ -41,12 +41,47 @@ import type { BilledMessage, ModelUsage, RawUsage, SessionStat, ToolCategory } f
  *    transcript and cannot know what any other one holds.
  */
 
+/**
+ * Typed `unknown` and narrowed by `tokenCount`: a transcript is other people's
+ * JSON, and a count can arrive as a string, null, a negative or 1e999.
+ */
 interface TranscriptUsage {
-  input_tokens?: number;
-  cache_creation_input_tokens?: number;
-  cache_read_input_tokens?: number;
-  output_tokens?: number;
+  input_tokens?: unknown;
+  cache_creation_input_tokens?: unknown;
+  cache_read_input_tokens?: unknown;
+  output_tokens?: unknown;
+  /** Per-TTL split of the cache writes: `ephemeral_5m_input_tokens`, `ephemeral_1h_input_tokens`. */
+  cache_creation?: unknown;
   speed?: string;
+}
+
+/**
+ * Upper bound for one token count on one message. Far above any real request
+ * (context windows are around 1e6) and low enough that sums over a whole corpus
+ * stay exact integers and finite.
+ */
+export const MAX_TOKENS_PER_MESSAGE = 1e9;
+
+/**
+ * A usable token count, or 0.
+ *
+ * Only positive numbers count, and Infinity clamps to the bound. Strings, null, objects, NaN and
+ * negatives become 0 rather than being coerced, because a guessed number is
+ * worse than a missing one. Fractions are floored and huge values clamped.
+ */
+export function tokenCount(v: unknown): number {
+  if (typeof v !== 'number' || Number.isNaN(v) || v <= 0) return 0;
+  return Math.min(Math.floor(v), MAX_TOKENS_PER_MESSAGE);
+}
+
+/** The recorded 5m/1h split, or null when the message carries none. */
+function cacheSplit(v: unknown): { m5: number; h1: number } | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const o = v as Record<string, unknown>;
+  const has5 = typeof o.ephemeral_5m_input_tokens === 'number';
+  const has1 = typeof o.ephemeral_1h_input_tokens === 'number';
+  if (!has5 && !has1) return null;
+  return { m5: tokenCount(o.ephemeral_5m_input_tokens), h1: tokenCount(o.ephemeral_1h_input_tokens) };
 }
 
 interface ContentBlock {
@@ -254,11 +289,20 @@ export function parseTranscript(text: string, opts: ParseOptions): SessionStat {
     if (!u) continue;
 
     const turn: RawUsage = {
-      input: u.input_tokens ?? 0,
-      cacheWrite: u.cache_creation_input_tokens ?? 0,
-      cacheRead: u.cache_read_input_tokens ?? 0,
-      output: u.output_tokens ?? 0,
+      input: tokenCount(u.input_tokens),
+      cacheWrite: tokenCount(u.cache_creation_input_tokens),
+      cacheRead: tokenCount(u.cache_read_input_tokens),
+      output: tokenCount(u.output_tokens),
     };
+    // The split is carried when the message recorded one. The total never drops
+    // below the parts it is made of. A message with no split keeps the total
+    // alone, and cost.ts prices it at the `--cache-ttl` assumption.
+    const split = cacheSplit(u.cache_creation);
+    if (split !== null) {
+      turn.cacheWrite5m = split.m5;
+      turn.cacheWrite1h = split.h1;
+      turn.cacheWrite = Math.max(turn.cacheWrite, split.m5 + split.h1);
+    }
 
     const rawId = parsed.message?.id;
     const id = typeof rawId === 'string' && rawId.length > 0 ? rawId : null;
@@ -290,10 +334,7 @@ export function parseTranscript(text: string, opts: ParseOptions): SessionStat {
     // not the sum, which multiplies; not the last line, because the rewrites
     // are cumulative while their arrival order is not guaranteed; and not the
     // first, which is usually a partial write.
-    seen.usage.input = Math.max(seen.usage.input, turn.input);
-    seen.usage.cacheWrite = Math.max(seen.usage.cacheWrite, turn.cacheWrite);
-    seen.usage.cacheRead = Math.max(seen.usage.cacheRead, turn.cacheRead);
-    seen.usage.output = Math.max(seen.usage.output, turn.output);
+    seen.usage = maxUsage(seen.usage, turn);
     // A rewrite can carry fields the first line of the same message did not.
     if (seen.model === null) seen.model = model;
     if (speed === 'fast') seen.speed = 'fast';
@@ -328,10 +369,7 @@ export function parseTranscript(text: string, opts: ParseOptions): SessionStat {
       });
     }
 
-    stat.usage.input += record.usage.input;
-    stat.usage.cacheWrite += record.usage.cacheWrite;
-    stat.usage.cacheRead += record.usage.cacheRead;
-    stat.usage.output += record.usage.output;
+    stat.usage = addUsage(stat.usage, record.usage);
 
     if (record.model === null) continue;
     const key = usageKey(record.model, record.speed, utcDayKey(record.at));
@@ -346,10 +384,7 @@ export function parseTranscript(text: string, opts: ParseOptions): SessionStat {
       };
       models.set(key, entry);
     }
-    entry.usage.input += record.usage.input;
-    entry.usage.cacheWrite += record.usage.cacheWrite;
-    entry.usage.cacheRead += record.usage.cacheRead;
-    entry.usage.output += record.usage.output;
+    entry.usage = addUsage(entry.usage, record.usage);
     entry.turns += 1;
     // Every record in this bucket shares a UTC day, so any of their timestamps
     // resolves to the same rate period. The earliest is kept because it is the

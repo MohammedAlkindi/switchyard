@@ -336,6 +336,23 @@ ${undatedWarning}
 `;
 }
 
+/**
+ * What the footer says about cache-write pricing. Newer transcripts record the
+ * 5m/1h split per message and those tokens are priced from it; only the rest
+ * rests on the `--cache-ttl` assumption.
+ */
+function cacheWriteFooter(r: Report): string {
+  const recorded = (r.usage.cacheWrite5m ?? 0) + (r.usage.cacheWrite1h ?? 0);
+  const unsplit = Math.max(0, r.usage.cacheWrite - recorded);
+  const fallback = `Re-run with --cache-ttl=1h to see the 1-hour figure.`;
+  if (recorded === 0) {
+    return `Cache writes billed at the ${r.cacheTtlAssumed} TTL rate. These transcripts carried no 5m/1h split, so this is an assumption, not a measurement: if your client used 1-hour caching and this says 5m, the real figure is higher. ${fallback}`;
+  }
+  const head = `Cache writes are priced from the TTL recorded in the transcript: ${num(r.usage.cacheWrite5m ?? 0)} tokens at the 5-minute rate and ${num(r.usage.cacheWrite1h ?? 0)} at the 1-hour rate.`;
+  if (unsplit === 0) return head;
+  return `${head} ${num(unsplit)} further cache-write tokens carried no 5m/1h split and are billed at the ${r.cacheTtlAssumed} TTL rate, an assumption; ${fallback}`;
+}
+
 export function renderReport(r: Report): string {
   const monthly = monthlyProjection(r);
   const f = r.findings;
@@ -383,7 +400,7 @@ export function renderReport(r: Report): string {
     .map(
       (m) => `<tr>
         <td><code>${esc(m.model)}</code></td>
-        <td class="n">${esc(usd(m.usd))}</td>
+        <td class="n">${m.priced === false ? '<span class="pill">not priced</span>' : esc(usd(m.usd))}</td>
         <td class="n">${esc(pct(m.share))}</td>
         <td class="n">${num(m.turns)}</td>
       </tr>`,
@@ -402,13 +419,19 @@ export function renderReport(r: Report): string {
     )
     .join('\n');
 
+  // A session on a model with no rate prints a dollar figure that is a floor.
+  const unpricedPill = (s: { unpricedModels?: string[] }): string =>
+    s.unpricedModels === undefined
+      ? ''
+      : ` <span class="pill" title="${esc(s.unpricedModels.join(', '))}">unpriced: ${esc(s.unpricedModels.join(', '))}</span>`;
+
   const topRows = r.topSessions
     .map(
       (s) => `<tr>
         <td><code>${esc(s.id.slice(0, 8))}</code></td>
         <td>${esc(s.project)}</td>
         <td class="n">${num(s.turns)}</td>
-        <td class="n">${esc(usd(s.usd))}</td>
+        <td class="n">${esc(usd(s.usd))}${unpricedPill(s)}</td>
         <td class="n">${esc(usd(s.usdPerTurn))}</td>
         <td>${s.producedFile ? '<span class="pill">wrote files</span>' : '<span class="pill">no file written</span>'}</td>
       </tr>`,
@@ -422,7 +445,7 @@ export function renderReport(r: Report): string {
         <td><code>${esc(s.id.slice(0, 8))}</code></td>
         <td>${esc(s.project)}</td>
         <td class="n">${num(s.turns)}</td>
-        <td class="n">${esc(usd(s.usd))}</td>
+        <td class="n">${esc(usd(s.usd))}${unpricedPill(s)}</td>
         <td class="n">${esc(shortDate(s.startedAt))}</td>
       </tr>`,
         )
@@ -699,10 +722,7 @@ ${dedupNote}
   <p>Prices from the bundled table, read <strong>${esc(priceDates(r))}</strong>.
      ${esc(pricedProviders(r))} first-party API rates; Amazon Bedrock, Google Vertex AI and
      Microsoft Azure are partner-operated, priced separately, and are not modelled.</p>
-  <p>Cache writes billed at the <strong>${esc(r.cacheTtlAssumed)}</strong> TTL rate. Transcripts do not
-     record which TTL was used, so this is an assumption, not a measurement — if your client
-     used 1-hour caching and this says <code>5m</code>, the real figure is higher. Re-run with
-     <code>--cache-ttl=1h</code> to see that number.</p>
+  <p>${esc(cacheWriteFooter(r))}</p>
   <p>Nothing in this report left your machine.</p>
 </footer>
 

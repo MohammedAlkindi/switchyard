@@ -50,11 +50,19 @@
       "Cache writes are billed as a multiple of the model's base input rate.",
       "5-minute TTL writes at 1.25x; 1-hour TTL writes at 2x.",
       "",
-      "TRANSCRIPTS DO NOT RECORD WHICH TTL WAS USED. `cache_creation_input_tokens` is a",
-      "single number with no TTL field, so contextbill cannot infer it and does not guess.",
-      "Default is the 5-minute rate, which is the conservative choice: if your client",
-      "actually used 1-hour caching, the reported cost is an UNDERSTATEMENT, never an",
-      "overstatement. Override with --cache-ttl=1h. The report always names which was used."
+      "CLAUDE CODE TRANSCRIPTS DO RECORD THE TTL, per message, as",
+      "`usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`",
+      "beside the total `cache_creation_input_tokens`. parse.ts carries that split and",
+      "cost.ts prices each part at its own rate. (An earlier version of this note said no",
+      "TTL field existed. It does, on current transcripts, and ignoring the split",
+      "understated the cost of 1-hour writes.)",
+      "",
+      "Only a message with NO split, which is how older transcripts and other writers",
+      "report, falls back to a TTL assumption. The default is the 5-minute rate, the",
+      "conservative choice: if the real writes were 1-hour the reported cost is an",
+      "UNDERSTATEMENT, never an overstatement. Override with --cache-ttl=1h. The report",
+      "footer says how many cache-write tokens were priced from a recorded split and how",
+      "many from the assumption."
     ],
     "5m": 1.25,
     "1h": 2,
@@ -71,14 +79,12 @@
   ],
   "$comment-missing-fable-5-1": [
     "Claude Fable 5.1 and Claude Mythos 5.1 are published ($10 input / $50 output, same as",
-    "the 5.0 entries below) and are DELIBERATELY ABSENT. Their cache hits bill at 0.025x the",
-    "base input rate, not the 0.1x every other model uses, and `cacheReadMultiplier` above is",
-    "a single global number with no per-model override. Adding them would price their cache",
-    "reads FOUR TIMES too high, confidently, with nothing failing -- and cache reads are the",
-    "largest token class on a real corpus, so that error would dominate any total containing",
-    "them. Left unpriced, they land in `unpricedModelsSeen` and are reported loudly instead.",
-    "Adding them correctly means giving a model entry its own optional cacheReadMultiplier",
-    "and teaching cost.ts to prefer it; do that first, then add the two entries."
+    "the 5.0 entries below) and are NOT PRICED HERE YET. Their cache hits bill at 0.025x the",
+    "base input rate, not the 0.1x every other model uses. A model entry can now carry its",
+    "own `cacheReadMultiplier` (added with the 5.5 entries, which bill hits at 0.05x), so",
+    "the mechanism exists; what is missing is a reading of their entries, which was not part",
+    "of that change. Until they are added with `cacheReadMultiplier: 0.025`, they land in",
+    "`unpricedModelsSeen` and are reported loudly instead of priced four times too high."
   ],
   "$comment-rate-periods": [
     "A model entry may carry a `periods` array so usage is priced at the rate in force when",
@@ -214,6 +220,25 @@
     "claude-opus-4-5": {
       "input": 5,
       "output": 25
+    },
+    "claude-opus-5-5": {
+      "input": 4,
+      "output": 20,
+      "fastInput": 8,
+      "fastOutput": 40,
+      "cacheReadMultiplier": 0.05,
+      "note": "$4/M input, $20/M output; fast mode $8/$40. Cache hits bill at 0.05x input ($0.20/M), not the global 0.1x, so the entry carries its own cacheReadMultiplier. Cache writes use the global 1.25x/2x ($5/$8 per M, as published). Source: https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-12."
+    },
+    "claude-sonnet-5-5": {
+      "input": 2,
+      "output": 10,
+      "cacheReadMultiplier": 0.05,
+      "note": "$2/M input, $10/M output. Cache hits bill at 0.05x input ($0.10/M), not the global 0.1x, so the entry carries its own cacheReadMultiplier. Cache writes use the global 1.25x/2x ($2.50/$4 per M, as published). Source: https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-12."
+    },
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5,
+      "note": "The rates for prompts up to 100,000 tokens: $0.10/M input, $0.50/M output, cache hits $0.01/M (the global 0.1x), writes $0.125/$0.20 per M. The page prices a request over 100,000 prompt tokens higher ($0.50 input, $2.50 output, $0.05 cache hits, $0.625/$1 writes), counting cache reads and writes in prompt length. That tier is NOT modelled: usage is aggregated per model per day, so per-request prompt size is gone. Usage from long-prompt requests is therefore UNDERSTATED. Source: https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-12."
     },
     "claude-sonnet-5": {
       "input": 2,

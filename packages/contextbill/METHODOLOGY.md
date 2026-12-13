@@ -201,13 +201,18 @@ from a model name, and nothing is hardcoded in the source.
 
 ```
 cost = input      / 1e6 * inputRate
-     + cacheWrite / 1e6 * inputRate * cacheWriteMultiplier[ttl]
+     + cacheWrite5m / 1e6 * inputRate * cacheWriteMultiplier["5m"]
+     + cacheWrite1h / 1e6 * inputRate * cacheWriteMultiplier["1h"]
+     + (cacheWrite - cacheWrite5m - cacheWrite1h)
+                    / 1e6 * inputRate * cacheWriteMultiplier[ttl]
      + cacheRead  / 1e6 * inputRate * cacheReadMultiplier
      + output     / 1e6 * outputRate
 ```
 
 `cacheReadMultiplier` is `0.1`. `cacheWriteMultiplier` is `1.25` at the 5-minute TTL and
-`2.0` at one hour. Both are properties of the table, not constants in the code.
+`2.0` at one hour. Both are properties of the table, not constants in the code. A model
+entry may carry its own `cacheReadMultiplier`, which wins over the table's: Opus 5.5 and
+Sonnet 5.5 bill cache hits at `0.05`.
 
 The table carries a **`dated`** field and a **`source`**, both cited in every report
 footer, and a test fails once the table is more than 60 days old. A stale rate makes the
@@ -270,22 +275,29 @@ complete and is not.
 
 ---
 
-## The cache-write TTL assumption
+## Cache-write TTL: recorded split first, assumption second
 
-`cache_creation_input_tokens` is a **single number with no TTL field**. The transcript
-does not record whether a write used the 5-minute or the 1-hour cache, and there is no
-second signal in the file that recovers it.
+Claude Code records the TTL of every cache write, per message, as
+`usage.cache_creation.ephemeral_5m_input_tokens` and
+`usage.cache_creation.ephemeral_1h_input_tokens`, beside the total
+`cache_creation_input_tokens`. contextbill reads the split, carries it through
+deduplication, the cross-file merge and aggregation, and prices each part at its own rate:
+1.25x the input rate for a 5-minute write, 2x for a 1-hour write.
 
-contextbill does not guess. It defaults to the **5-minute** rate (1.25x) and states the
-assumption in the report footer and in the CLI output.
+This matters wherever 1-hour writes are common: pricing them at the 5-minute rate
+understates the cache-write cost. Earlier versions of this document said the TTL was not
+recorded. That was wrong for current transcripts.
 
-The direction of that default matters: if your client actually used 1-hour caching, the
-reported figure is an **understatement**, never an overstatement. Pass **`--cache-ttl=1h`**
-to see the other figure. The report always names which one produced the numbers you are
-looking at.
+**The fallback is explicit.** A message with no split (older transcripts, or another
+writer) keeps the total only. Those tokens, and any part of a total the split does not
+account for, are priced at the `--cache-ttl` assumption: **5-minute** by default, which is
+the conservative direction, because if those writes were really 1-hour the figure is an
+**understatement**, never an overstatement. Pass **`--cache-ttl=1h`** to see the other
+figure. The report footer says how many cache-write tokens were priced from a recorded split
+and how many from the assumption, so a mixed corpus is never read as all one or the other.
 
-Inferring a TTL from turn spacing, cache-read patterns, or anything else would be a guess
-wearing a measurement's clothes. It is deliberately not done.
+Inferring a TTL for a message that recorded none, from turn spacing or cache-read
+patterns, would be a guess wearing a measurement's clothes. It is deliberately not done.
 
 ---
 
@@ -583,8 +595,12 @@ line.
 The honest list. None of these is a bug, and none of them is fixable by reading the
 transcript harder.
 
-- **Which cache TTL was used.** One number, no TTL field. Defaults to the cheaper rate, so
-  the total understates rather than overstates.
+- **Which cache TTL was used, on a message that recorded none.** Current transcripts record
+  it and are priced from it. For older ones the `--cache-ttl` default is the cheaper rate,
+  so the total understates rather than overstates.
+- **Haiku 5.5 long prompts.** Anthropic prices a request over 100,000 prompt tokens higher.
+  Usage is aggregated per model per day, so that tier cannot be applied and long-prompt
+  Haiku 5.5 usage is understated.
 - **Which connectors were loaded.** A transcript records the calls that happened, not a
   tool catalog, an `mcp_servers` block, or a system prompt. A connector that loaded, cost
   you prefix tokens on every turn, and was never called is **invisible** to the per-server

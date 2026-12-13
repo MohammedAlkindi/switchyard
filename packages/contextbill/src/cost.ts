@@ -16,13 +16,64 @@ export function zeroUsage(): RawUsage {
   return { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
 }
 
+/**
+ * Combine the optional 5m/1h split of two usages with `op`. The fields stay
+ * absent when neither side has them, so an unsplit corpus keeps its old shape.
+ */
+function combineSplit(
+  a: RawUsage,
+  b: RawUsage,
+  op: (x: number, y: number) => number,
+): Pick<RawUsage, 'cacheWrite5m' | 'cacheWrite1h'> {
+  const out: Pick<RawUsage, 'cacheWrite5m' | 'cacheWrite1h'> = {};
+  if (a.cacheWrite5m !== undefined || b.cacheWrite5m !== undefined) {
+    out.cacheWrite5m = op(a.cacheWrite5m ?? 0, b.cacheWrite5m ?? 0);
+  }
+  if (a.cacheWrite1h !== undefined || b.cacheWrite1h !== undefined) {
+    out.cacheWrite1h = op(a.cacheWrite1h ?? 0, b.cacheWrite1h ?? 0);
+  }
+  return out;
+}
+
 export function addUsage(a: RawUsage, b: RawUsage): RawUsage {
   return {
     input: a.input + b.input,
     cacheWrite: a.cacheWrite + b.cacheWrite,
     cacheRead: a.cacheRead + b.cacheRead,
     output: a.output + b.output,
+    ...combineSplit(a, b, (x, y) => x + y),
   };
+}
+
+/** `a - b`, field by field. May go negative: a delta, not a corpus. */
+export function subUsage(a: RawUsage, b: RawUsage): RawUsage {
+  return {
+    input: a.input - b.input,
+    cacheWrite: a.cacheWrite - b.cacheWrite,
+    cacheRead: a.cacheRead - b.cacheRead,
+    output: a.output - b.output,
+    ...combineSplit(a, b, (x, y) => x - y),
+  };
+}
+
+export function negateUsage(u: RawUsage): RawUsage {
+  return subUsage(zeroUsage(), u);
+}
+
+/** Maximum per field, which is how one message's rewrites and copies are merged. */
+export function maxUsage(a: RawUsage, b: RawUsage): RawUsage {
+  const m: RawUsage = {
+    input: Math.max(a.input, b.input),
+    cacheWrite: Math.max(a.cacheWrite, b.cacheWrite),
+    cacheRead: Math.max(a.cacheRead, b.cacheRead),
+    output: Math.max(a.output, b.output),
+    ...combineSplit(a, b, Math.max),
+  };
+  // Independent maxima of the parts can exceed the maximum total; keep the
+  // total at least as large as the parts it is made of.
+  const parts = (m.cacheWrite5m ?? 0) + (m.cacheWrite1h ?? 0);
+  if (parts > m.cacheWrite) m.cacheWrite = parts;
+  return m;
 }
 
 export function zeroCost(): CostBreakdown {
@@ -56,7 +107,10 @@ export function normalizeModelId(model: string): string {
   return base.replace(/-\d{8}$/, '');
 }
 
-/** Resolve the cache-write multiplier for a TTL, falling back to the 5m rate. */
+/**
+ * Resolve the cache-write multiplier for a TTL, falling back to the 5m rate.
+ * Used for cache-write tokens whose TTL the transcript did not record.
+ */
 export function cacheWriteMultiplier(table: PriceTable, ttl: CacheTtl): number {
   const raw = table.cacheWriteMultiplier[ttl];
   return typeof raw === 'number' ? raw : 1.25;
@@ -182,24 +236,31 @@ function priceEntry(
   const inRate = fast && rate.fastInput !== undefined ? rate.fastInput : rate.input;
   const outRate = fast && rate.fastOutput !== undefined ? rate.fastOutput : rate.output;
 
-  // Both multipliers are GLOBAL — one number for every model in the table,
-  // whichever vendor published it. That was uncontroversial while the table held
-  // one vendor and it is now a live constraint: it is what keeps Claude Fable 5.1
-  // (cache reads at 0.025x, not 0.1x) and OpenAI's gpt-5.5 (no cache-write
-  // premium at all) out of `prices.json` entirely, because the alternative is
-  // pricing them at a rate nobody charges. Both omissions are documented there.
+  // The cache-write multipliers are GLOBAL: one number per TTL for every model,
+  // whichever vendor published it. That is what keeps OpenAI's gpt-5.5 (no
+  // cache-write premium at all) out of `prices.json`, because the alternative is
+  // pricing it at a rate nobody charges. A model whose cache-write rates do not
+  // match the globals must be LEFT OUT rather than approximated: an unpriced
+  // model is reported loudly, a mispriced one is not reported at all.
   //
-  // The fix is the same for both: an optional per-model multiplier on
-  // `ModelPrice`, preferred here over the global. It is not done in this pass
-  // because the field belongs in `types.ts`. Until then, a model whose cache
-  // rates do not match these globals must be LEFT OUT rather than approximated —
-  // an unpriced model is reported loudly, a mispriced one is not reported at all.
-  const cw = cacheWriteMultiplier(table, ttl);
-  const cr = table.cacheReadMultiplier;
+  // The cache-read multiplier is the exception: a model may carry its own
+  // (`ModelPrice.cacheReadMultiplier`), and that one wins over the global.
+  //
+  // Cache writes: tokens the transcript recorded as 5m or 1h are priced at that
+  // TTL's rate. Only the remainder, which is every cache-write token in a
+  // transcript that carries no split, is priced at the `--cache-ttl` assumption.
+  const cr = price.cacheReadMultiplier ?? table.cacheReadMultiplier;
   const u = entry.usage;
+  const w5 = u.cacheWrite5m ?? 0;
+  const w1 = u.cacheWrite1h ?? 0;
+  const unsplit = u.cacheWrite - w5 - w1;
+  const writeWeight =
+    w5 * cacheWriteMultiplier(table, '5m') +
+    w1 * cacheWriteMultiplier(table, '1h') +
+    unsplit * cacheWriteMultiplier(table, ttl);
 
   const input = (u.input / PER_MILLION) * inRate;
-  const cacheWrite = (u.cacheWrite / PER_MILLION) * inRate * cw;
+  const cacheWrite = (writeWeight / PER_MILLION) * inRate;
   const cacheRead = (u.cacheRead / PER_MILLION) * inRate * cr;
   const output = (u.output / PER_MILLION) * outRate;
 

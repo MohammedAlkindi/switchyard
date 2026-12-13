@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). While the
 version is `0.x`, a minor bump may contain breaking changes; those are listed first.
 
+## [Unreleased]
+
+### Fixed
+
+- Cache writes are priced from the TTL the transcript records. Claude Code writes
+  `usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens` on every
+  message; contextbill ignored them and priced every write at one rate, which understated
+  the cost of 1-hour writes.
+  `RawUsage` gains optional `cacheWrite5m` and `cacheWrite1h`, kept through deduplication and
+  the cross-file merge. A message with no split falls back to `--cache-ttl` as before, and
+  the report footer says how many tokens rest on that assumption.
+- Removed the rule, in `prices.json`, the docs and the report footer, that transcripts carry
+  no TTL field.
+- A session or model on an unpriced model id is marked unpriced (`SessionCost.unpricedModels`,
+  `byModel[].priced === false`, and a pill in the HTML report) instead of reading as $0.00.
+- Hostile numeric fields in a transcript line (negative, non-numeric, null, 1e999) are
+  coerced to 0 or clamped to 1e9 per message, so totals and reports no longer print `NaN`.
+
+### Added
+
+- Prices for `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5`, read from
+  https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-12. Haiku 5.5 is priced
+  at its up-to-100,000-token rates; the higher long-prompt tier is not modelled and
+  understates that usage.
+- `ModelPrice.cacheReadMultiplier`, a per-model override of the table's cache-read multiplier.
+  Opus 5.5 and Sonnet 5.5 bill cache hits at 0.05x.
+- Exported helpers `subUsage`, `negateUsage`, `maxUsage` and `tokenCount`.
+
 ## [0.4.1] - 2026-11-11
 
 ### Changed

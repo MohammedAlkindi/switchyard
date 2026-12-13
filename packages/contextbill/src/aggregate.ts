@@ -1,4 +1,14 @@
-import { addCost, addUsage, normalizeModelId, priceAll, zeroCost, zeroUsage } from './cost.js';
+import {
+  addCost,
+  addUsage,
+  maxUsage,
+  negateUsage,
+  normalizeModelId,
+  priceAll,
+  subUsage,
+  zeroCost,
+  zeroUsage,
+} from './cost.js';
 import { utcDayKey } from './parse.js';
 import { buildFindings } from './waste.js';
 import type {
@@ -138,21 +148,12 @@ function crossFileKey(msg: BilledMessage): string {
  * message's own timestamp finds the row that message was summed into. Re-deriving
  * that boundary here is why `utcDayKey` is exported rather than reimplemented.
  */
+function hasTokens(u: RawUsage): boolean {
+  return u.input !== 0 || u.cacheWrite !== 0 || u.cacheRead !== 0 || u.output !== 0;
+}
+
 function modelRowKey(model: string, speed: string, at: number | null): string {
   return `${model}${KEY_SEP}${speed}${KEY_SEP}${utcDayKey(at)}`;
-}
-
-function maxUsage(a: RawUsage, b: RawUsage): RawUsage {
-  return {
-    input: Math.max(a.input, b.input),
-    cacheWrite: Math.max(a.cacheWrite, b.cacheWrite),
-    cacheRead: Math.max(a.cacheRead, b.cacheRead),
-    output: Math.max(a.output, b.output),
-  };
-}
-
-function negate(u: RawUsage): RawUsage {
-  return { input: -u.input, cacheWrite: -u.cacheWrite, cacheRead: -u.cacheRead, output: -u.output };
 }
 
 /** Which of two transcripts keeps a message both of them hold. */
@@ -275,12 +276,8 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
     // ended up. A copy that caught one rewrite the original did not is still the
     // same request, and the higher figure is the one that was billed.
     const ownerUsage = owner.msg.usage;
-    if (
-      billed.input !== ownerUsage.input ||
-      billed.cacheWrite !== ownerUsage.cacheWrite ||
-      billed.cacheRead !== ownerUsage.cacheRead ||
-      billed.output !== ownerUsage.output
-    ) {
+    const raiseDelta = subUsage(billed, ownerUsage);
+    if (Object.values(raiseDelta).some((v) => v !== 0)) {
       let perStat = raises.get(owner.stat);
       if (perStat === undefined) {
         perStat = new Map<string, RawUsage>();
@@ -299,12 +296,7 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
           owner.msg.model,
           owner.msg.speed,
           owner.msg.at,
-          negate({
-            input: billed.input - ownerUsage.input,
-            cacheWrite: billed.cacheWrite - ownerUsage.cacheWrite,
-            cacheRead: billed.cacheRead - ownerUsage.cacheRead,
-            output: billed.output - ownerUsage.output,
-          }),
+          negateUsage(raiseDelta),
           0,
         );
       }
@@ -363,9 +355,9 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
     };
 
     for (const msg of dropped ?? []) {
-      usage = addUsage(usage, negate(msg.usage));
+      usage = addUsage(usage, negateUsage(msg.usage));
       turns -= 1;
-      applyToRow(msg, negate(msg.usage), -1);
+      applyToRow(msg, negateUsage(msg.usage), -1);
     }
 
     const kept: BilledMessage[] = [];
@@ -376,12 +368,7 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
         kept.push(msg);
         continue;
       }
-      const delta: RawUsage = {
-        input: raise.input - msg.usage.input,
-        cacheWrite: raise.cacheWrite - msg.usage.cacheWrite,
-        cacheRead: raise.cacheRead - msg.usage.cacheRead,
-        output: raise.output - msg.usage.output,
-      };
+      const delta = subUsage(raise, msg.usage);
       usage = addUsage(usage, delta);
       applyToRow(msg, delta, 0);
       kept.push({ ...msg, usage: { ...raise } });
@@ -706,7 +693,7 @@ export function aggregate(rawStats: readonly SessionStat[], opts: AggregateOptio
   let turns = 0;
   let startupPrefixUsd = 0;
 
-  const modelTotals = new Map<string, { usd: number; turns: number }>();
+  const modelTotals = new Map<string, { usd: number; turns: number; unpriced?: boolean }>();
   const projectTotals = new Map<
     string,
     { usd: number; turns: number; sessions: number; transcripts: number; prefixUsd: number }
@@ -743,10 +730,14 @@ export function aggregate(rawStats: readonly SessionStat[], opts: AggregateOptio
 
     for (const entry of stat.byModel) {
       const key = normalizeModelId(entry.model) + (entry.speed === 'fast' ? ' (fast)' : '');
-      const acc = modelTotals.get(key) ?? { usd: 0, turns: 0 };
+      const acc: { usd: number; turns: number; unpriced?: boolean } = modelTotals.get(key) ?? {
+        usd: 0,
+        turns: 0,
+      };
       const single = priceAll([entry], table, ttl);
       acc.usd += single.cost.total;
       acc.turns += entry.turns;
+      if (single.unpriced.length > 0 && hasTokens(entry.usage)) acc.unpriced = true;
       modelTotals.set(key, acc);
     }
 
@@ -857,11 +848,21 @@ export function aggregate(rawStats: readonly SessionStat[], opts: AggregateOptio
     }
 
     if (!stat.isSubagent) {
+      // A model with tokens but no rate leaves this session's dollars a floor, not
+      // a measurement. Say so on the row instead of letting it read as $0.00.
+      // Models the table lists as deliberately unbillable (`<synthetic>`) and
+      // models with no tokens are not worth a marker.
+      const blind = priced.unpriced.filter(
+        (m) =>
+          !table.unpricedModels.ids.includes(m) &&
+          stat.byModel.some((e) => e.model === m && hasTokens(e.usage)),
+      );
       sessions.push({
         id: stat.id,
         project: stat.project,
         turns: stat.turns,
         usd: priced.cost.total,
+        ...(blind.length > 0 ? { unpricedModels: blind } : {}),
         usdPerTurn: stat.turns > 0 ? priced.cost.total / stat.turns : 0,
         producedFile: stat.producedFile,
         startupPrefix: stat.startupPrefix,
@@ -891,6 +892,7 @@ export function aggregate(rawStats: readonly SessionStat[], opts: AggregateOptio
       usd: v.usd,
       turns: v.turns,
       share: cost.total > 0 ? (100 * v.usd) / cost.total : 0,
+      ...(v.unpriced === true ? { priced: false } : {}),
     }))
     .sort((a, b) => b.usd - a.usd);
 

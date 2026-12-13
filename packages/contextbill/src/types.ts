@@ -6,9 +6,18 @@
 /** The four token classes the Messages API bills separately. */
 export interface RawUsage {
   input: number;
+  /** Every cache-creation token, whatever its TTL. Always the full total. */
   cacheWrite: number;
   cacheRead: number;
   output: number;
+  /**
+   * The part of `cacheWrite` the transcript recorded as 5-minute writes
+   * (`usage.cache_creation.ephemeral_5m_input_tokens`). Absent when the message
+   * carried no split, as older transcripts do.
+   */
+  cacheWrite5m?: number;
+  /** The part of `cacheWrite` recorded as 1-hour writes. Absent like `cacheWrite5m`. */
+  cacheWrite1h?: number;
 }
 
 /** Buckets a tool call's returned bytes are attributed to. */
@@ -21,7 +30,11 @@ export type ToolCategory =
   | 'connectors'
   | 'other';
 
-/** Cache-write TTL. Transcripts do not record this, so it is a user-supplied assumption. */
+/**
+ * Cache-write TTL assumed for cache-write tokens that carry no recorded split.
+ * Newer transcripts record the split per message and are priced from it; this
+ * only prices the remainder, which is all of it for older transcripts.
+ */
 export type CacheTtl = '5m' | '1h';
 
 /**
@@ -61,6 +74,12 @@ export interface ModelPrice {
   /** USD per million output tokens when `usage.speed === 'fast'`. */
   fastOutput?: number;
   note?: string;
+  /**
+   * Cache-read multiplier for this model, preferred over the table-wide
+   * `cacheReadMultiplier`. Needed where the vendor publishes a different one
+   * (0.05x on Opus 5.5 and Sonnet 5.5).
+   */
+  cacheReadMultiplier?: number;
   /**
    * Dated rate periods, earliest first. Optional, and absent from every entry in
    * `prices.json` today — no rate change this repo can evidence has happened.
@@ -397,6 +416,11 @@ export interface SessionCost {
   project: string;
   turns: number;
   usd: number;
+  /**
+   * Model ids in this session with no price-table entry. Present only when there
+   * are some. Their tokens are counted but not priced, so `usd` is a floor.
+   */
+  unpricedModels?: string[];
   usdPerTurn: number;
   producedFile: boolean;
   startupPrefix: number;
@@ -670,7 +694,14 @@ export interface Report {
   turns: number;
   usage: RawUsage;
   cost: CostBreakdown;
-  byModel: Array<{ model: string; usd: number; share: number; turns: number }>;
+  byModel: Array<{
+    model: string;
+    usd: number;
+    share: number;
+    turns: number;
+    /** False when the model has no price-table entry, so `usd` is a placeholder zero. */
+    priced?: boolean;
+  }>;
   byCategory: CategoryCost[];
   byProject: ProjectCost[];
   byConnector: ConnectorCost[];

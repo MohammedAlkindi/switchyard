@@ -91,7 +91,7 @@ node packages/contextbill/dist/cli.js
 | `--source <claude\|codex\|all>` | `claude` | Which agents to read ([see below](#reading-openai-codex-transcripts-too)) |
 | `--codex-root <dir>` | `~/.codex/sessions` | Codex rollout root. Read only when `--source` includes codex |
 | `--out <file>` | `./contextbill-report.html` | Report path |
-| `--cache-ttl <5m\|1h>` | `5m` | Cache-write billing rate |
+| `--cache-ttl <5m\|1h>` | `5m` | Cache-write rate for tokens with no recorded 5m/1h split |
 | `--plan <id>` | — | Value usage against a subscription fee, over whole months only |
 | `--project <slug>` | — | Only projects whose slug contains this text |
 | `--top <n>` | `20` | Rows in the most-expensive-sessions table |
@@ -463,11 +463,11 @@ Three details that are easy to get wrong, and how contextbill handles them:
   real model at zero. The suffix is stripped before lookup.
 - **Fast mode.** `usage.speed === "fast"` bills at roughly double. Ignoring it
   understates every fast session.
-- **Cache-write TTL is not recorded in transcripts.** Writes bill at 1.25× at the
-  5-minute TTL and 2× at one hour, and the transcript carries a single number with no
-  TTL field. contextbill cannot infer it and does not guess: it defaults to the cheaper
-  rate — so it understates rather than overstates — names the assumption in the report
-  footer, and offers `--cache-ttl=1h` to see the other figure.
+- **Cache-write TTL is read from the transcript where it was recorded.** Writes bill at
+  1.25× at the 5-minute TTL and 2× at one hour, and current Claude Code transcripts record
+  the split per message. Those tokens are priced from it. A message with no split falls
+  back to `--cache-ttl`, which defaults to the cheaper 5-minute rate — so it understates
+  rather than overstates — and the report footer says how much rests on that assumption.
 
 Models with no entry in the price table are counted and reported separately rather
 than folded into the total as free.

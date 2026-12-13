@@ -27,7 +27,7 @@
  */
 
 // Parsing — text in, one SessionStat out. Both parsers are pure.
-export { parseTranscript } from './parse.js';
+export { parseTranscript, tokenCount } from './parse.js';
 export type { ParseOptions } from './parse.js';
 export { parseCodexRollout } from './codex-parse.js';
 export type { CodexParseOptions } from './codex-parse.js';
@@ -39,10 +39,13 @@ export {
   addCost,
   addUsage,
   cacheWriteMultiplier,
+  maxUsage,
+  negateUsage,
   normalizeModelId,
   priceAll,
   priceModelUsage,
   rateInForce,
+  subUsage,
   usd,
   zeroCost,
   zeroUsage,

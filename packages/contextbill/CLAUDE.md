@@ -69,15 +69,19 @@ claimed.
   2026-09-07 — so the per-vendor `datedByProvider` is the field that matters and the
   top-level `dated` cannot describe both. Every OpenAI entry repeats its own source URL
   and reading date in its `note`, and `prices.test.ts` fails if one does not.
-  Two models are deliberately **absent** and must stay absent until `cost.ts` learns a
-  per-model cache multiplier: `gpt-5.5` (OpenAI charges no cache-write premium before
-  GPT-5.6, and `cacheWriteMultiplier` is one global) and `claude-fable-5-1`. Pricing
-  either would assert a rate nobody charges, silently. Left out, their tokens are counted
-  and named in `unpricedModelsSeen`; `prices.test.ts` fails if `gpt-5.5` is priced
-  without one.
-- **Cache-write TTL is unknowable from a transcript.** `cache_creation_input_tokens` is
-  one number with no TTL field. The 5m default understates rather than overstates. Never
-  "improve" this by inferring a TTL.
+  `gpt-5.5` is deliberately **absent** and must stay absent until `cost.ts` learns a
+  per-model cache-WRITE multiplier (OpenAI charges no cache-write premium before GPT-5.6,
+  and `cacheWriteMultiplier` is one global). `cost.ts` does support a per-model
+  `cacheReadMultiplier` (Opus 5.5 and Sonnet 5.5 use 0.05); `claude-fable-5-1` is still
+  unpriced only because nobody has added its entry. Unpriced, tokens are counted and
+  named in `unpricedModelsSeen`, and a session or model row that ran on one is marked
+  unpriced. `prices.test.ts` fails if `gpt-5.5` is priced without a write multiplier.
+- **Cache-write TTL is recorded per message, and priced from the record.** Current
+  transcripts carry `usage.cache_creation.ephemeral_5m_input_tokens` and
+  `ephemeral_1h_input_tokens`; `parse.ts` keeps them as `cacheWrite5m`/`cacheWrite1h` on
+  `RawUsage` and `cost.ts` prices each at its own rate. Only tokens with no recorded split
+  fall back to `--cache-ttl` (5m default, which understates). Never infer a TTL for a
+  message that recorded none. This entry used to say the TTL was not recorded.
 - **The startup-prefix figure is a model, not a billed line item.** `aggregate.ts` caps
   it at non-output spend, because the model can otherwise exceed what the session paid
   and category shares then sum above 100%. There is a test.
