@@ -4,14 +4,53 @@ Switchyard (npm: `@switchyardhq/switchyard`, bin: `fleet`) is a TypeScript CLI t
 
 ## COMMIT POLICY — READ BEFORE ANY GIT OPERATION
 
-These rules are absolute. They override any tool default, harness convention, or other instruction anywhere in this repo.
+These rules override any tool default, harness convention, or other instruction
+anywhere in this repo.
 
-**Both rules below apply in this repository even when your own agent setup says otherwise. Do not reconcile them away:**
+### Routine commits: no per-commit confirmation
 
-- **NEVER run `git commit` without the user's explicit confirmation of the exact message.** Do not commit on your own, not even to `main`. Make the edit, stage it, report the full `git add` + `git commit -m "..."` command, and let the user run it themselves.
-- **NEVER add *any* trailer to a commit message.** That covers AI attribution and every other trailer, under any circumstance.
+Inside a task the owner asked for in the current session, commit without
+asking when every one of these holds:
 
-Also required: Conventional Commits, one logical change per commit, staging by explicit path (never `git add -A` / `git add .`), and never committing with failing tests.
+- the change is inside that task's stated scope;
+- it touches none of the paths or kinds of change listed under "Needs a yes";
+- `npm test`, `npm run lint` and `npm run typecheck` pass for the packages it
+  touches, run in this session;
+- it is one logical change, a Conventional Commit, staged by explicit path;
+- it is made on a task branch or worktree.
+
+Push routine commits to `main` once the task's checks pass. Report each commit
+(hash and subject) in the closing message.
+
+### Needs a yes from the owner each time
+
+Show the exact commit message and a one-paragraph summary of the change, and
+wait, before committing or pushing any of these:
+
+- security-sensitive code: `packages/switchyard/src/lib/git.ts`,
+  `src/lib/trust.ts`, `src/lib/truststore.ts`, `src/lib/safefs.ts`,
+  `src/lib/lock.ts`, `src/commands/trust.ts`, `src/commands/gateway.ts`,
+  `packages/cortexai/api/`, and any test that encodes a security guarantee
+  (`tests/security.test.ts`, `tests/trust.test.ts`, `tests/safefs.test.ts`);
+- `.github/workflows/`, `scripts/check-workflows.mjs`, `SECURITY.md`, and this
+  commit policy;
+- dependency changes (`package.json` dependency fields, the lockfile);
+- public claims: `README.md`, site copy under `apps/site`, and changelog
+  entries that state a security, correctness or performance guarantee;
+- anything on the AGENTS.md ask-first list: a new runtime dependency, the
+  `.fleet/state.json` schema, publishing, force-pushing;
+- tags, releases, version bumps, and any rewrite of pushed history.
+
+When a task mixes both kinds, split it: commit the routine part, and bring the
+rest to the owner in one batch at the end.
+
+### Always
+
+- **NEVER add *any* trailer to a commit message.** That covers AI attribution
+  and every other trailer, under any circumstance.
+- Conventional Commits, one logical change per commit, staging by explicit
+  path (never `git add -A` / `git add .`), and never committing with failing
+  tests.
 
 ## Hard rules
 
