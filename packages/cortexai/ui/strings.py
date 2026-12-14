@@ -1,7 +1,7 @@
 """All user-facing strings — single source of truth for i18n."""
 
 APP_NAME       = "CortexAI"
-APP_TAGLINE    = "Powered by Claude"
+APP_TAGLINE    = "Local AI chat workspace"
 APP_VERSION    = "1.0"
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
