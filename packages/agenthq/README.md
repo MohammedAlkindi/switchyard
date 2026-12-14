@@ -1,93 +1,78 @@
-# Agent HQ
+# AgentHQ
 
-**Agent HQ** is a local-first control plane and animated visual office simulator for AI coding agents. It unifies **Google Antigravity**, **Claude Code**, and **OpenAI Codex** sessions into a single retro-styled dashboard.
+AgentHQ is a local dashboard for coding-agent sessions on one machine. It shows what each
+Claude Code, Codex and Antigravity session is doing, the evidence for that, which sessions are
+waiting on you, and what they cost. It is the observability view of Switchyard: Fleet owns
+worktrees, ContextBill owns cost, and AgentHQ reads both.
 
-Agents sit at desks in rooms organized by repository, show real-time tool executions, celebrate turn completions, and can be steered or inspected without leaving your browser.
+AgentHQ does not start agents, answer approvals, or create, merge or delete worktrees. It can
+send a message to, stop, or open a running Claude Code background session through the `claude`
+CLI, and only when you click.
 
 <p align="center">
-  <img src="assets/hero-banner.svg" alt="Agent HQ Architecture and Virtual Office" width="100%" />
+  <img src="assets/hero-banner.svg" alt="AgentHQ office view" width="100%" />
 </p>
 
----
+## Run it
 
-## Key Capabilities
-
-### 1. Multi-Agent Ecosystem Support
-* **Google Antigravity:** Ingests `transcript.jsonl` logs, tracking planner responses, tools (`swarm`, `run_command`, `read_file`), and Gemini token pricing.
-* **Claude Code:** Full backward compatibility with local session transcripts, background roster management, and CLI resume/stop actions.
-* **OpenAI Codex & Generic CLI:** Not working yet. The Codex adapter reads a flat folder and an older record shape, so it finds none of the current `sessions/YYYY/MM/DD/rollout-*.jsonl` files, and Agent HQ cannot send to or stop Codex or Antigravity sessions (those actions now say so instead of reporting success). See `research/2026-11-23-agent-hq-improvement-research-report.md`.
-
-### 2. Animated Virtual Office
-* **Harness Visuals:**
-  * **Antigravity:** Zero-gravity floating animations with celestial orbit glow and holographic tablet props.
-  * **Codex:** Emerald cybernetic scanner visor and retro phosphor CRT matrix screens.
-  * **Claude:** Royal crown accents, wagging companion pet, and classic notebook prop.
-* **Office Dynamics:** Steaming coffee mugs with sipping actions, typing sparks, idle stretching, pacing during tool runs, and turn-completion confetti.
-* **Atmospheric Lighting:** Smooth dynamic transitions across day, dawn, dusk, and night.
-
-### 3. Integrated Developer Workflow
-* **8-Bit Retro Audio Engine:** Zero-dependency procedural Web Audio API cues for turn completions, attention requests, and warnings (with top-bar mute toggle).
-* **Inline Syntax-Highlighted Git Diff Modal:** Inspect modified files (`+N / -N`) directly from an agent's desk in unified or side-by-side view.
-* **Git Worktree Isolation:** Launch agents in isolated `git worktree` environments (`~/worktrees/<sid>`) to prevent `.git/index.lock` collisions.
-* **In-Browser CRT Terminal Drawer:** View streaming agent stdout, thoughts, and tool traces in real time.
-* **Level-1 Actionable Triage (shadow mode):** Review drafted answers in the "Needs You" tray and send one with a click or `Ctrl+Enter`. Each draft is sent once; if drafting fails repeatedly (for example `claude` is not logged in) the dispatcher pauses itself and says why.
-* **Universal Sharding & Broadcast:** Use `/distribute` to fan out tasks across agents or `@all` to broadcast instructions to active workers.
-
----
-
-## Quickstart
-
-### Prerequisites
-* Node.js (v18+)
-* Git
-
-### Launching the Dashboard
-
-```bash
-# Start Agent HQ in an app window (binds to http://127.0.0.1:7787)
-node agent-dashboard.js --open
+```sh
+npm run build -w contextbill            # cost engine
+npm run build -w @switchyardhq/switchyard  # Fleet, for worktree data (optional)
+node packages/agenthq/agent-dashboard.js --open   # http://127.0.0.1:7787
+node packages/agenthq/agent-dashboard.js --json   # one snapshot, then exit
 ```
 
-### Running Tests
+Node 22.12 or later. The server binds to 127.0.0.1 and checks the Host header. Actions need a
+per-run token from the page.
 
-```bash
-# Run the automated test suite (about 250 checks). It writes only to a temporary folder, and checks
-# that need real sessions on your machine are skipped when there are none.
-node run-tests.js
-```
+## Where each figure comes from
 
----
+Every session carries `evidence` (what decided its state) and `confidence`; the snapshot carries
+`sources` with a status for each input.
 
-## Architecture Overview
+| Figure | Source | Label |
+|---|---|---|
+| Claude Code state | `~/.claude/sessions/<pid>.json` (the runtime's own process record) plus a pid check; `claude agents --json` for background sessions, every 15 s | measured |
+| Codex and Antigravity state | transcript only; no process record is readable | inferred |
+| Waiting on you | a live process the runtime reports as `waiting` (permission prompt, question, input) or a live background session marked `blocked` | measured |
+| Tokens | usage records in the transcript | measured |
+| Dollars | ContextBill's dated `prices.json` applied to those tokens; the 5-minute and 1-hour cache-write split is priced as recorded | estimated |
+| Unknown models | listed by name; the dollar total is a floor | partial |
+| Gemini dollars | no sourced price table exists | unavailable |
+| Worktrees | `<repo>/.fleet/state.json`, plus Fleet's `collectListings` once a minute | measured |
+
+A session with no running process is shown as closed, whatever its transcript says. A reply that
+ends in a question mark is not a request. A background session that ended while blocked is
+listed under History, not under "needs you". Rules and their reasons: `lib/reconcile.js`.
+
+The Claude Code process record is internal to Claude Code, not a documented interface. If it
+cannot be read, states fall back to the transcript and are labelled inferred.
+
+## Layout
 
 ```text
-agent-hq/
-├── agent-dashboard.js        # Main local HTTP & Server-Sent Events server
-├── worktrees.js              # Git worktree lifecycle: create, merge (tests the merge result), prune, cleanup
-├── detectors.js              # Repeat-call and repeat-failure detectors (pure functions)
-├── dispatcher.js             # Autonomous triage and draft generation
-├── dispatcher-policy.json    # Policy rules for safe auto-triage
-├── adapters/
-│   ├── base.js               # Common adapter interface
-│   ├── antigravity.js        # Google Antigravity transcript adapter
-│   ├── claude.js             # Claude Code session adapter
-│   ├── codex.js              # Generic / OpenAI Codex adapter
-│   └── index.js              # Unified multi-agent registry & router
-└── agents-ui/
-    ├── world.html            # Main virtual office interface
-    ├── alerts.js             # 8-bit procedural sound synthesizer
-    ├── tray.js               # "Needs You" attention drawer & 1-click approvals
-    ├── perf.js               # Fleet telemetry, costs, and KPI panels
-    └── timeline.js           # Multi-agent turn execution swimlanes
+agent-dashboard.js   HTTP + server-sent events, snapshot, /details page
+lib/reconcile.js     state from evidence (pure)
+lib/registry.js      Claude Code process records
+lib/cost.js          ContextBill pricing
+lib/fleet.js         Fleet worktree lifecycle (read-only)
+adapters/            claude, codex, antigravity transcript readers
+detectors.js         repeat-call and repeat-failure hints
+worktrees.js         read-only diff for a session's files
+agents-ui/           office view, "needs you" tray, timeline, cost panels
+test/                node:test suites, hermetic (temp folders, stubbed CLI)
 ```
 
----
+## Test
 
-## Security & Privacy
+```sh
+npm test -w @switchyardhq/agenthq
+npm run lint -w @switchyardhq/agenthq
+```
 
-* **Strict Localhost Binding:** The dashboard server binds only to `127.0.0.1` with Host header validation to prevent local network exposure.
-* **Read-Only Transcript Observation:** Existing agent sessions are observed through disk logs; actions are dispatched exclusively via sanctioned CLI entrypoints.
-* **Untrusted Data Isolation:** Prompts and agent outputs are isolated within policy guardrails.
-* **Control Endpoints Need A Token:** Every state-changing request needs the per-run page token (or the value in `.state/local-api-token` for scripts and hooks on this machine) and a same-origin request. Read endpoints such as `/api/state` are open to anything that can reach `127.0.0.1:7787`.
-* **Remote Approval Links:** Signed with a random per-install secret in `.state/webhook-secret` (or `AGENT_DISPATCH_WEBHOOK_SECRET`), valid for 15 minutes, usable once, and they open a confirmation page: only the button on that page acts.
-* **Loop Alerts Are Hints:** `detectors.js` labels repeated identical calls or repeated identical failures within one turn. Nothing kills, restarts or types into a session because of an alert.
+The Fleet test builds a real temporary git repository. No test starts the real `claude` CLI.
+
+## History
+
+AgentHQ began as a separate repository and was merged here with its code history. Its research
+notes stay in the original repository.
