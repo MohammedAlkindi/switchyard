@@ -233,6 +233,17 @@ before lookup.
 rate is. Fast turns are reported as their own row (`model (fast)`) so they cannot hide
 inside the standard rate.
 
+### Long-prompt tiers
+
+Claude Haiku 5.5 bills a whole request at higher rates ($0.50/$2.50 instead of
+$0.10/$0.50, with the usual cache multipliers on top) when its prompt, counting input,
+cache reads and cache writes, is over 100,000 tokens. Usage is summed per model and day
+before it is priced, which loses request size, so `parse.ts` decides the tier per message
+after its rewrites are collapsed and keeps long-prompt requests in their own `byModel`
+row (`tier: 'long'`), priced from the entry's `longPrompt` rates. The threshold sits in
+`tiers.ts` because the parser has no price table; `tiers.test.ts` fails if it disagrees
+with `longPrompt.above` in `prices.json`.
+
 ### Dated rate periods
 
 A model entry may carry a `periods` array so usage is priced at the rate **in force when
@@ -599,9 +610,6 @@ transcript harder.
 - **Which cache TTL was used, on a message that recorded none.** Current transcripts record
   it and are priced from it. For older ones the `--cache-ttl` default is the cheaper rate,
   so the total understates rather than overstates.
-- **Haiku 5.5 long prompts.** Anthropic prices a request over 100,000 prompt tokens higher.
-  Usage is aggregated per model per day, so that tier cannot be applied and long-prompt
-  Haiku 5.5 usage is understated.
 - **Which connectors were loaded.** A transcript records the calls that happened, not a
   tool catalog, an `mcp_servers` block, or a system prompt. A connector that loaded, cost
   you prefix tokens on every turn, and was never called is **invisible** to the per-server

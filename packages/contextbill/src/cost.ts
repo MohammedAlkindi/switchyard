@@ -233,8 +233,14 @@ function priceEntry(
 
   const rate = rateInForce(price, at);
   const fast = entry.speed === 'fast';
-  const inRate = fast && rate.fastInput !== undefined ? rate.fastInput : rate.input;
-  const outRate = fast && rate.fastOutput !== undefined ? rate.fastOutput : rate.output;
+  // A row of long-prompt requests (`parse.ts` decides the tier per request) bills at
+  // the model's long-prompt base rates; the cache multipliers below apply to them as
+  // they do to the standard rate. A model with no `longPrompt` entry ignores the tag.
+  const long = entry.tier === 'long' ? price.longPrompt : undefined;
+  const inRate =
+    long !== undefined ? long.input : fast && rate.fastInput !== undefined ? rate.fastInput : rate.input;
+  const outRate =
+    long !== undefined ? long.output : fast && rate.fastOutput !== undefined ? rate.fastOutput : rate.output;
 
   // The cache-write multipliers are GLOBAL: one number per TTL for every model,
   // whichever vendor published it. That is what keeps OpenAI's gpt-5.5 (no

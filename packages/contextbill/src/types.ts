@@ -81,6 +81,14 @@ export interface ModelPrice {
    */
   cacheReadMultiplier?: number;
   /**
+   * Higher rates for a request whose prompt (input + cache reads + cache writes)
+   * exceeds `above` tokens; Claude Haiku 5.5 prices the whole request this way
+   * above 100,000. The cache multipliers apply to `input` as they do to the base
+   * rate. The tier is decided per request in `parse.ts`, which reads the
+   * threshold from `tiers.ts`; `tiers.test.ts` holds the two equal.
+   */
+  longPrompt?: { above: number; input: number; output: number };
+  /**
    * Dated rate periods, earliest first. Optional, and absent from every entry in
    * `prices.json` today — no rate change this repo can evidence has happened.
    *
@@ -212,6 +220,13 @@ export interface ModelUsage {
    * supply one, which reads the same as null.
    */
   at?: number | null;
+  /**
+   * `'long'` when every request in this row crossed its model's long-prompt
+   * threshold (`tiers.ts`), so the row prices at `ModelPrice.longPrompt` rates.
+   * A row never mixes tiers: the tier is part of the bucket key in `parse.ts`.
+   * Absent means the standard rates.
+   */
+  tier?: 'long';
 }
 
 /**

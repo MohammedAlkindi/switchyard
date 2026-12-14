@@ -30,9 +30,11 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
 ### Added
 
 - Prices for `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5`, read from
-  https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-12. Haiku 5.5 is priced
-  at its up-to-100,000-token rates; the higher long-prompt tier is not modelled and
-  understates that usage.
+  https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-12.
+- Haiku 5.5's long-prompt tier: a request whose prompt (input + cache reads + cache writes) is
+  over 100,000 tokens is priced at $0.50/$2.50 with the cache multipliers on top, decided per
+  request. `ModelPrice.longPrompt` and `ModelUsage.tier` carry it. Until this change every
+  Haiku 5.5 request was priced at the up-to-100,000 rates, which understated long-prompt use.
 - `ModelPrice.cacheReadMultiplier`, a per-model override of the table's cache-read multiplier.
   Opus 5.5 and Sonnet 5.5 bill cache hits at 0.05x.
 - Prices for `claude-fable-5-2` and `claude-mythos-5-2` ($8/$40, fast mode $16/$80) and

@@ -10,6 +10,7 @@ import {
   zeroUsage,
 } from './cost.js';
 import { utcDayKey } from './parse.js';
+import { promptTier } from './tiers.js';
 import { buildFindings } from './waste.js';
 import type {
   BilledMessage,
@@ -152,8 +153,13 @@ function hasTokens(u: RawUsage): boolean {
   return u.input !== 0 || u.cacheWrite !== 0 || u.cacheRead !== 0 || u.output !== 0;
 }
 
-function modelRowKey(model: string, speed: string, at: number | null): string {
-  return `${model}${KEY_SEP}${speed}${KEY_SEP}${utcDayKey(at)}`;
+function modelRowKey(model: string, speed: string, at: number | null, tier: 'long' | undefined): string {
+  return `${model}${KEY_SEP}${speed}${KEY_SEP}${utcDayKey(at)}${KEY_SEP}${tier ?? ''}`;
+}
+
+/** The long-prompt tier `parse.ts` bucketed a message under, from its own usage. */
+function messageTier(msg: BilledMessage): 'long' | undefined {
+  return promptTier(msg.model, msg.usage);
 }
 
 /** Which of two transcripts keeps a message both of them hold. */
@@ -239,20 +245,21 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
   // figure the report prints as "billed to you twice" names dollars the total
   // beside it still carries. A dropped copy adds its own usage here; a raise
   // taken by the surviving copy subtracts, because the raise is added straight
-  // back to the corpus. Keyed by model, speed and UTC day exactly as `byModel`
-  // is, so each side is priced at the rate that applied to it rather than at a
-  // corpus average, and a raise nets against the copy it came from.
+  // back to the corpus. Keyed by model, speed, UTC day and prompt tier exactly as
+  // `byModel` is, so each side is priced at the rate that applied to it rather than
+  // at a corpus average, and a raise nets against the copy it came from.
   const addRemoved = (
     model: string,
     speed: 'standard' | 'fast',
     at: number | null,
+    tier: 'long' | undefined,
     usage: RawUsage,
     turns: number,
   ): void => {
-    const key = modelRowKey(model, speed, at);
+    const key = modelRowKey(model, speed, at, tier);
     const row = removedRows.get(key);
     if (row === undefined) {
-      removedRows.set(key, { model, speed, usage: { ...usage }, turns, at });
+      removedRows.set(key, { model, speed, usage: { ...usage }, turns, at, ...(tier !== undefined ? { tier } : {}) });
       return;
     }
     row.usage = addUsage(row.usage, usage);
@@ -296,6 +303,7 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
           owner.msg.model,
           owner.msg.speed,
           owner.msg.at,
+          messageTier(owner.msg),
           negateUsage(raiseDelta),
           0,
         );
@@ -310,7 +318,7 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
       else dropped.push(holder.msg);
 
       if (holder.msg.model === null) continue;
-      addRemoved(holder.msg.model, holder.msg.speed, holder.msg.at, holder.msg.usage, 1);
+      addRemoved(holder.msg.model, holder.msg.speed, holder.msg.at, messageTier(holder.msg), holder.msg.usage, 1);
     }
   }
 
@@ -332,7 +340,7 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
       // `at` is optional on a row a caller built by hand, and an absent one
       // means the same as a null one: no clock, so the empty day key. Mapping it
       // here keeps a hand-built row and a parsed one landing in the same bucket.
-      rows.set(modelRowKey(entry.model, entry.speed, entry.at ?? null), {
+      rows.set(modelRowKey(entry.model, entry.speed, entry.at ?? null, entry.tier), {
         ...entry,
         usage: { ...entry.usage },
       });
@@ -345,7 +353,11 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
 
     const applyToRow = (msg: BilledMessage, delta: RawUsage, turnDelta: number): void => {
       if (msg.model === null) return;
-      const row = rows.get(modelRowKey(msg.model, msg.speed, msg.at));
+      // The tier is read from the message's usage as its own transcript parsed it,
+      // which is the row `parse.ts` summed it into. A raise from another holder does
+      // not move a message across the threshold; that would take a copy that caught
+      // a rewrite the original missed, on a message sitting at the boundary.
+      const row = rows.get(modelRowKey(msg.model, msg.speed, msg.at, messageTier(msg)));
       if (row === undefined) return;
       row.usage = addUsage(row.usage, delta);
       row.turns += turnDelta;

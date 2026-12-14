@@ -270,7 +270,12 @@
     "claude-haiku-5-5": {
       "input": 0.1,
       "output": 0.5,
-      "note": "The rates for prompts up to 100,000 tokens: $0.10/M input, $0.50/M output, cache hits $0.01/M (the global 0.1x), writes $0.125/$0.20 per M. The page prices a request over 100,000 prompt tokens higher ($0.50 input, $2.50 output, $0.05 cache hits, $0.625/$1 writes), counting cache reads and writes in prompt length. That tier is NOT modelled: usage is aggregated per model per day, so per-request prompt size is gone. Usage from long-prompt requests is therefore UNDERSTATED. Source: https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-12."
+      "longPrompt": {
+        "above": 100000,
+        "input": 0.5,
+        "output": 2.5
+      },
+      "note": "Prompts up to 100,000 tokens: $0.10/M input, $0.50/M output, cache hits $0.01/M (the global 0.1x), writes $0.125/$0.20 per M. A request whose prompt (input + cache reads + cache writes) is over 100,000 tokens is billed whole at $0.50/M input and $2.50/M output, with the same multipliers ($0.05 hits, $0.625/$1 writes). parse.ts decides that tier per request, reading the threshold from tiers.ts, which tiers.test.ts holds equal to `longPrompt.above`. Source: https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-12 and 2026-12-14."
     },
     "claude-sonnet-5": {
       "input": 2,

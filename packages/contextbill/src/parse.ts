@@ -1,5 +1,6 @@
 import { classify, isMutatingTool, mcpServer } from './classify.js';
 import { addUsage, maxUsage, zeroUsage } from './cost.js';
+import { promptTier } from './tiers.js';
 import type { BilledMessage, ModelUsage, RawUsage, SessionStat, ToolCategory } from './types.js';
 
 /**
@@ -179,8 +180,8 @@ const KEY_SEP = '\u0000';
  * day, a session running past midnight on the day a price moved would carry one
  * timestamp for turns billed at two different rates, and nothing would fail.
  */
-function usageKey(model: string, speed: string, day: string): string {
-  return `${model}${KEY_SEP}${speed}${KEY_SEP}${day}`;
+function usageKey(model: string, speed: string, day: string, tier: 'long' | undefined): string {
+  return `${model}${KEY_SEP}${speed}${KEY_SEP}${day}${KEY_SEP}${tier ?? ''}`;
 }
 
 export interface ParseOptions {
@@ -372,7 +373,10 @@ export function parseTranscript(text: string, opts: ParseOptions): SessionStat {
     stat.usage = addUsage(stat.usage, record.usage);
 
     if (record.model === null) continue;
-    const key = usageKey(record.model, record.speed, utcDayKey(record.at));
+    // Decided on the collapsed record: a long-prompt tier prices the whole request,
+    // so the request has to cross the threshold, not the sum of a day's requests.
+    const tier = promptTier(record.model, record.usage);
+    const key = usageKey(record.model, record.speed, utcDayKey(record.at), tier);
     let entry = models.get(key);
     if (!entry) {
       entry = {
@@ -381,6 +385,7 @@ export function parseTranscript(text: string, opts: ParseOptions): SessionStat {
         usage: zeroUsage(),
         turns: 0,
         at: record.at,
+        ...(tier !== undefined ? { tier } : {}),
       };
       models.set(key, entry);
     }
