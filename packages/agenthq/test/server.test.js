@@ -101,6 +101,15 @@ test("a request with a foreign Host header is refused with 403", async () => {
   assert.equal(p.status, 403);
 });
 
+test("API requests started by another site are refused; same-origin and local ones are not", async () => {
+  for (const p of ["/api/diff?sid=x", "/api/worktrees", "/api/state", "/api/logs?sid=x"]) {
+    const r = await req(p, { headers: { "sec-fetch-site": "cross-site" } });
+    assert.equal(r.status, 403, p);
+  }
+  assert.equal((await req("/api/state", { headers: { "sec-fetch-site": "same-origin" } })).status, 200);
+  assert.equal((await req("/api/state")).status, 200);
+});
+
 test("POST /api/prompt without the token is 403", async () => {
   const r = await post("/api/prompt", { target: STUB_SID, text: "hi" });
   assert.equal(r.status, 403);

@@ -21,11 +21,14 @@ function short(p) {
   return s.toLowerCase().startsWith(hn) ? "~" + s.slice(hn.length) : s;
 }
 
+// Read-only git calls against a session's folder. Repository config cannot make them run
+// other programs: no fsmonitor, and diffs skip external diff drivers and textconv filters.
 function gitExec(args, cwd, timeout = 30000) {
+  const safe = args[0] === "diff" ? ["diff", "--no-ext-diff", "--no-textconv", ...args.slice(1)] : args;
   return new Promise((resolve) => {
     cp.execFile(
       "git",
-      args,
+      ["-c", "core.fsmonitor=false", ...safe],
       { cwd: cwd || HOME, windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024 },
       (err, stdout, stderr) => {
         resolve({

@@ -1023,6 +1023,11 @@ function serve(options = {}) {
     if (!okHost.test(req.headers.host || "")) { res.writeHead(403); res.end(); return; }
     const u = (req.url || "/").split("?")[0];
     if (u === "/api/ping") { res.writeHead(200, { "content-type": "text/plain" }); res.end("ok"); return; }
+    // A cross-site page cannot read these responses, but it could still make the server read
+    // transcripts or run git. Browsers label every request with Sec-Fetch-Site; refuse any API
+    // request another site starts. Local tools (curl, scripts) send no such header.
+    const site = req.headers["sec-fetch-site"];
+    if (u.startsWith("/api/") && site && site !== "same-origin" && site !== "none") { res.writeHead(403); res.end(); return; }
     lastHit = Date.now();
 
     if (req.method === "POST" && u.startsWith("/api/")) {
