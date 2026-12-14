@@ -1,7 +1,7 @@
 # contextbill web
 
-The hosted version of contextbill, deployed at
-[contextbill.vercel.app](https://contextbill.vercel.app). You pick your
+The web version of contextbill. It is not deployed at the moment:
+contextbill.vercel.app no longer belongs to this project. You pick your
 `~/.claude/projects` folder in the browser, the page parses the transcripts locally, and
 only aggregate figures are saved to your account: totals and per-category, per-model, and
 per-session numbers. Prompts, completions, and raw transcript lines never leave the

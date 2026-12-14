@@ -3,10 +3,8 @@
 Know what your AI agents cost at API rates. Analyze Claude Code usage locally and
 see where your tokens and dollars are going.
 
-A hosted version runs at [contextbill.vercel.app](https://contextbill.vercel.app). It
-parses transcripts in your browser and saves only aggregate figures and per-session
-metadata (project name, start time) to your account, never message content. The source
-is in [`apps/web/`](../../apps/web/).
+The source of a web version is in [`apps/web/`](../../apps/web/); it is not deployed at
+the moment.
 
 ```console
 $ npx contextbill
