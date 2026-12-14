@@ -1,23 +1,20 @@
 {
-  "name": "agent-hq",
+  "name": "@switchyardhq/agenthq",
   "version": "1.0.0",
-  "description": "Local-first visual control plane and animated office simulator for AI coding agents",
+  "private": true,
+  "description": "Local observability for coding-agent sessions: what each session is doing, on what evidence, and what it costs",
+  "type": "commonjs",
   "main": "agent-dashboard.js",
   "bin": {
-    "agent-hq": "agent-dashboard.js"
+    "agenthq": "agent-dashboard.js"
+  },
+  "engines": {
+    "node": ">=22.12"
   },
   "scripts": {
     "start": "node agent-dashboard.js --open",
-    "test": "node run-tests.js"
+    "test": "node --test \"test/*.test.js\"",
+    "lint": "node scripts/check-syntax.js"
   },
-  "keywords": [
-    "ai-agents",
-    "multi-agent",
-    "claude-code",
-    "antigravity",
-    "codex",
-    "orchestrator",
-    "developer-tools"
-  ],
   "license": "MIT"
 }

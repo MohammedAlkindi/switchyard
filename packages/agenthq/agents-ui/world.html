@@ -742,7 +742,6 @@ header{flex-wrap:wrap;row-gap:8px}
     <button class="tab" role="tab" data-view="office" aria-selected="true">Office</button>
     <button class="tab" role="tab" data-view="perf" aria-selected="false">Performance</button>
     <button class="tab" role="tab" data-view="timeline" aria-selected="false">Timeline</button>
-    <button class="tab" role="tab" data-view="dispatch" aria-selected="false">Dispatcher</button>
   </nav>
   <div class="badges" id="badges"></div>
   <div class="sp"></div>
@@ -770,7 +769,7 @@ header{flex-wrap:wrap;row-gap:8px}
   <div id="perf-kpis"></div>
   <div class="pgrid">
     <div class="chart"><h3>API calls</h3><div id="pc-req"></div></div>
-    <div class="chart"><h3>Cost, API-equivalent</h3><div id="pc-cost"></div></div>
+    <div class="chart"><h3>Cost, list-price estimate</h3><div id="pc-cost"></div></div>
     <div class="chart"><h3>Response time, p95 (approximate)</h3><div id="pc-lat"></div></div>
     <div class="chart"><h3>Output tokens</h3><div id="pc-out"></div></div>
   </div>
@@ -787,7 +786,6 @@ header{flex-wrap:wrap;row-gap:8px}
 
 <section id="timeline" class="view page" hidden aria-label="Timeline"><div id="tl"></div></section>
 
-<section id="dispatch" class="view page" hidden aria-label="Dispatcher"><div id="dsp"></div></section>
 
 <main id="world" class="view">
   <svg id="wires" aria-hidden="true"></svg>
@@ -861,14 +859,13 @@ header{flex-wrap:wrap;row-gap:8px}
     <div class="menu" id="menu" role="listbox" hidden></div>
     <form class="pbox" id="pbox" autocomplete="off">
       <button type="button" class="target" id="tbtn" aria-haspopup="listbox" aria-expanded="false"><span class="dot"></span><span class="nm">New agent</span><span aria-hidden="true">▾</span></button>
-      <textarea id="ptext" rows="1" placeholder="Tell an agent what to do. Type @all or /distribute to fan out." aria-label="Prompt"></textarea>
+      <textarea id="ptext" rows="1" placeholder="Message a running background agent. Type @ to pick one." aria-label="Prompt"></textarea>
       <div class="opts" id="opts">
         <select id="folder" aria-label="Folder for the new agent"></select>
         <select id="harness" aria-label="Harness for the new agent">
           <option value="claude">Claude</option>
           <option value="antigravity">Antigravity</option>
           <option value="codex">Codex</option>
-          <option value="all">⚡ Distribute / Fan out (All)</option>
         </select>
         <select id="model" aria-label="Model for the new agent">
           <option value="">Default model</option><option value="opus">Opus</option><option value="sonnet">Sonnet</option><option value="haiku">Haiku</option><option value="fable">Fable</option>
@@ -887,7 +884,6 @@ header{flex-wrap:wrap;row-gap:8px}
 <script src="/ui/alerts.js"></script>
 <script src="/ui/tray.js"></script>
 <script src="/ui/hq-menu.js"></script>
-<script src="/ui/dispatch.js"></script>
 <script>
 "use strict";
 const TOKEN = "__AGENTS_TOKEN__";
@@ -1240,7 +1236,7 @@ function peekLines(s, now) {
   const out = [s.title, [KIND[s.kind], hLabel, modelLabel(s.model)].filter(Boolean).join(" · "), L === "closed" || L === "idle" ? `${LABEL[L]} ${st}` : st];
   const doing = s.stuck ? bubbleText(s, now) : s.activity && L === "working" ? `${s.activity.name}: ${s.activity.what}` : s.said;
   if (doing) out.push(one(doing, 140));
-  out.push(`Last 24h: ${money(m.cost || 0)} API-equivalent · ${s.turns} turns${s.ctx ? " · " + k(s.ctx) + " context" : ""}`);
+  out.push(`Last 24h: ${m.costKind === "unavailable" ? "cost unavailable" : money(m.cost || 0) + (m.costKind === "partial" ? " est. (floor)" : " est.")} · ${s.turns} turns${s.ctx ? " · " + k(s.ctx) + " context" : ""}`);
   if (m.commits || m.prs || m.add) out.push(`Shipped: ${m.commits} commit${m.commits === 1 ? "" : "s"} · ${m.prs} PR${m.prs === 1 ? "" : "s"} · +${k(m.add)}/−${k(m.del)} lines`);
   out.push("Click for details");
   return out;
@@ -1378,9 +1374,12 @@ function render(d) {
   // header badges
   const badge = (st, n, label, fn) => h("button", { class: "badge", onclick: fn }, si(st), h("b", { text: String(n) }), label);
   const needs = needsYou(d).filter((n) => !n.seen);
+  const asks = needs.filter((n) => n.rank === 0), moves = needs.filter((n) => n.rank !== 0);
   put($("#badges"),
     badge("working", c.working, "working", () => scrollToState("working")),
-    badge(needs.some((n) => n.rank === 0) ? "question" : "waiting", needs.length, "need you", () => { TRAY_OPEN = true; trayRender(d); }),
+    // Only runtime-confirmed waits count as "waiting for you"; finished turns are "your move".
+    asks.length ? badge("question", asks.length, "waiting for you", () => { TRAY_OPEN = true; trayRender(d); }) : null,
+    moves.length ? badge("waiting", moves.length, "your move", () => { TRAY_OPEN = true; trayRender(d); }) : null,
     c.conflicts ? h("span", { class: "badge", title: "Two agents editing the same file" }, h("span", { class: "si stopped", text: "⚡", "aria-hidden": "true" }), h("b", { text: String(c.conflicts) }), "conflict" + (c.conflicts === 1 ? "" : "s")) : null,
   );
   document.body.classList.toggle("compact", onFloor.length > 12);
@@ -1391,10 +1390,10 @@ function render(d) {
   you.firstChild.setAttribute("class", "bot " + (needs.length ? "st-waiting" : "st-idle"));
   you.style.setProperty("--hue", "var(--s1)");
   const live = onFloor.length;
-  $("#sum").textContent = `${live} agent${live === 1 ? "" : "s"} report to you right now: ${c.working} working, ${needs.length} need${needs.length === 1 ? "s" : ""} you` +
+  $("#sum").textContent = `${live} agent${live === 1 ? "" : "s"} report to you right now: ${c.working} working, ${asks.length} waiting for you, ${moves.length} your move` +
     (c.background ? `, ${c.background} in the background` : "") + ".";
   const m = d.metrics || {};
-  put($("#today"), "Last 24h: ", h("b", { text: money(m.cost || 0) }), " API-equivalent · ", h("b", { text: String(m.commits || 0) }), ` commit${m.commits === 1 ? "" : "s"} · `,
+  put($("#today"), "Last 24h: ", h("b", { text: money(m.cost || 0) }), m.costFloor ? " est., a floor (" + m.costFloor + ") · " : " est. at list prices · ", h("b", { text: String(m.commits || 0) }), ` commit${m.commits === 1 ? "" : "s"} · `,
     h("b", { text: String(m.prs || 0) }), ` PR${m.prs === 1 ? "" : "s"} · `, h("b", { text: `+${k(m.add || 0)} / −${k(m.del || 0)}` }), " lines",
     m.stuck ? h("span", {}, " · ", h("b", { text: String(m.stuck) }), " may be stuck") : null);
   const waiting = needs.slice(0, 4).map((n) => n.s);
@@ -1480,7 +1479,6 @@ function render(d) {
   prunePending(d);
   if (VIEW === "timeline") timelineRender(d);
   if (VIEW === "perf") perfLoad(false);
-  if (VIEW === "dispatch") dispatchLoad(false);
   renderRadio(d);
   refreshTargets();
   if (OPEN) fillDrawer(OPEN);
@@ -1534,7 +1532,7 @@ function moveTip(e) { const w = tip.offsetWidth; tip.style.left = Math.min(inner
 const hideTip = () => { tip.hidden = true; };
 
 // ---------------------------------------------------------------- views and search
-let VIEW = ["office", "perf", "timeline", "dispatch"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "office";
+let VIEW = ["office", "perf", "timeline"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "office";
 let FILTER = "";
 function setView(v) {
   VIEW = v;
@@ -1543,17 +1541,15 @@ function setView(v) {
   $("#world").hidden = v !== "office";
   $("#perf").hidden = v !== "perf";
   $("#timeline").hidden = v !== "timeline";
-  $("#dispatch").hidden = v !== "dispatch";
   hideTip();
   if (v === "office") requestAnimationFrame(drawWires);
   if (v === "perf") perfLoad(true);
   if (v === "timeline" && D) timelineRender(D);
-  if (v === "dispatch") dispatchLoad(true);
 }
 document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => setView(t.dataset.view)));
 document.addEventListener("keydown", (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey) return;
-  const v = { "1": "office", "2": "perf", "3": "timeline", "4": "dispatch" }[e.key];
+  const v = { "1": "office", "2": "perf", "3": "timeline" }[e.key];
   if (v) { e.preventDefault(); setView(v); }
 });
 // Search matches an agent's name, task, latest ask, folder, current tool and edited files.
@@ -1600,7 +1596,7 @@ function fillDrawer(id) {
 
   const tile = (l, v) => h("div", { class: "mt" }, h("div", { class: "l", text: l }), h("div", { class: "v", text: v }));
   const met = h("div", { class: "dsec" }, h("h4", { text: "Last 24 hours" }),
-    h("div", { class: "dtiles" }, tile("API calls", k(mt.reqs)), tile("Cost (API eq.)", money(mt.cost || 0)), tile("Tokens out", k(mt.out)), tile("Tool errors", `${k(mt.toolErr)}/${k(mt.toolN)}`)),
+    h("div", { class: "dtiles" }, tile("API calls", k(mt.reqs)), tile(mt.costKind === "partial" ? "Cost (floor, est.)" : mt.costKind === "unavailable" ? "Cost (unavailable)" : "Cost (est.)", mt.costKind === "unavailable" ? "—" : money(mt.cost || 0)), tile("Tokens out", k(mt.out)), tile("Tool errors", `${k(mt.toolErr)}/${k(mt.toolN)}`)),
     h("div", { class: "dtiles", style: { marginTop: "6px" } }, tile("Commits", String(mt.commits || 0)), tile("PRs", String(mt.prs || 0)), tile("Lines +", k(mt.add || 0)), tile("Lines −", k(mt.del || 0))));
   const stuckNote = s.stuck ? h("p", { class: "alert", style: { margin: "12px 0 0", maxWidth: "none", borderLeftColor: "var(--serious)" }, text: `${s.stuck.tool} has been running for ${ago(s.stuck.ms)} with nothing new in the transcript: ${s.stuck.what || ""}. It may be hung, or it may be a long build.` }) : null;
   const errs = (s.errLog || []).map((e) => h("div", { class: "row", title: e.text }, h("span", { class: "si stopped", text: "■", "aria-hidden": "true" }), h("span", { text: `${e.tool}: ${one(e.text, 110) || "(no message)"}` }), h("span", { class: "m", text: clock(e.at) })));
@@ -1635,16 +1631,23 @@ function fillDrawer(id) {
     });
     acts.append(stop);
   } else if (s.state === "closed" && s.kind !== "scheduled") {
-    acts.append(h("button", { class: "btn", onclick: () => { setTarget({ type: "wake", sid: s.id, name: s.title }); $("#ptext").focus(); } }, "Wake it with a message"),
-      h("button", { class: "btn", onclick: () => copy(`claude --resume ${s.id}`, "Copied the command that reopens this session in a terminal.") }, "Copy resume command"));
+    acts.append(h("button", { class: "btn", onclick: () => copy(`claude --resume ${s.id}`, "Copied the command that reopens this session in a terminal.") }, "Copy resume command"));
   } else {
     acts.append(h("button", { class: "btn", onclick: () => { setTarget({ type: "desktop", sid: s.id, name: s.title }); $("#ptext").focus(); } }, "Write it a message"),
       h("button", { class: "btn", onclick: () => copy(`claude --resume ${s.id}`, "Copied the command that reopens this session in a terminal.") }, "Copy resume command"));
   }
   const note = s.state === "closed" && s.kind !== "scheduled"
-    ? h("p", { class: "note", text: "This session went home. Waking it continues the same conversation as a background agent; don't reopen it in the Claude app while it runs." })
+    ? h("p", { class: "note", text: "This session has no running process. AgentHQ does not restart sessions; resume it in your runtime if you need it." })
     : s.kind === "desktop" ? h("p", { class: "note", text: "Desktop sessions take messages only inside the Claude app. The box copies your message so you can paste it there." }) : null;
-  put(body, head, acts, note, stuckNote, s.draft ? h("div", { class: "dsec" }, h("h4", { text: "Drafted reply" }), draftBox(s)) : null, kv, met, tools, sec("Recent failed tool calls", errs), helpers, queued, files, peers);
+  // Why the page shows this state: the evidence and how strong it is.
+  const CONF = { measured: "Measured", inferred: "Inferred (no process check)", unavailable: "Unavailable" };
+  const ask = s.attention ? h("p", { class: "alert", style: { margin: "12px 0 0", maxWidth: "none" }, text: (s.attention.verified ? "Waiting for you: " : "Possibly waiting for you (unverified): ") + s.attention.reason + ". Answer it in the session itself (" + (s.kind === "background" ? "open it in a terminal" : "the Claude app") + "); AgentHQ does not answer approvals." }) : null;
+  const hist = s.note ? h("p", { class: "note", text: s.note }) : null;
+  const evid = h("div", { class: "dsec" }, h("h4", { text: "State evidence · " + (CONF[s.confidence] || "Unknown") }),
+    h("div", { class: "list" }, ...(s.evidence || []).map((e) => h("div", { class: "row" }, h("span", { text: e })))),
+    s.fleet ? h("div", { class: "row" }, h("span", { text: "Fleet: " + s.fleet.repo + (s.fleet.agent ? " · agent " + s.fleet.agent : " · main checkout") })) : null,
+    h("div", { class: "row" }, h("span", { class: "m", text: "Cost: " + (mt.costNote || "unavailable") })));
+  put(body, head, ask, acts, note, hist, stuckNote, evid, kv, met, tools, sec("Recent failed tool calls", errs), helpers, queued, files, peers);
 }
 
 // ---------------------------------------------------------------- git diff modal
@@ -1930,12 +1933,8 @@ function targets(full) {
   const hueOf = (s) => (agentEls.get(s.id) && agentEls.get(s.id).style.getPropertyValue("--hue")) || "var(--other)";
   const liveBg = bg.filter((s) => s.state !== "closed");
   return [
-    { g: "Start", type: "new", name: "New agent", d: "background, any folder" },
-    ...(liveBg.length ? [{ g: "Start", type: "all", name: "All background agents", d: `${liveBg.length} agent${liveBg.length === 1 ? "" : "s"}` }] : []),
-    ...bg.map((s) => ({ g: "Background agents (message goes straight in)", type: "bg", sid: s.id, name: s.title, d: LABEL[look(s)], hue: hueOf(s) })),
+    ...bg.filter((s) => s.state !== "closed").map((s) => ({ g: "Background agents (message goes straight in)", type: "bg", sid: s.id, name: s.title, d: LABEL[look(s)], hue: hueOf(s) })),
     ...live.filter((s) => s.kind === "desktop").map((s) => ({ g: "Desktop sessions (copied for you to paste)", type: "desktop", sid: s.id, name: s.title, d: LABEL[look(s)], hue: hueOf(s) })),
-    ...D.sessions.filter((s) => s.state === "closed" && s.kind !== "scheduled").slice(0, 12)
-      .map((s) => ({ g: "Went home (wakes it as a background agent)", type: "wake", sid: s.id, name: s.title, d: ago(D.now - s.lastActive) + " ago", hue: hueOf(s) })),
   ];
 }
 // Hick's law: three likely targets first (the agent you just opened, the one that needs you
@@ -1955,11 +1954,11 @@ function suggestedTargets() {
 function setTarget(t) {
   TARGET = t;
   const b = $("#tbtn");
-  b.querySelector(".nm").textContent = t.type === "new" ? "New agent" : t.type === "all" ? "All background" : "@" + t.name;
+  b.querySelector(".nm").textContent = t.type === "new" ? "Pick an agent" : "@" + t.name;
   b.style.setProperty("--hue", t.hue || (t.type === "new" || t.type === "all" ? "var(--accent)" : (agentEls.get(t.sid) && agentEls.get(t.sid).style.getPropertyValue("--hue")) || "var(--other)"));
-  $("#opts").hidden = t.type !== "new";
-  $("#send").textContent = t.type === "new" ? "Start agent" : t.type === "desktop" ? "Copy for the app" : t.type === "wake" ? "Wake & send" : "Send";
-  const hint = { new: "Starts a background agent in the folder you pick. It appears in the office in a few seconds.",
+  $("#opts").hidden = true;
+  $("#send").textContent = t.type === "desktop" ? "Copy for the app" : "Send";
+  const hint = { new: "Pick a running agent with @. AgentHQ does not start agents: use your runtime, or `fleet spawn <name>` for an isolated worktree.",
     all: "Goes to every background agent that is running. Busy ones get it when their turn ends.",
     bg: "Goes straight into this background agent. If it is busy, it waits until the turn ends.",
     desktop: "The Claude app does not let other programs type into its sessions, so this copies your message to paste there.",
@@ -2059,7 +2058,7 @@ $("#pbox").addEventListener("submit", async (e) => {
   if (!text) { ptext.focus(); return; }
   const t = TARGET;
   const stray = /(^|\s)@([^\s@]+)/.exec(text);
-  if (t.type === "new" && stray) { toast(`"@${stray[2]}" is not an agent here. Pick one with @, or delete it to start a new agent.`); ptext.focus(); return; }
+  if (t.type === "new") { toast(stray ? `"@${stray[2]}" is not a running agent here. Pick one with @.` : "Pick a running agent with @ first. AgentHQ does not start agents."); ptext.focus(); return; }
   if (t.type === "desktop") {
     await copy(text, `Copied. Paste it into "${t.name}" in the Claude app.`);
     localRadio.unshift({ at: Date.now(), ok: true, text: `Copied a message for "${t.name}"` });

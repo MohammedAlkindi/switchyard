@@ -1,7 +1,6 @@
 "use strict";
 
 const os = require("os");
-const path = require("path");
 
 const HOME = os.homedir();
 const MIN = 60e3;
@@ -70,11 +69,6 @@ class BaseAdapter {
   // Returns true if this adapter owns or recognizes the session ID
   owns(sid) {
     return false;
-  }
-
-  // Starts a new agent under this harness
-  async startAgent({ text, cwd, model }) {
-    return { ok: false, msg: `startAgent not supported for ${this.name}` };
   }
 
   // Delivers message to a running or waking agent

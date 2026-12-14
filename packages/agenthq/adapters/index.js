@@ -1,8 +1,9 @@
 "use strict";
 
-const { ClaudeAdapter, costOf: claudeCostOf } = require("./claude");
+const { ClaudeAdapter, costOf: claudeCostOf, priced: claudePriced } = require("./claude");
 const { AntigravityAdapter, geminiCostOf } = require("./antigravity");
 const { CodexAdapter, codexCostOf } = require("./codex");
+const cost = require("../lib/cost");
 
 const claude = new ClaudeAdapter();
 const antigravity = new AntigravityAdapter();
@@ -75,15 +76,6 @@ function scanAll(now, board = new Map()) {
   return all;
 }
 
-async function startAgent({ harness, text, cwd, model }) {
-  const parsed = parseHarnessFromPrompt(text, harness);
-  const targetHarness = parsed.harness;
-  const promptText = parsed.text;
-
-  const adapter = getAdapter(targetHarness);
-  return await adapter.startAgent({ text: promptText, cwd, model });
-}
-
 async function deliver(sid, text) {
   const adapter = findAdapterForSession(sid);
   return await adapter.deliver(sid, text);
@@ -116,12 +108,14 @@ module.exports = {
   findAdapterForSession,
   parseHarnessFromPrompt,
   scanAll,
-  startAgent,
   deliver,
   stop,
   attach,
   getAllStates,
   claudeCostOf,
+  claudePriced,
+  costAvailable: cost.available,
+  costLoadError: cost.loadError,
   geminiCostOf,
   codexCostOf,
 };

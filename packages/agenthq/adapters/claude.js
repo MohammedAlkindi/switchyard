@@ -18,46 +18,32 @@ const {
   BaseAdapter,
 } = require("./base");
 const detectors = require("../detectors");
+const { reconcile } = require("../lib/reconcile");
+const { readRegistry } = require("../lib/registry");
+const cost = require("../lib/cost");
 
-const CLAUDE_DIR = path.join(HOME, ".claude");
+const CLAUDE_DIR = require("../lib/registry").configDir();
 const PROJ_DIR = path.join(CLAUDE_DIR, "projects");
 const FULL_READ_MAX = 40 * 1024 * 1024;
 const WINDOW = DAY;
+const ROSTER_EVERY = 15e3;
 
-const CLAUDE_EXE = [
+const CLAUDE_EXE = process.env.AGENTHQ_CLAUDE_BIN || [
   path.join(HOME, ".local", "bin", "claude.exe"),
   path.join(HOME, ".local", "bin", "claude"),
 ].find((p) => fs.existsSync(p)) || "claude";
 
 const QUEUE_FILE = path.join(CLAUDE_DIR, "state", "agents-queue.json");
 
-const PRICES = [
-  [/^(fable|mythos)-5-2/, 8, 40, 0.20],
-  [/^(fable|mythos)-5/, 10, 50, 1.00],
-  [/^opus-5-5/, 4, 20, 0.20],
-  [/^opus-(5|4-8|4-7|4-6)\b/, 5, 25, 0.50],
-  [/^sonnet-5-5/, 2, 10, 0.10],
-  [/^sonnet-5\b/, 2, 10, 0.20],
-  [/^sonnet-4-6/, 3, 15, 0.30],
-  [/^haiku-5-5/, 0.10, 0.50, 0.01],
-  [/^haiku-4-5/, 1, 5, 0.10],
-];
-
-function price(model) {
-  const m = String(model || "").replace(/^claude-/, "");
-  const r = PRICES.find(([re]) => re.test(m));
-  return r ? { i: r[1], o: r[2], cr: r[3] } : null;
-}
-
+// Dollars come from ContextBill (lib/cost.js); this adapter keeps no price table.
+// costOf returns null for a model ContextBill cannot price, so callers can say so.
 function costOf(c) {
-  const p = price(c.model);
-  return p
-    ? ((c.inp || 0) * p.i +
-        (c.cw || 0) * p.i * 2 +
-        (c.c || 0) * p.cr +
-        (c.o || 0) * p.o) /
-        1e6
-    : 0;
+  if (!c || !c.usage) return null;
+  const p = cost.priceCalls([c]);
+  return p.unpriced.length || !p.available ? null : p.usd;
+}
+function priced(model) {
+  return costOf({ model, usage: { input: 1, cacheWrite: 0, cacheRead: 0, output: 0 } }) !== null;
 }
 
 function toolName(n) {
@@ -244,7 +230,9 @@ class ClaudeAdapter extends BaseAdapter {
   }
 
   async refreshRoster(now, force) {
-    if (this.rosterBusy || (!force && now - this.roster.at < 4e3)) return;
+    // Interactive sessions report through the runtime registry (a file read), so the
+    // roster subprocess is only needed for background sessions: every 15 s is enough.
+    if (this.rosterBusy || (!force && now - this.roster.at < ROSTER_EVERY)) return;
     this.rosterBusy = true;
     try {
       const r = await claudeRun(["agents", "--json", "--all"], {
@@ -420,16 +408,30 @@ class ClaudeAdapter extends BaseAdapter {
           : st.lastEvt && at > st.lastEvt && at - st.lastEvt < 20 * MIN
           ? at - st.lastEvt
           : 0;
-        const inp = u.input_tokens || 0,
-          cw = u.cache_creation_input_tokens || 0;
+        // A streamed message is rewritten with growing usage: keep the field-wise maximum,
+        // the same collapse ContextBill applies per message id.
+        const nu = cost.usageFromMessage(u);
+        const pu = prev && prev.usage;
+        const usage = pu
+          ? {
+              input: Math.max(pu.input, nu.input),
+              cacheWrite: Math.max(pu.cacheWrite, nu.cacheWrite),
+              cacheRead: Math.max(pu.cacheRead, nu.cacheRead),
+              output: Math.max(pu.output, nu.output),
+              ...(pu.cacheWrite5m !== undefined || nu.cacheWrite5m !== undefined ? { cacheWrite5m: Math.max(pu.cacheWrite5m || 0, nu.cacheWrite5m || 0) } : {}),
+              ...(pu.cacheWrite1h !== undefined || nu.cacheWrite1h !== undefined ? { cacheWrite1h: Math.max(pu.cacheWrite1h || 0, nu.cacheWrite1h || 0) } : {}),
+            }
+          : nu;
         st.calls.set(m.id, {
           at: prev ? prev.at : at,
           model: m.model.replace(/^claude-/, ""),
-          inp,
-          cw,
-          i: inp + cw,
-          c: u.cache_read_input_tokens || 0,
-          o: u.output_tokens || 0,
+          speed: u.speed === "fast" ? "fast" : "standard",
+          usage,
+          inp: usage.input,
+          cw: usage.cacheWrite,
+          i: usage.input + usage.cacheWrite,
+          c: usage.cacheRead,
+          o: usage.output,
           lat,
         });
       }
@@ -603,6 +605,9 @@ class ClaudeAdapter extends BaseAdapter {
   scan(now, board = new Map()) {
     this.relist(now);
     this.refreshRoster(now);
+    const reg = readRegistry({ now });
+    this.registry = reg;
+    const rosterOk = this.rosterFresh();
 
     const sessions = [];
 
@@ -653,39 +658,29 @@ class ClaudeAdapter extends BaseAdapter {
         };
       }
 
-      const r = this.rosterFresh() ? this.roster.rows.get(st.id) : null;
-      let blocked = false;
-      if (this.rosterFresh()) {
-        if (!r) {
-          if (state !== "finished" && !(state === "idle" && st.ids.size <= 1))
-            state = state === "working" || state === "quiet" ? "stopped" : "closed";
-        } else if (r.kind === "background") {
-          if (r.state === "working") state = "working";
-          else if (r.state === "blocked") {
-            state = "waiting";
-            blocked = true;
-          } else if (
-            state === "working" ||
-            state === "quiet" ||
-            state === "stopped"
-          )
-            state = "waiting";
-        } else if (r.status === "busy") state = "working";
-        else if (
-          r.status === "idle" &&
-          (state === "working" || state === "quiet" || state === "stopped") &&
-          !subs.length
-        )
-          state = "waiting";
-      }
-      if (state === "idle" && st.ids.size <= 1) continue;
-
+      const r = rosterOk ? this.roster.rows.get(st.id) || null : null;
+      const rec = reg.ok ? reg.bySession.get(st.id) || null : null;
+      const askPending = st.asking > 0 && [...st.pending.values()].some((p) => p.name === "AskUserQuestion");
+      const tState = state;
+      const verdictR = reconcile({
+        transcriptState: state,
+        subagentsRunning: subs.length,
+        sched: !!st.sched,
+        asked: /\?\s*$/.test(st.text || ""),
+        askPending,
+        registry: { ok: reg.ok, rec },
+        roster: { ok: rosterOk, row: r },
+      });
+      state = verdictR.state;
+      if (state !== "working") background = null;
+      const blocked = !!(verdictR.attention && verdictR.attention.source === "claude agents");
+      if ((state === "idle" || (tState === "idle" && state === "closed")) && st.ids.size <= 1) continue;
       const b = board.get(st.id);
       const turns = st.ids.size;
-      const question =
-        state === "waiting" && (blocked || st.asking > 0 || /\?\s*$/.test(st.text));
+      // Only runtime-confirmed requests ask for the owner; see lib/reconcile.js.
+      const question = !!verdictR.attention;
       const kind =
-        r && r.kind === "background"
+        (r && r.kind === "background") || (rec && rec.kind && rec.kind !== "interactive")
           ? "background"
           : st.sched
           ? "scheduled"
@@ -694,14 +689,14 @@ class ClaudeAdapter extends BaseAdapter {
       pruneMetrics(st, now);
       let ti = 0,
         to = 0,
-        tc = 0,
-        cost = 0;
+        tc = 0;
       for (const c of st.calls.values()) {
         ti += c.i;
         to += c.o;
         tc += c.c;
-        cost += costOf(c);
       }
+      const priced = cost.priceCalls(st.calls.values());
+      const costInfo = cost.costLabel(priced);
       let commits = 0,
         prs = 0,
         add = 0,
@@ -717,6 +712,7 @@ class ClaudeAdapter extends BaseAdapter {
 
       const stuck =
         state === "working" &&
+        verdictR.confidence !== "unavailable" &&
         !subs.length &&
         L.k === "tool" &&
         st.tool &&
@@ -745,7 +741,13 @@ class ClaudeAdapter extends BaseAdapter {
         kind,
         short: r && r.kind === "background" ? r.id : "",
         blocked,
-        waitingFor: (r && r.waitingFor) || "",
+        waitingFor: verdictR.attention ? verdictR.attention.reason : "",
+        attention: verdictR.attention,
+        note: verdictR.note,
+        evidence: verdictR.evidence,
+        confidence: verdictR.confidence,
+        hostSessionId: rec ? rec.hostSessionId : "",
+        pid: rec && rec.alive ? rec.pid : 0,
         room: short((b && b.repo) || st.cwd || ""),
         repo: b && b.repo ? short(b.repo) : "",
         cwd: st.cwd || "",
@@ -761,7 +763,10 @@ class ClaudeAdapter extends BaseAdapter {
           out: to,
           cache: tc,
           tools: tools.slice(0, 10),
-          cost,
+          cost: priced.usd,
+          costKind: costInfo.kind,
+          costNote: costInfo.text,
+          tokensSource: "transcript usage records (measured); subagent transcripts not included",
           toolN: tools.reduce((a, t) => a + t.n, 0),
           toolErr: tools.reduce((a, t) => a + t.err, 0),
           commits,
@@ -825,8 +830,11 @@ class ClaudeAdapter extends BaseAdapter {
 
     if (this.rosterFresh()) {
       for (const r of this.roster.rows.values()) {
+        // Only rows backed by a running process. A "blocked" row with no pid is a session
+        // that ended while waiting; it was the main source of stale approval requests.
         if (
           r.kind !== "background" ||
+          !r.pid ||
           (r.state !== "working" && r.state !== "blocked") ||
           sessions.some((s) => s.id === r.sessionId)
         )
@@ -871,6 +879,11 @@ class ClaudeAdapter extends BaseAdapter {
           model: "",
           state: blockedOld ? "waiting" : "working",
           question: blockedOld,
+          attention: blockedOld ? { reason: r.waitingFor || "blocked: needs your answer", source: "claude agents", verified: true } : null,
+          note: "",
+          evidence: [`background process ${r.pid} listed by "claude agents" (state "${r.state}"); no transcript yet`],
+          confidence: "measured",
+          pid: r.pid,
           since: r.startedAt || now,
           lastActive: r.startedAt || now,
           activity: blockedOld
@@ -895,24 +908,6 @@ class ClaudeAdapter extends BaseAdapter {
     }
 
     return sessions;
-  }
-
-  async startAgent({ text, cwd, model }) {
-    const name = nameFrom(text);
-    const args = ["--bg", "-n", name];
-    if (/^(opus|sonnet|haiku|fable)$/.test(model || ""))
-      args.push("--model", model);
-    args.push("--", text);
-    const r = await claudeRun(args, { cwd });
-    const m = /backgrounded\s*·\s*([0-9a-f]{8})/.exec(r.out);
-    await this.refreshRoster(Date.now(), true);
-    this.listedAt = 0;
-    this.relistUntil = Date.now() + 60e3;
-    const msg = m
-      ? `Started "${name}" in ${short(cwd)} (${m[1]})`
-      : `Could not start Claude agent: ${firstLine(r.out) || r.err}`;
-    this.say(msg, !!m);
-    return { ok: !!m, msg };
   }
 
   async deliver(sid, text) {
@@ -995,7 +990,8 @@ class ClaudeAdapter extends BaseAdapter {
 module.exports = {
   ClaudeAdapter,
   costOf,
-  price,
+  priced,
+
   classify,
   nameFrom,
   toolName,

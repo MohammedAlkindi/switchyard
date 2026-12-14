@@ -36,14 +36,14 @@
 //   ~/.claude/state/board/*.json      session-board.js: files each session edited, overlaps
 //   ~/.claude/scheduled-tasks/        app scheduler task definitions; runs found in transcripts
 //   Windows Task Scheduler            tasks whose action mentions claude/node/Github (10 min cache)
-//   ~/wt                              leftover worktrees
-//   claude agents --json --all        Claude Code's live roster: busy/idle, background state
+//   ~/.claude/sessions/<pid>.json     Claude Code's process registry: live pid, busy/idle/waiting
+//   claude agents --json --all        background sessions (every 15 s)
+//   <repo>/.fleet/state.json          Fleet worktrees, plus `fleet list` data when built
 // NOT AVAILABLE LOCALLY, so not shown: cloud routines, plan quota.
 //
-// STATUS comes from the last transcript event, not from guessing:
-//   assistant ended its turn -> "Your move" (finished < 6h ago) or "Idle"
-//   prompt / tool call / tool result last -> "Working" (< 10 min quiet), "Quiet" (< 2h), "Stopped"
-//   scheduled-task run that ended its turn -> "Finished"
+// STATUS is reconciled in lib/reconcile.js: a live process and the status the runtime reports
+// decide it; the transcript's last event only fills in when no process check is possible, and
+// such states are labelled "inferred". Only a runtime-confirmed wait is shown as needing you.
 // Bound to 127.0.0.1 with a Host check, because the page shows transcript text.
 
 const fs = require("fs");
@@ -54,21 +54,18 @@ const cp = require("child_process");
 const crypto = require("crypto");
 const adapters = require("./adapters");
 const worktrees = require("./worktrees");
-const coordination = require("./coordination");
+const fleet = require("./lib/fleet");
 
 const HOME = os.homedir();
-const CLAUDE = path.join(HOME, ".claude");
+const CLAUDE = require("./lib/registry").configDir();
 const PROJ = path.join(CLAUDE, "projects");
 const BOARD = path.join(CLAUDE, "state", "board");
 const TASKS = path.join(CLAUDE, "scheduled-tasks");
-const WT = path.join(HOME, "wt");
 const PORT = Number(process.env.AGENT_DASH_PORT || 7787);
 const URL_ = `http://127.0.0.1:${PORT}/`;
 
 const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
-const WINDOW = DAY;               // sessions active within this window are listed
 const LIVE = 15 * MIN;            // board liveness, same as session-board.js
-const FULL_READ_MAX = 40 * 1024 * 1024;
 const IDLE_EXIT = 20 * MIN;
 
 // ---------------------------------------------------------------- helpers
@@ -83,15 +80,6 @@ function one(s, n) {
   return t.length > n ? t.slice(0, n - 1) + "…" : t;
 }
 // Replies are markdown; the cards show plain text.
-function plain(s) {
-  return String(s || "")
-    .replace(/```[\s\S]*?```/g, " [code] ")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__)(.+?)\1/g, "$2")
-    .replace(/`([^`]*)`/g, "$1")
-    .replace(/^#{1,6}\s+/gm, "")
-    .replace(/^\s*[-*]\s+/gm, "• ");
-}
 function stripLead(s) {
   return String(s || "").trim().replace(/^(<!--[\s\S]*?-->\s*)+/, "").trim();
 }
@@ -130,42 +118,9 @@ function persistedSecret(name) {
     return fresh; // read-only folder: valid for this process only
   }
 }
-const webhookSecret = () => process.env.AGENT_DISPATCH_WEBHOOK_SECRET || persistedSecret("webhook-secret");
 // A token for scripts and hooks on this machine that call the control API. Browsers cannot read the file, and
 // a cross-site page cannot send the header without a preflight that this server never answers.
 const localApiToken = () => persistedSecret("local-api-token");
-
-const WEBHOOK_TTL = 15 * 60e3;
-const hmacHex = (secret, data) => crypto.createHmac("sha256", secret).update(data).digest("hex");
-
-// token = "<expiry ms>.<hmac of sid:decision:expiry>". It is bound to one session, one decision and an expiry
-// (15 minutes by default). The old token had no expiry and a second accepted form, HMAC(sid), approved or
-// rejected anything for that session.
-function generateWebhookToken(sid, decision, secret = webhookSecret(), ttlMs = WEBHOOK_TTL, now = Date.now()) {
-  const d = String(decision || "").trim().toLowerCase();
-  const exp = now + ttlMs;
-  return exp + "." + hmacHex(secret, sid + ":" + d + ":" + exp);
-}
-
-function verifyWebhookToken(token, sid, decision, secret = webhookSecret(), now = Date.now()) {
-  if (!token || !sid) return false;
-  const m = /^(\d{10,16})\.([0-9a-f]{64})$/.exec(String(token).trim().toLowerCase());
-  if (!m) return false;
-  if (Number(m[1]) < now) return false; // expired
-  const d = String(decision || "").trim().toLowerCase();
-  const a = Buffer.from(m[2]), b = Buffer.from(hmacHex(secret, sid + ":" + d + ":" + m[1]));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-// Each token works once, so a leaked link cannot be replayed after the real use.
-const usedWebhookTokens = new Map(); // token -> expiry
-function consumeWebhookToken(token) {
-  const now = Date.now();
-  for (const [k, exp] of usedWebhookTokens) if (exp < now) usedWebhookTokens.delete(k);
-  if (usedWebhookTokens.has(token)) return false;
-  usedWebhookTokens.set(token, Number(String(token).split(".")[0]) || now + WEBHOOK_TTL);
-  return true;
-}
 
 // What a user-role transcript entry is. Peer messages, notices and app events are not tasks.
 function classify(raw) {
@@ -184,43 +139,9 @@ function classify(raw) {
   return { kind: "human", text: s };
 }
 
-function toolName(n) {
-  n = String(n || "");
-  if (n.startsWith("mcp__")) return n.split("__").slice(-1)[0];
-  return n;
-}
-function toolWhat(c) {
-  const i = c.input || {};
-  const v = i.description || i.command || (i.file_path && short(i.file_path)) || i.pattern || i.url ||
-    i.query || i.skill || i.subagent_type || i.prompt || i.title || "";
-  return one(v, 90);
-}
-
 // ---------------------------------------------------------------- transcripts
-const S = new Map(); // transcript path -> parsed state
+// Transcript parsing lives in adapters/; this file only lists files for the scheduled-task view.
 
-function fresh(file, id, project) {
-  return {
-    file, id, project, off: 0, partial: false, mtime: 0, size: 0,
-    title: "", agent: "", first: "", prompt: "", promptAt: 0, cwd: "", branch: "", entry: "",
-    model: "", ctx: 0, ids: new Set(), tool: null, text: "", textAt: 0, last: null,
-    asking: 0, errors: [], sched: "", peer: 0, doneAt: 0,
-    // metrics: one row per API call (message id), latest usage wins, because a message's
-    // content blocks are separate transcript entries that repeat its usage
-    calls: new Map(), pending: new Map(), tools: new Map(), peers: [],
-    // turns [{s, e}] for the timeline; errLog of failed tool calls; outs = commits, PRs, lines
-    turns: [], lastEvt: 0, errLog: [], outs: [],
-    promptFull: "", askInput: null, // for the dispatcher's drafts
-  };
-}
-
-const PEER_FROM = /from-name=\\?"([^"\\]+)/;
-function toolStat(st, name) {
-  let t = st.tools.get(name);
-  if (!t) { t = { uses: [], done: [] }; st.tools.set(name, t); }
-  return t;
-}
-// Keep only the last 24h of per-call metrics, so a long session's memory stays bounded.
 function pruneMetrics(st, now) {
   const cut = now - DAY;
   for (const [id, c] of st.calls) if (c.at < cut) st.calls.delete(id);
@@ -234,179 +155,15 @@ function pruneMetrics(st, now) {
   while (st.outs.length && st.outs[0].at < cut) st.outs.shift();
 }
 
-// API-equivalent prices per million tokens: [input, output, cache read] (claude-api skill table,
-// cached 2026-11-03). Cache writes use the 1-hour rate, 2x input, because settings.json sets
-// ENABLE_PROMPT_CACHING_1H. A model not listed gets no price instead of a guess.
-const PRICES = [
-  [/^(fable|mythos)-5-2/, 8, 40, 0.20], [/^(fable|mythos)-5/, 10, 50, 1.00],
-  [/^opus-5-5/, 4, 20, 0.20], [/^opus-(5|4-8|4-7|4-6)\b/, 5, 25, 0.50],
-  [/^sonnet-5-5/, 2, 10, 0.10], [/^sonnet-5\b/, 2, 10, 0.20], [/^sonnet-4-6/, 3, 15, 0.30],
-  [/^haiku-5-5/, 0.10, 0.50, 0.01], [/^haiku-4-5/, 1, 5, 0.10],
-];
-function price(model) {
-  const m = String(model || "").replace(/^claude-/, "");
-  const r = PRICES.find(([re]) => re.test(m));
-  return r ? { i: r[1], o: r[2], cr: r[3] } : null;
-}
+// Claude prices come from ContextBill through the Claude adapter (the 5-minute and 1-hour
+// cache-write split is priced as recorded). An unpriced call counts as 0 here and its model
+// row is flagged unpriced, so totals read as a floor.
 function costOf(c) {
   if (c.model && /gemini/i.test(c.model)) return adapters.geminiCostOf(c);
   if (c.model && /(gpt|codex|o1|o3)/i.test(c.model)) return adapters.codexCostOf(c);
-  const p = price(c.model);
-  return p ? ((c.inp || 0) * p.i + (c.cw || 0) * p.i * 2 + (c.c || 0) * p.cr + (c.o || 0) * p.o) / 1e6 : 0;
+  return adapters.claudeCostOf(c) || 0;
 }
-
-// What a tool call produces, after the OpenTelemetry metrics Claude Code can export:
-// commits, pull requests, and lines added or removed. Counted only when the call succeeded.
-const nLines = (s) => (typeof s === "string" && s.length ? s.split("\n").length : 0);
-function outputOf(name, i) {
-  i = i || {};
-  if (name === "Bash" || name === "PowerShell") {
-    const cmd = String(i.command || "");
-    if (/\bgh\s+pr\s+create\b/.test(cmd)) return { k: "pr" };
-    if (/\bgit\b[^\n|;&]*\scommit\b/.test(cmd) && !/--dry-run/.test(cmd)) return { k: "commit" };
-    return null;
-  }
-  if (name === "Edit" || name === "edit_block") return { k: "loc", add: nLines(i.new_string), del: nLines(i.old_string) };
-  if (name === "MultiEdit") {
-    let add = 0, del = 0;
-    for (const e of Array.isArray(i.edits) ? i.edits : []) { add += nLines(e && e.new_string); del += nLines(e && e.old_string); }
-    return { k: "loc", add, del };
-  }
-  if (name === "Write" || name === "write_file") return { k: "loc", add: nLines(i.content), del: 0 };
-  if (name === "NotebookEdit") return { k: "loc", add: nLines(i.new_source), del: 0 };
-  return null;
-}
-const errText = (x) => one(typeof x.content === "string" ? x.content
-  : Array.isArray(x.content) ? x.content.filter((b) => b && b.type === "text").map((b) => b.text).join(" ") : "", 220);
-function openTurn(st, at) { const t = st.turns[st.turns.length - 1]; if (!t || t.e) { st.turns.push({ s: at, e: 0 }); if (st.turns.length > 120) st.turns.shift(); } }
-function closeTurn(st, at) { const t = st.turns[st.turns.length - 1]; if (t && !t.e) t.e = Math.max(at, t.s); }
-
-function feed(st, o) {
-  if (!o || typeof o !== "object") return;
-  if (o.type === "custom-title") { if (o.customTitle) st.title = o.customTitle; return; }
-  if (o.type === "agent-name") { if (o.agentName) st.agent = o.agentName; return; }
-  if (o.type !== "user" && o.type !== "assistant") return;
-  if (o.isSidechain) return;
-  if (o.cwd) st.cwd = o.cwd;
-  if (o.gitBranch) st.branch = o.gitBranch;
-  if (o.entrypoint) st.entry = o.entrypoint;
-  const at = Date.parse(o.timestamp) || st.mtime;
-  const m = o.message || {};
-
-  if (o.type === "user") {
-    if (o.isMeta) return;
-    const c = m.content;
-    if (Array.isArray(c) && c.some((x) => x && x.type === "tool_result")) {
-      const err = c.some((x) => x && x.type === "tool_result" && x.is_error);
-      if (err) st.errors.push(at);
-      for (const x of c) {
-        if (!x || x.type !== "tool_result") continue;
-        const p = st.pending.get(x.tool_use_id);
-        if (!p) continue;
-        st.pending.delete(x.tool_use_id);
-        toolStat(st, p.name).done.push([at, Math.max(0, at - p.at), x.is_error ? 1 : 0]);
-        if (x.is_error) { st.errLog.push({ at, tool: p.name, text: errText(x) }); if (st.errLog.length > 60) st.errLog.shift(); }
-        else if (p.out) { st.outs.push({ at, ...p.out }); if (st.outs.length > 2000) st.outs.shift(); }
-      }
-      st.last = { k: "result", at, err };
-      st.lastEvt = at;
-      return;
-    }
-    const text = typeof c === "string" ? c
-      : Array.isArray(c) ? c.filter((x) => x && x.type === "text").map((x) => x.text).join("\n") : "";
-    const cl = classify(text);
-    if (cl.kind === "scheduled") st.sched = cl.name;
-    if (cl.kind === "peer") {
-      st.peer++;
-      const pm = PEER_FROM.exec(text);
-      st.peers.push({ from: pm ? pm[1] : "another session", at });
-      if (st.peers.length > 40) st.peers.splice(0, st.peers.length - 40);
-    }
-    if (cl.kind === "human" || cl.kind === "scheduled") {
-      const t = one(cl.text, 240);
-      if (!st.first) st.first = t;
-      st.prompt = t;
-      st.promptFull = String(cl.text).slice(0, 4000);
-      st.askInput = null;
-      st.promptAt = at;
-      st.asking = 0;
-    }
-    if (cl.kind === "interrupt") { st.last = { k: "done", at }; st.doneAt = at; closeTurn(st, at); return; }
-    if (cl.kind === "notice" || cl.kind === "event") return; // context only; turn state unchanged
-    st.last = { k: "prompt", at };
-    st.lastEvt = at;
-    openTurn(st, at);
-    return;
-  }
-
-  // assistant
-  if (m.id) st.ids.add(m.id);
-  if (m.model && !/synthetic/i.test(m.model)) st.model = m.model;
-  const u = m.usage;
-  if (u) {
-    const ctx = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
-    if (ctx) st.ctx = ctx;
-    if (m.id && m.model && !/synthetic/i.test(m.model)) {
-      const prev = st.calls.get(m.id);
-      // Latency, approximately: from the entry that sent this request (prompt or tool result)
-      // to the first block of the reply landing in the transcript.
-      const lat = prev ? prev.lat : (st.lastEvt && at > st.lastEvt && at - st.lastEvt < 20 * MIN ? at - st.lastEvt : 0);
-      const inp = u.input_tokens || 0, cw = u.cache_creation_input_tokens || 0;
-      st.calls.set(m.id, { at: prev ? prev.at : at, model: m.model.replace(/^claude-/, ""),
-        inp, cw, i: inp + cw, c: u.cache_read_input_tokens || 0, o: u.output_tokens || 0, lat });
-    }
-  }
-  let usedTool = false;
-  for (const c of Array.isArray(m.content) ? m.content : []) {
-    if (!c) continue;
-    if (c.type === "tool_use") {
-      usedTool = true;
-      const tn = toolName(c.name);
-      if (c.id && !st.pending.has(c.id)) {
-        st.pending.set(c.id, { name: tn, at, out: outputOf(tn, c.input) });
-        toolStat(st, tn).uses.push(at);
-      }
-      st.tool = { name: tn, what: toolWhat(c), at };
-      st.last = { k: "tool", at };
-      if (c.name === "AskUserQuestion") { st.asking = at; st.askInput = c.input || null; }
-    } else if (c.type === "text" && c.text && c.text.trim()) {
-      st.text = c.text.trim();
-      st.textAt = at;
-    }
-  }
-  if (!usedTool && m.stop_reason && m.stop_reason !== "tool_use") {
-    st.last = { k: "done", at };
-    st.doneAt = at;
-    closeTurn(st, at);
-  }
-}
-
-function readNew(st) {
-  if (st.size <= st.off) return;
-  let start = st.off;
-  if (start === 0 && st.size > FULL_READ_MAX) { start = st.size - FULL_READ_MAX; st.partial = true; }
-  let fd;
-  try {
-    fd = fs.openSync(st.file, "r");
-    const buf = Buffer.alloc(st.size - start);
-    const n = fs.readSync(fd, buf, 0, buf.length, start);
-    const lastNl = buf.subarray(0, n).lastIndexOf(10);
-    if (lastNl < 0) return;
-    for (const line of buf.subarray(0, lastNl).toString("utf8").split("\n")) {
-      if (!line || line.length < 20) continue;
-      if (line.indexOf('"type":"user"') === -1 && line.indexOf('"type":"assistant"') === -1 &&
-          line.indexOf("custom-title") === -1 && line.indexOf("agent-name") === -1) continue;
-      let o;
-      try { o = JSON.parse(line); } catch { continue; }
-      feed(st, o);
-    }
-    st.off = start + lastNl + 1;
-  } catch {
-    // unreadable this tick; try again next refresh
-  } finally {
-    if (fd !== undefined) try { fs.closeSync(fd); } catch {}
-  }
-}
+const price = (model) => adapters.claudePriced(model);
 
 let listing = [];   // [{file, id, project}]
 let listedAt = 0;
@@ -439,34 +196,6 @@ function relist(now) {
 // subagent whose parent died before marking it finished.
 // Every subagent touched in the last 2h: running ones are helpers at work, finished ones are
 // shown faded beside their parent so the hierarchy stays visible after they are done.
-function subagentList(st, now) {
-  const dir = path.join(path.dirname(st.file), st.id, "subagents");
-  const out = [];
-  let names = [];
-  try { names = fs.readdirSync(dir); } catch { return out; }
-  for (const f of names) {
-    if (!f.endsWith(".meta.json")) continue;
-    try {
-      const metaPath = path.join(dir, f);
-      const log = path.join(dir, f.replace(/\.meta\.json$/, ".jsonl"));
-      const m = Math.max(fs.statSync(metaPath).mtimeMs, fs.existsSync(log) ? fs.statSync(log).mtimeMs : 0);
-      if (now - m > 2 * HOUR) continue;
-      const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
-      const running = !meta.finished && now - m < 30 * MIN;
-      out.push({ what: one(meta.description || meta.agentType || "subagent", 80), type: meta.agentType || "", running, at: m });
-    } catch {}
-  }
-  return out.sort((a, b) => (b.running - a.running) || (b.at - a.at)).slice(0, 12);
-}
-function subagentsRunning(st, now) { return subagentList(st, now).filter((s) => s.running); }
-
-function titleFile(st) {
-  try {
-    const j = JSON.parse(fs.readFileSync(path.join(path.dirname(st.file), st.id, "custom-title.json"), "utf8"));
-    return j.customTitle || "";
-  } catch { return ""; }
-}
-
 // ---------------------------------------------------------------- scheduled-task history
 // Runs older than the 24h window: read only the head of each 7-day transcript for its name.
 const schedHead = new Map(); // file -> {name, mtime}
@@ -559,30 +288,8 @@ function resultText(code) {
 //                   with no other flags; flags would start a copy instead
 //   stop            claude stop <short>
 // Desktop app sessions have no documented way in; the page copies the message for pasting.
-const dispatcher = require("./dispatcher.js");
 
-// Can a hook reach Claude desktop app sessions? Counted from desktop transcripts: each Stop
-// hook run leaves a "stop_hook_summary" entry. Measured 2026-11-16: yes (18 runs in one session).
-let reachCache = { at: 0, v: null };
-function hookReach() {
-  const now = Date.now();
-  if (reachCache.v && now - reachCache.at < HOUR) return reachCache.v;
-  let sessions = 0, stops = 0;
-  for (const f of listing.slice().sort((a, b) => b.mtime - a.mtime).slice(0, 12)) {
-    try {
-      const st = fs.statSync(f.file), n = Math.min(st.size, 2 * 1024 * 1024), buf = Buffer.alloc(n);
-      const fd = fs.openSync(f.file, "r"); fs.readSync(fd, buf, 0, n, st.size - n); fs.closeSync(fd);
-      const t = buf.toString("utf8");
-      if (!t.includes('"entrypoint":"claude-desktop"')) continue;
-      sessions++;
-      stops += (t.match(/"subtype":"stop_hook_summary"/g) || []).length;
-    } catch {}
-  }
-  reachCache = { at: now, v: { desktopSessionsChecked: sessions, stopHookRuns: stops, reaches: stops > 0 } };
-  return reachCache.v;
-}
-
-const CLAUDE_EXE = [path.join(HOME, ".local", "bin", "claude.exe"), path.join(HOME, ".local", "bin", "claude")]
+const CLAUDE_EXE = process.env.AGENTHQ_CLAUDE_BIN || [path.join(HOME, ".local", "bin", "claude.exe"), path.join(HOME, ".local", "bin", "claude")]
   .find((p) => fs.existsSync(p)) || "claude";
 const QUEUE_FILE = path.join(CLAUDE, "state", "agents-queue.json");
 
@@ -595,22 +302,11 @@ function claudeRun(args, opts = {}) {
 }
 const firstLine = (s) => one(String(s || "").split(/\r?\n/).find((l) => l.trim() && !/^Starting background/.test(l)) || "", 200);
 
-let roster = { at: 0, ok: false, rows: new Map() };
-let rosterBusy = false;
-function refreshRoster(now, force) {
-  if (rosterBusy || (!force && now - roster.at < 4e3)) return Promise.resolve();
-  rosterBusy = true;
-  return claudeRun(["agents", "--json", "--all"], { timeout: 20e3 }).then((r) => {
-    rosterBusy = false;
-    let rows;
-    try { rows = JSON.parse(r.out.slice(r.out.indexOf("["), r.out.lastIndexOf("]") + 1)); }
-    catch { roster.at = Date.now(); roster.ok = false; return; }
-    const m = new Map();
-    for (const x of Array.isArray(rows) ? rows : []) if (x && x.sessionId) m.set(x.sessionId, x);
-    roster = { at: Date.now(), ok: true, rows: m };
-  });
-}
-const rosterFresh = () => roster.ok && Date.now() - roster.at < 30e3;
+// One roster poller for the whole process: the Claude adapter's. It used to run twice.
+const claudeAdapter = adapters.getAdapter("claude");
+const roster = { get rows() { return claudeAdapter.roster.rows; }, get at() { return claudeAdapter.roster.at; } };
+function refreshRoster(now, force) { return Promise.resolve(claudeAdapter.refreshRoster(now, force)); }
+const rosterFresh = () => claudeAdapter.rosterFresh();
 
 let queue = [];   // follow-ups waiting for a busy background agent to finish its turn
 let radio = [];   // recent prompt-box actions, newest first
@@ -629,74 +325,6 @@ function saveQueue() {
   } catch {}
 }
 function say(text, ok = true) { radio.unshift({ at: Date.now(), text, ok }); radio = radio.slice(0, 30); }
-
-function nameFrom(text) {
-  const w = String(text).replace(/@\S+/g, " ").replace(/[^\p{L}\p{N}\s'-]/gu, " ").split(/\s+/).filter(Boolean).slice(0, 6).join(" ");
-  return one(w || "New agent", 40).replace(/…$/, "");
-}
-
-async function startAgent(text, cwd, model, harness = "claude", options = {}) {
-  const parsed = adapters.parseHarnessFromPrompt(text, harness);
-  const targetHarness = parsed.harness;
-  let promptText = parsed.text;
-
-  let effectiveCwd = cwd || HOME;
-  let worktreeInfo = null;
-
-  const wantsIsolation = Boolean(options.isolate || options.worktree);
-  if (wantsIsolation) {
-    const isGit = await worktrees.findRepoRoot(effectiveCwd);
-    if (isGit) {
-      const name = nameFrom(promptText);
-      const wtRes = await worktrees.createWorktree({ repo: isGit, name });
-      if (wtRes.ok) {
-        effectiveCwd = wtRes.path;
-        worktreeInfo = wtRes;
-      }
-    }
-  }
-
-  if (targetHarness === "all") {
-    // Fan out and distribute task across harnesses or subtask slices (separated by '|')
-    const slices = promptText.includes("|")
-      ? promptText.split("|").map((s) => s.trim()).filter(Boolean)
-      : [promptText];
-    const availableHarnesses = ["claude", "antigravity"];
-    const results = [];
-    for (let i = 0; i < slices.length; i++) {
-      const h = availableHarnesses[i % availableHarnesses.length];
-      const sliceText = slices[i];
-      results.push(await startAgent(sliceText, effectiveCwd, model, h, options));
-    }
-    const successCount = results.filter((r) => r.ok).length;
-    const msg = `Distributed ${slices.length} task slice${slices.length > 1 ? "s" : ""} across ${results.length} agents (${successCount} started).`;
-    say(msg, successCount > 0);
-    return { ok: successCount > 0, msg, results, worktree: worktreeInfo };
-  }
-
-  if (targetHarness === "claude") {
-    const name = nameFrom(promptText);
-    const args = ["--bg", "-n", name];
-    if (/^(opus|sonnet|haiku|fable)$/.test(model || "")) args.push("--model", model);
-    args.push("--", promptText);
-    const r = await claudeRun(args, { cwd: effectiveCwd });
-    const m = /backgrounded\s*·\s*([0-9a-f]{8})/.exec(r.out);
-    refreshRoster(Date.now(), true);
-    listedAt = 0; relistUntil = Date.now() + 60e3; // so the new agent shows up within a poll or two
-    let msg = m ? `Started "${name}" in ${short(effectiveCwd)} (${m[1]})` : `Could not start Claude agent: ${firstLine(r.out) || r.err}`;
-    if (worktreeInfo) msg += ` [isolated worktree: ${short(worktreeInfo.path)}]`;
-    say(msg, !!m);
-    return { ok: !!m, msg, worktree: worktreeInfo };
-  }
-
-  const res = await adapters.startAgent({ harness: targetHarness, text: promptText, cwd: effectiveCwd, model });
-  if (worktreeInfo && res.ok) {
-    res.msg += ` [isolated worktree: ${short(worktreeInfo.path)}]`;
-    res.worktree = worktreeInfo;
-  }
-  say(res.msg, res.ok);
-  return res;
-}
 
 // Result of a delivery attempt:
 //   { ok: true }                      the CLI confirmed it started the session with the message
@@ -732,29 +360,6 @@ async function deliver(sid, text) {
 
 // A session with no process (it went home) can be woken: `claude --bg --resume <id> -- msg`
 // continues the same conversation as a background agent (measured 2026-11-14).
-async function wake(sid, text) {
-  const adapter = adapters.findAdapterForSession(sid);
-  if (adapter && adapter.name !== "claude") {
-    return await adapter.deliver(sid, text);
-  }
-  // Transcript state lives in the adapters. This file's own `S` map is never filled (the parser moved to
-  // adapters/claude.js), so looking sessions up there always failed.
-  const st = [...adapters.getAllStates().values()].find((x) => x.id === sid);
-  if (!st) return { ok: false, msg: "That session is not in the last day's transcripts." };
-  if (!rosterFresh() || roster.rows.has(sid)) return { ok: false, msg: "That session is still running, so it cannot be woken." };
-  const cwd = st.cwd && fs.existsSync(st.cwd) ? st.cwd : HOME;
-  const res = await claudeRun(["--bg", "--resume", sid, "--", text], { cwd });
-  refreshRoster(Date.now(), true);
-  listedAt = 0; relistUntil = Date.now() + 60e3;
-  const ok = res.ok && /backgrounded/.test(res.out);
-  const unknown = !ok && (res.ok || res.timedOut);
-  const msg = ok ? `Woke "${titleOfSt(st)}" as a background agent with your message`
-    : unknown ? `Not confirmed: "${titleOfSt(st)}" may or may not have woken with your message. Check it before sending again.`
-    : `Could not wake "${titleOfSt(st)}": ${firstLine(res.out) || res.err}`;
-  say(msg, ok);
-  return { ok, unknown, msg };
-}
-
 async function messageOnce(sid, text) {
   const adapter = adapters.findAdapterForSession(sid);
   if (adapter && adapter.name !== "claude") {
@@ -763,7 +368,9 @@ async function messageOnce(sid, text) {
     return res;
   }
   const r = roster.rows.get(sid);
-  if (!r && rosterFresh()) return wake(sid, text);
+  // A session with no process is not restarted from here: that would launch an agent on the
+  // owner's behalf. The page offers the resume command instead.
+  if (!r && rosterFresh()) return { ok: false, msg: "That session is not running. Copy its resume command to continue it in your runtime." };
   if (!r || r.kind !== "background") return { ok: false, msg: "Desktop sessions take messages only inside the Claude app." };
   const enqueue = () => {
     queue.push({ id: crypto.randomUUID(), sid, name: r.name || r.id, text, at: Date.now(), status: "queued", attempts: 0 });
@@ -870,40 +477,8 @@ function readBoard() {
   return out;
 }
 
-// Folders where a session was active in the last 12 hours. Cleanup, prune and merge refuse to remove a
-// worktree that any of them is inside: the session would lose its working directory.
-function liveCwds() {
-  const now = Date.now(), out = [];
-  for (const st of adapters.getAllStates().values()) if (st.cwd && now - (st.mtime || 0) < 12 * HOUR) out.push(st.cwd);
-  return out;
-}
-
-function scanWorktreeDirs(now) {
-  const out = [];
-  const dirs = [path.join(HOME, "worktrees"), WT];
-  for (const parent of dirs) {
-    let ds = [];
-    try { ds = fs.readdirSync(parent, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith(".")); } catch { continue; }
-    for (const d of ds) {
-      const p = path.join(parent, d.name);
-      let m = 0;
-      for (const probe of ["", "README.md", "package.json", ".git"]) {
-        try { m = Math.max(m, fs.statSync(path.join(p, probe)).mtimeMs); } catch {}
-      }
-      const git = fs.existsSync(path.join(p, ".git"));
-      out.push({ name: d.name, path: p, displayPath: short(p), age: now - m, git });
-    }
-  }
-  return out.sort((a, b) => a.age - b.age);
-}
 
 // ---------------------------------------------------------------- snapshot
-function verdict(turns) {
-  if (turns <= 300) return { level: "ok", text: "keep going" };
-  if (turns <= 800) return { level: "warn", text: "close soon · 1.65x rate" };
-  return { level: "crit", text: "close now · 2.4x rate" };
-}
-
 function snapshot() {
   const now = Date.now();
   relist(now);
@@ -913,7 +488,7 @@ function snapshot() {
   const sessions = adapters.scanAll(now, board);
   const allCalls = [];
   const allTools = new Map();
-  const byId = new Map(); // id -> parsed transcript state, for the dispatcher
+  const byId = new Map();
 
   const allStates = adapters.getAllStates();
   for (const st of allStates.values()) {
@@ -954,15 +529,18 @@ function snapshot() {
   }
   const repos = [...byRepo.entries()].filter(([, v]) => v.length > 1).map(([r, v]) => ({ repo: short(r), who: v }));
 
-  // Shadow dispatcher: draft a reply for each waiting turn, and attach the current draft.
-  try {
-    dispatcher.consider(sessions, (id) => { const st = byId.get(id); return st ? { prompt: st.promptFull || st.prompt, reply: st.text, ask: st.asking ? st.askInput : null, promptAt: st.promptAt } : null; }, now);
-    for (const s of sessions) {
-      const d = dispatcher.draftFor(s);
-      if (d) s.draft = d.pending ? { pending: true } : { key: d.key, label: d.label, why: d.why, reply: d.reply, action: d.action, needsHuman: d.needsHuman,
-        humanReason: d.humanReason, rule: d.rule, confidence: d.confidence, wouldSend: d.wouldSend, blockedBy: d.blockedBy, rating: d.rating || "", error: d.error || "", at: d.at };
-    }
-  } catch {}
+  // Worktree and execution lifecycle from Fleet, for repositories that have sessions.
+  const fleetRepos = new Map(), fleetLive = new Set(), fleetOf = new Map();
+  for (const s of sessions) {
+    const loc = fleet.locate(s.cwd);
+    if (!loc) continue;
+    fleetOf.set(s, loc);
+    if (s.state !== "closed" && s.state !== "finished" && s.state !== "idle") fleetLive.add(loc.root);
+  }
+  for (const [s, loc] of fleetOf) {
+    if (!fleetRepos.has(loc.root)) fleetRepos.set(loc.root, fleet.repoLifecycle(loc.root, now, { refresh: fleetLive.has(loc.root) }));
+    s.fleet = { repo: short(loc.root), agent: loc.agent };
+  }
 
   const order = { working: 0, waiting: 1, quiet: 2, stopped: 3, finished: 4, idle: 5, closed: 6 };
   sessions.sort((a, b) => (order[a.state] - order[b.state]) ||
@@ -996,12 +574,22 @@ function snapshot() {
   }
 
   const tasks = appTasks(now);
-  const wts = scanWorktreeDirs(now);
+  const fleetList = [...fleetRepos.values()];
+  const reg = claudeAdapter.registry || { ok: false, at: 0 };
   const count = (s) => sessions.filter((x) => x.state === s).length;
   return {
     now,
     harnesses: ["claude", "antigravity", "codex"],
     roster: { ok: rosterFresh(), at: roster.at },
+    // Where each kind of figure comes from and how fresh it is. "measured" is read from the
+    // runtime or the transcript now; "estimated" is derived (list-price dollars); "stale" is a
+    // measurement older than its refresh period; "unavailable" means the source could not be read.
+    sources: {
+      registry: { status: reg.ok ? "measured" : "unavailable", at: reg.at || 0, what: "Claude Code process registry (live pid and status)" },
+      roster: { status: rosterFresh() ? "measured" : roster.at ? "stale" : "unavailable", at: roster.at, what: "claude agents --json (background sessions)" },
+      cost: { status: adapters.costAvailable() ? "estimated" : "unavailable", what: adapters.costAvailable() ? "ContextBill list prices applied to recorded token usage" : adapters.costLoadError() },
+      fleet: { status: fleetList.length ? "measured" : "unavailable", what: fleetList.length ? "Fleet .fleet/state.json plus fleet list" : "no session is inside a Fleet-managed repository" },
+    },
     counts: {
       working: count("working"),
       waiting: count("waiting"),
@@ -1010,7 +598,8 @@ function snapshot() {
       closed: count("closed"),
       conflicts: conflicts.length,
       schedRuns: tasks.reduce((n, t) => n + t.n24, 0),
-      worktrees: wts.length,
+      worktrees: fleetList.reduce((n, r) => n + r.agents.length, 0),
+      needsYou: sessions.filter((x) => x.attention && x.attention.verified).length,
       subagents: sessions.reduce((n, s) => n + (s.subagents || 0), 0),
       background: sessions.filter((x) => x.kind === "background" && x.state !== "closed").length,
       byHarness: {
@@ -1025,13 +614,18 @@ function snapshot() {
       commits: sessions.reduce((a, s) => a + s.metrics.commits, 0), prs: sessions.reduce((a, s) => a + s.metrics.prs, 0),
       add: sessions.reduce((a, s) => a + s.metrics.add, 0), del: sessions.reduce((a, s) => a + s.metrics.del, 0),
       stuck: sessions.filter((s) => s.stuck).length,
+      // Non-empty when some sessions' dollars are missing, so the total is a lower bound.
+      costFloor: (() => {
+        const n = sessions.filter((s) => s.metrics.costKind === "partial" || s.metrics.costKind === "unavailable").length;
+        return n ? `${n} session${n === 1 ? "" : "s"} with unpriced models` : "";
+      })(),
       buckets, bucketMin: BUCKET / MIN,
       models: [...byModel.values()].sort((a, b) => b.n - a.n),
       tools: toolRows.slice(0, 10),
     },
     sessions, conflicts, repos,
     tasks: { app: tasks, win: winTasks.rows, winAt: winTasks.at, winErr: winTasks.err },
-    worktrees: wts,
+    fleet: fleetList.map((r) => ({ ...r, root: short(r.root) })),
     folders: folders.map((p) => ({ path: p, label: short(p) })),
     queue: queue.map((q) => ({ name: q.name, sid: q.sid, at: q.at, text: one(q.text, 120), status: q.status || "queued" })),
     radio: radio.slice(0, 8),
@@ -1267,7 +861,7 @@ function render(d){
     tile("Quiet or stopped",c.quiet,"mid-turn, silent 10 min+","#s-quiet","quiet"),
     tile("File conflicts",c.conflicts,d.repos.length?d.repos.length+" shared repo"+(d.repos.length>1?"s":""):"none right now","#alerts"),
     tile("Scheduled runs",c.schedRuns,"last 24 h","#s-sched"),
-    tile("Worktrees in ~/wt",c.worktrees,"delete once pushed","#s-wt"));
+    tile("Fleet worktrees",c.worktrees,"from fleet state","#s-wt"));
   const al=$("#alerts");al.replaceChildren();
   for(const x of d.conflicts)al.append(h("div",{class:"alert"},h("b",{text:"Same file, two sessions: "}),x.file+" — ",x.who.map(w=>w.title+" ("+ago(now-w.at)+" ago)").join(", ")));
   for(const x of d.repos)al.append(h("div",{class:"alert repo"},h("b",{text:"Shared repo: "}),x.repo+" — "+x.who.join(", ")));
@@ -1295,10 +889,11 @@ function render(d){
         h("td",{class:"m",text:until(t.next,now)}))))))}
   else sc.append(h("div",{class:"empty",text:d.tasks.winErr||(d.tasks.winAt?"No Windows tasks run Claude, node or Github scripts.":"Checking Windows Task Scheduler…")}));
   // worktrees
-  const w=$("#s-wt");w.replaceChildren(h("h2",{},"Worktrees in ~/wt",h("span",{class:"n",text:String(d.worktrees.length)})));
-  if(!d.worktrees.length)w.append(h("div",{class:"empty",text:"Empty. Good."}));
-  else w.append(h("table",{},h("thead",{},h("tr",{},["Folder","Last touched","Git"].map(x=>h("th",{text:x})))),
-    h("tbody",{},d.worktrees.map(x=>h("tr",{},h("td",{text:x.name}),h("td",{class:"m",text:ago(x.age)+" ago"}),h("td",{class:"m",text:x.git?"yes":"no"}))))));
+  const fl=(d.fleet||[]).flatMap(r=>r.agents.map(a=>({...a,repo:r.root})));
+  const w=$("#s-wt");w.replaceChildren(h("h2",{},"Fleet worktrees",h("span",{class:"n",text:String(fl.length)})));
+  if(!fl.length)w.append(h("div",{class:"empty",text:"No session is in a Fleet-managed repository."}));
+  else w.append(h("table",{},h("thead",{},h("tr",{},["Repo","Agent","Ahead/behind","Uncommitted","Validation"].map(x=>h("th",{text:x})))),
+    h("tbody",{},fl.map(x=>h("tr",{},h("td",{text:x.repo}),h("td",{text:x.name}),h("td",{class:"m",text:x.ahead==null?"not measured":"+"+x.ahead+"/-"+x.behind}),h("td",{class:"m",text:x.uncommitted==null?"not measured":String(x.uncommitted)}),h("td",{class:"m",text:x.validation}))))));
 }
 
 let fails=0;
@@ -1336,37 +931,6 @@ function readBody(req, max) {
 
 let broadcastLogLine = () => {};
 
-// POST /api/dispatch/webhook-approve: the only place a signed link acts. Needs a valid, unexpired, unused token
-// for this session and decision, and the draft the link was made for.
-async function webhookDecide(req, res) {
-  const send = (code, obj) => { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(obj)); };
-  if (req.headers.origin && !new RegExp(`^http://(127\\.0\\.0\\.1|localhost):${PORT}$`, "i").test(req.headers.origin)) { send(403, { ok: false, error: "BAD_ORIGIN", msg: "Cross-site request refused." }); return; }
-  let raw = "";
-  try { raw = await readBody(req, 16 * 1024); } catch { send(400, { ok: false, msg: "Bad request." }); return; }
-  let b = {};
-  try { b = /^\s*\{/.test(raw) ? JSON.parse(raw) : Object.fromEntries(new URLSearchParams(raw)); } catch { send(400, { ok: false, msg: "Bad request." }); return; }
-  const token = String(b.token || "").trim(), sid = String(b.sid || "").trim(), key = String(b.key || "").trim();
-  const decision = String(b.decision || "approve").trim().toLowerCase();
-  if (!token || !sid) { send(400, { ok: false, error: "MISSING_PARAMETERS", msg: "token and sid are required" }); return; }
-  if (!["approve", "accept", "reject", "deny"].includes(decision)) { send(400, { ok: false, error: "UNKNOWN_DECISION", msg: `Unsupported decision: ${decision}` }); return; }
-  if (!verifyWebhookToken(token, sid, decision)) { send(403, { ok: false, error: "INVALID_SIGNATURE", msg: "Invalid or expired link." }); return; }
-  if (!consumeWebhookToken(token)) { send(403, { ok: false, error: "ALREADY_USED", msg: "This link was already used." }); return; }
-  const draft = key ? dispatcher.getDraft(key) : null;
-  if (!draft || draft.id !== sid) { send(404, { ok: false, error: "NO_DRAFT", msg: "The draft this link was made for is gone. Nothing was sent." }); return; }
-  if (decision === "reject" || decision === "deny") {
-    dispatcher.markSent(draft.key, "[REJECTED]");
-    send(200, { ok: true, sid, decision: "reject", status: "rejected", msg: "Draft rejected." });
-    return;
-  }
-  if (draft.sent) { send(200, { ok: true, sid, decision: "approve", status: "already_sent", dispatched: false, msg: "Already sent." }); return; }
-  const sendText = String(draft.reply || "").trim();
-  if (!sendText) { send(404, { ok: false, error: "NO_TEXT", msg: "That draft has no reply text. Nothing was sent." }); return; }
-  let r;
-  try { r = await message(sid, sendText, "draft:" + draft.key); } catch (e) { r = { ok: false, msg: String(e && e.message || e) }; }
-  if (r.ok) dispatcher.markSent(draft.key, sendText);
-  send(200, { ok: true, sid, decision: "approve", status: r.ok ? "approved" : "not_delivered", dispatched: !!r.ok, msg: r.msg || "" });
-}
-
 function serve(options = {}) {
   let lastHit = Date.now();
   // Control endpoints need the per-run token from the page and a same-origin request. A custom
@@ -1376,7 +940,6 @@ function serve(options = {}) {
   const okOrigin = new RegExp(`^http://(127\\.0\\.0\\.1|localhost):${PORT}$`, "i");
   const json = (res, code, obj) => { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(obj)); };
 
-  dispatcher.start();
   const streams = new Set();
   const sessionLogPositions = new Map();
 
@@ -1386,7 +949,8 @@ function serve(options = {}) {
     const lineData = `event: log_line\ndata: ${JSON.stringify({ type: "log_line", sid, line })}\n\n`;
     const chunkData = `event: term_chunk\ndata: ${JSON.stringify({ type: "term_chunk", sid, text: line + "\n" })}\n\n`;
     for (const r of streams) {
-      if (r._filterSid && r._filterSid !== sid) continue;
+      // Raw transcript lines go only to a stream opened for that session.
+      if (r._filterSid !== sid) continue;
       try {
         r.write(lineData);
         r.write(chunkData);
@@ -1461,8 +1025,6 @@ function serve(options = {}) {
     if (u === "/api/ping") { res.writeHead(200, { "content-type": "text/plain" }); res.end("ok"); return; }
     lastHit = Date.now();
 
-    if (req.method === "POST" && u === "/api/dispatch/webhook-approve") { await webhookDecide(req, res); return; }
-
     if (req.method === "POST" && u.startsWith("/api/")) {
       // Lease and intent routes used to skip this check, so any web page could reach them. The only extra
       // accepted token is the local one in .state/local-api-token, for hooks and scripts on this machine.
@@ -1477,99 +1039,13 @@ function serve(options = {}) {
         const text = String(body.text || "").trim();
         if (u === "/api/prompt") {
           if (!text) { json(res, 400, { ok: false, msg: "Type something first." }); return; }
-          if (body.target === "new") {
-            if (/^@\S/.test(text)) { json(res, 400, { ok: false, msg: "That starts with an @name that is not an agent. Nothing was started." }); return; }
-            const cwd = String(body.cwd || HOME);
-            let isDir = false;
-            try { isDir = fs.statSync(cwd).isDirectory(); } catch {}
-            if (!isDir) { json(res, 400, { ok: false, msg: `Folder not found: ${cwd}` }); return; }
-            const harness = body.harness || "claude";
-            const isolate = Boolean(body.isolate || body.worktree);
-            json(res, 200, await startAgent(text, cwd, body.model, harness, { isolate })); return;
-          }
-          if (body.target === "all") {
-            const liveClaude = [...roster.rows.values()].filter((x) => x.kind === "background" && (x.pid || x.state === "working" || x.state === "blocked"));
-            const allStates = adapters.getAllStates();
-            const liveOther = [...allStates.values()].filter((s) => s.harness !== "claude" && s.kind === "background" && (s.state === "working" || s.state === "waiting" || s.state === "quiet"));
-            const total = liveClaude.length + liveOther.length;
-            if (!total) { json(res, 200, { ok: false, msg: "No background agents are currently running to broadcast to." }); return; }
-            const out = [];
-            for (const x of liveClaude) out.push(await message(x.sessionId, text));
-            for (const x of liveOther) out.push(await message(x.id, text));
-            const success = out.filter((o) => o.ok).length;
-            json(res, 200, { ok: success > 0, msg: `Broadcast sent to ${success} of ${total} active background agents.` }); return;
+          if (body.target === "new" || body.target === "all") {
+            json(res, 400, { ok: false, msg: "AgentHQ does not start or broadcast to agents. Start one in its runtime, or create an isolated worktree with `fleet spawn <name>`." }); return;
           }
           json(res, 200, await message(String(body.target || ""), text, String(body.idem || "").trim())); return;
         }
         if (u === "/api/stop") { json(res, 200, await stopAgent(String(body.target || ""))); return; }
         if (u === "/api/attach") { json(res, 200, attachAgent(String(body.target || ""))); return; }
-        if (u === "/api/dispatch/rate") { json(res, 200, dispatcher.rate(String(body.key || ""), String(body.verdict || ""), body.note)); return; }
-        if (u === "/api/dispatch/redraft") { json(res, 200, dispatcher.redraft(String(body.key || ""))); return; }
-        if (u === "/api/dispatch/send") {
-          const key = String(body.key || "").trim();
-          const draft = dispatcher.getDraft(key);
-          const sid = String(body.sid || (draft && draft.id) || "").trim();
-          const sendText = String(body.text || body.reply || (draft && draft.reply) || "").trim();
-          if (!sid) { json(res, 400, { ok: false, msg: "Session ID is required." }); return; }
-          if (!sendText) { json(res, 400, { ok: false, msg: "No message text to send." }); return; }
-          // One draft is sent once, however many times the button is pressed or the request is repeated.
-          const draftKey = draft && draft.key ? draft.key : "";
-          if (draftKey && draft.sent && String(draft.sentText || draft.reply || "") === sendText) {
-            json(res, 200, { ok: true, duplicate: true, msg: "Already sent.", sid, sentText: sendText }); return;
-          }
-          const idem = String(body.idem || "").trim() || (draftKey ? `draft:${draftKey}` : "");
-          const resDeliver = await message(sid, sendText, idem);
-          // A queued message counts as handed over; an unconfirmed one is reported as such and not marked sent.
-          if (resDeliver.ok && !resDeliver.duplicate && draftKey) dispatcher.markSent(draftKey, sendText);
-          json(res, 200, { ok: resDeliver.ok, queued: !!resDeliver.queued, unknown: !!resDeliver.unknown, duplicate: !!resDeliver.duplicate,
-            msg: resDeliver.msg, sid, sentText: sendText });
-          return;
-        }
-        if (u === "/api/worktree/create") {
-          const out = await worktrees.createWorktree(body);
-          json(res, out.ok ? 200 : 400, out);
-          return;
-        }
-        if (u === "/api/worktree/merge") {
-          const out = await worktrees.mergeWorktree({ ...body, protect: liveCwds() });
-          json(res, out.ok ? 200 : 400, out);
-          return;
-        }
-        if (u === "/api/worktree/cleanup") {
-          const out = await worktrees.cleanupWorktree({ ...body, protect: liveCwds() });
-          json(res, out.ok ? 200 : 400, out);
-          return;
-        }
-        if (u === "/api/worktree/prune") {
-          const out = await worktrees.pruneInactiveWorktrees({ ...body, protect: liveCwds() });
-          json(res, out.ok ? 200 : 400, out);
-          return;
-        }
-        if (u === "/api/leases/acquire") {
-          const sessionId = String(body.sessionId || body.sid || "").trim();
-          const filePath = String(body.filePath || body.path || "").trim();
-          const type = String(body.type || body.lease_type || "exclusive_write").trim();
-          const ttlMs = body.ttlMs || body.ttl || 60000;
-          const out = coordination.acquireLease(sessionId, filePath, type, ttlMs);
-          json(res, out.ok ? 200 : 409, out);
-          return;
-        }
-        if (u === "/api/leases/release") {
-          const sessionId = String(body.sessionId || body.sid || "").trim();
-          const filePath = String(body.filePath || body.path || "").trim();
-          const leaseId = String(body.leaseId || "").trim() || null;
-          const out = coordination.releaseLease(sessionId, filePath, leaseId);
-          json(res, 200, out);
-          return;
-        }
-        if (u === "/api/intent/broadcast") {
-          const sessionId = String(body.sessionId || body.sid || "").trim();
-          const msg = String(body.message || body.text || "").trim();
-          const files = body.files || body.affected_files || [];
-          const out = coordination.broadcastIntent(sessionId, msg, files);
-          json(res, out.ok ? 200 : 400, out);
-          return;
-        }
       } catch (e) { json(res, 500, { ok: false, msg: String(e && e.message || e) }); return; }
       finally { schedulePush(0); }
       json(res, 404, { ok: false, msg: "Unknown action." }); return;
@@ -1604,36 +1080,6 @@ function serve(options = {}) {
       }
       return;
     }
-    if (u === "/api/leases/active") {
-      const q = new URLSearchParams((req.url || "").split("?")[1] || "");
-      const sid = q.get("sid") || q.get("sessionId") || null;
-      const activeLeases = coordination.getActiveLeases(sid);
-      json(res, 200, { ok: true, leases: activeLeases });
-      return;
-    }
-    if (u === "/api/dispatch/webhook-approve") {
-      // A GET changes nothing. Link previews and prefetchers open links, so the link only shows a page with a
-      // button; the button POSTs the same signed token, and that is what acts.
-      const q = new URLSearchParams((req.url || "").split("?")[1] || "");
-      const token = String(q.get("token") || q.get("sig") || "").trim();
-      const sid = String(q.get("sid") || "").trim();
-      const decision = String(q.get("decision") || "approve").trim().toLowerCase();
-      const key = String(q.get("key") || "").trim();
-      if (!token || !sid) { json(res, 400, { ok: false, error: "MISSING_PARAMETERS", msg: "token and sid query parameters are required" }); return; }
-      if (!verifyWebhookToken(token, sid, decision)) { json(res, 403, { ok: false, error: "INVALID_SIGNATURE", msg: "Invalid or expired link." }); return; }
-      const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-      const draft = key ? dispatcher.getDraft(key) : null;
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
-        "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'" });
-      res.end(`<!doctype html><meta charset="utf-8"><title>Agent HQ</title><body style="font:16px system-ui;max-width:34em;margin:3em auto">
-<h2>${decision === "reject" ? "Reject" : "Approve"} this reply?</h2>
-${draft && draft.reply ? "<p>Reply to send:</p><pre style='white-space:pre-wrap'>" + esc(draft.reply) + "</pre>" : "<p>No draft was found for this link.</p>"}
-<form method="post" action="/api/dispatch/webhook-approve">
-<input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="sid" value="${esc(sid)}">
-<input type="hidden" name="decision" value="${esc(decision)}"><input type="hidden" name="key" value="${esc(key)}">
-<button type="submit">${decision === "reject" ? "Reject" : "Send it"}</button></form></body>`);
-      return;
-    }
     if (u === "/api/diff") {
       const q = new URLSearchParams((req.url || "").split("?")[1] || "");
       const sid = String(q.get("sid") || "").trim();
@@ -1661,17 +1107,14 @@ ${draft && draft.reply ? "<p>Reply to send:</p><pre style='white-space:pre-wrap'
         return;
       }
       try {
-        const content = fs.readFileSync(st.file, "utf8");
-        const lines = content.split("\n").filter(Boolean).slice(-tailCount).map(sanitizeStream);
+        // Read only the end of the file: transcripts reach hundreds of MB.
+        const size = fs.statSync(st.file).size, n = Math.min(size, 2 * 1024 * 1024), buf = Buffer.alloc(n);
+        const fd = fs.openSync(st.file, "r"); fs.readSync(fd, buf, 0, n, size - n); fs.closeSync(fd);
+        const lines = buf.toString("utf8").split("\n").slice(n < size ? 1 : 0).filter(Boolean).slice(-tailCount).map(sanitizeStream);
         json(res, 200, { ok: true, sid, totalLines: lines.length, lines });
       } catch (err) {
         json(res, 500, { ok: false, msg: err.message });
       }
-      return;
-    }
-    if (u === "/api/dispatch") {
-      res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-      res.end(JSON.stringify({ ...dispatcher.state(Date.now()), reach: hookReach() }));
       return;
     }
     if (u === "/api/perf") {
@@ -1776,8 +1219,11 @@ if (require.main === module) {
     process.exit(0);
   } else if (process.argv.includes("--json")) {
     winTasks.at = Date.now(); // skip the slow Task Scheduler query for a one-shot print
-    console.log(JSON.stringify(snapshot(), null, 2));
-    process.exit(0);
+    // Wait for the background-session roster so a one-shot print is not missing it.
+    refreshRoster(Date.now(), true).then(() => {
+      console.log(JSON.stringify(snapshot(), null, 2));
+      process.exit(0);
+    });
   } else if (process.argv.includes("--open")) {
     open();
   } else if (process.argv.includes("--serve") || process.argv.includes("--no-open")) {
@@ -1800,7 +1246,4 @@ module.exports = {
   printHelp,
   broadcastLogLine,
   sanitizeStream,
-  generateWebhookToken,
-  verifyWebhookToken,
-  coordination
 };

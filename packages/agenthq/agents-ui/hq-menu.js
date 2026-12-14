@@ -36,7 +36,7 @@ function legendBuild() {
     row(prop("stuck"), "Hourglass", "A tool call has run 8+ minutes with nothing new. It may be hung."),
     h("h4", { text: "Signals" }),
     row(si("waiting"), "Your move", "It finished its turn. Mark it Seen in the tray if you don't need to act."),
-    row(si("question"), "Asked you", "It asked a question or is blocked on one."),
+    row(si("question"), "Waiting for you", "A running session reported it needs you: a permission prompt, a question or input."),
     row(si("quiet"), "Quiet", "Mid-turn with nothing new for a while."),
     row(si("stopped"), "Stopped", "It stopped mid-turn, or is stuck."),
     row(h("span", { class: "batt" }, h("i", { style: { width: "70%" } })), "Battery", "Turns used. Yellow past 300 (close soon), red past 800 (close now)."),

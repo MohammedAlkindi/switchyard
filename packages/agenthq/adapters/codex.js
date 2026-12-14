@@ -2,7 +2,6 @@
 
 const fs = require("fs");
 const path = require("path");
-const cp = require("child_process");
 const {
   HOME,
   MIN,
@@ -11,12 +10,12 @@ const {
   short,
   one,
   plain,
-  stripLead,
-  nLines,
   verdict,
   pruneMetrics,
   BaseAdapter,
 } = require("./base");
+const cost = require("../lib/cost");
+const { reconcile } = require("../lib/reconcile");
 
 const CODEX_DIR =
   process.env.CODEX_SESSIONS_DIR ||
@@ -27,29 +26,10 @@ const CODEX_CLI = process.env.CODEX_CLI || "codex";
 const FULL_READ_MAX = 20 * 1024 * 1024;
 const WINDOW = DAY;
 
-const CODEX_PRICES = [
-  [/^gpt-4o/, 2.5, 10.0, 1.25],
-  [/^gpt-4o-mini/, 0.15, 0.6, 0.075],
-  [/^o1/, 15.0, 60.0, 7.5],
-  [/^o3/, 10.0, 40.0, 5.0],
-  [/^codex/, 2.5, 10.0, 1.25],
-];
-
-function codexPrice(model) {
-  const m = String(model || "").toLowerCase();
-  const r = CODEX_PRICES.find(([re]) => re.test(m));
-  return r ? { i: r[1], o: r[2], cr: r[3] } : { i: 2.5, o: 10.0, cr: 1.25 };
-}
-
+// Tokens and dollars come from ContextBill's Codex parser and price table (lib/cost.js).
+// codexCostOf reads the figure that scan() stores on each session's summary call.
 function codexCostOf(c) {
-  const p = codexPrice(c.model);
-  return (
-    ((c.inp || 0) * p.i +
-      (c.cw || 0) * p.i * 2 +
-      (c.c || 0) * p.cr +
-      (c.o || 0) * p.o) /
-    1e6
-  );
+  return c && typeof c.usd === "number" ? c.usd : 0;
 }
 
 function openTurn(st, at) {
@@ -78,8 +58,7 @@ class CodexAdapter extends BaseAdapter {
   owns(sid) {
     return (
       [...this.S.values()].some((st) => st.id === sid) ||
-      fs.existsSync(path.join(this.sessionsDir, `${sid}.jsonl`)) ||
-      fs.existsSync(path.join(this.sessionsDir, `${sid}.json`))
+      this.listing.some((f) => f.id === sid)
     );
   }
 
@@ -127,6 +106,11 @@ class CodexAdapter extends BaseAdapter {
   feed(st, o) {
     if (!o || typeof o !== "object") return;
     const at = o.timestamp ? Date.parse(o.timestamp) || st.mtime : st.mtime;
+    // Codex CLI and Desktop rollouts: {timestamp, type, payload}.
+    if (o.payload && typeof o.payload === "object" && typeof o.type === "string") {
+      this.feedRollout(st, o.type, o.payload, at);
+      return;
+    }
 
     const role = o.role || o.source;
     if (role === "user") {
@@ -199,6 +183,74 @@ class CodexAdapter extends BaseAdapter {
     }
   }
 
+  feedRollout(st, type, p, at) {
+    if (type === "session_meta") {
+      if (p.id) st.id = String(p.id);
+      if (p.cwd) st.cwd = p.cwd;
+      if (p.originator) st.entry = String(p.originator);
+      return;
+    }
+    if (type === "turn_context") {
+      if (p.cwd) st.cwd = p.cwd;
+      if (p.model) st.model = String(p.model);
+      return;
+    }
+    if (type === "event_msg") {
+      if (p.type === "task_started") {
+        const trig = p.turn_attribution && p.turn_attribution.turn_trigger;
+        if (trig && /review|auto|schedul/i.test(trig) && !st.title) st.title = `Codex ${String(trig).replace(/_/g, " ")}`;
+        st.last = { k: "prompt", at };
+        st.lastEvt = at;
+        st.promptAt = at;
+        openTurn(st, at);
+      } else if (p.type === "task_complete") {
+        if (typeof p.last_agent_message === "string" && p.last_agent_message.trim()) {
+          st.text = p.last_agent_message.trim();
+          st.textAt = at;
+        }
+        st.last = { k: "done_turn", at };
+        st.doneAt = at;
+        closeTurn(st, at);
+      } else if (p.type === "turn_aborted") {
+        st.last = { k: "aborted", at };
+        closeTurn(st, at);
+      } else if (/approval_request$/.test(String(p.type || ""))) {
+        st.last = { k: "approval", at };
+        st.asking = at;
+      } else if (p.type === "user_message" && typeof p.message === "string") {
+        if (!st.first) st.first = one(p.message, 240);
+        st.prompt = one(p.message, 240);
+      }
+      return;
+    }
+    if (type === "response_item") {
+      if (p.type === "message" && p.role === "user" && Array.isArray(p.content)) {
+        let text = p.content.map((c) => (c && typeof c.text === "string" ? c.text : "")).join(" ").trim();
+        // Codex prepends injected context (AGENTS.md, environment, mentioned files) as user
+        // messages; the person's own words follow a "My request for Codex" heading when present.
+        const req = /##\s*My request for Codex:?\s*([\s\S]*)$/i.exec(text);
+        if (req) text = req[1].trim();
+        else if (/^(#\s*AGENTS\.md instructions|#\s*Files mentioned|<)/i.test(text)) text = "";
+        if (text) {
+          if (!st.first) st.first = one(text, 240);
+          st.prompt = one(text, 240);
+        }
+      } else if (p.type === "function_call" || p.type === "custom_tool_call") {
+        const tn = String(p.name || "tool");
+        st.tool = { name: tn, what: "", at };
+        let t = st.tools.get(tn);
+        if (!t) { t = { uses: [], done: [] }; st.tools.set(tn, t); }
+        t.uses.push(at);
+        st.last = { k: "tool", at };
+        if (st.asking && st.last.k !== "approval") st.asking = 0;
+      } else if (p.type === "function_call_output" || p.type === "custom_tool_call_output") {
+        st.last = { k: "result", at };
+        st.asking = 0;
+      }
+      st.lastEvt = at;
+    }
+  }
+
   readNew(st) {
     if (st.size <= st.off) return;
     let start = st.off;
@@ -233,33 +285,36 @@ class CodexAdapter extends BaseAdapter {
     }
   }
 
+  // Rollouts live in <sessions>/YYYY/MM/DD/rollout-*.jsonl; older builds wrote them flat.
+  // Only day folders inside the window are opened, so the walk stays a few readdirs.
   relist(now) {
     if (now - this.listedAt < 20e3 && this.listing.length) return;
     this.listedAt = now;
     const out = [];
-    if (!fs.existsSync(this.sessionsDir)) return;
-    let files = [];
-    try {
-      files = fs.readdirSync(this.sessionsDir);
-    } catch {
-      return;
-    }
-
-    for (const f of files) {
-      if (!f.endsWith(".jsonl") && !f.endsWith(".json")) continue;
-      const file = path.join(this.sessionsDir, f);
+    const add = (file, name) => {
       let st;
-      try {
-        st = fs.statSync(file);
-      } catch {
-        continue;
+      try { st = fs.statSync(file); } catch { return; }
+      if (now - st.mtimeMs > WINDOW) return;
+      const m = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i.exec(name);
+      out.push({ id: m ? m[1] : name.replace(/\.jsonl?$/, ""), file, mtime: st.mtimeMs });
+    };
+    const ls = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }); } catch { return []; } };
+    for (const e of ls(this.sessionsDir)) if (e.isFile() && /\.jsonl?$/.test(e.name)) add(path.join(this.sessionsDir, e.name), e.name);
+    const cutoff = new Date(now - WINDOW - DAY);
+    const keyOf = (y, m, d) => y * 10000 + m * 100 + d;
+    const minKey = keyOf(cutoff.getFullYear(), cutoff.getMonth() + 1, cutoff.getDate());
+    for (const y of ls(this.sessionsDir)) {
+      if (!y.isDirectory() || !/^\d{4}$/.test(y.name) || Number(y.name) < cutoff.getFullYear()) continue;
+      for (const m of ls(path.join(this.sessionsDir, y.name))) {
+        if (!m.isDirectory() || !/^\d{2}$/.test(m.name)) continue;
+        for (const d of ls(path.join(this.sessionsDir, y.name, m.name))) {
+          if (!d.isDirectory() || !/^\d{2}$/.test(d.name)) continue;
+          if (keyOf(Number(y.name), Number(m.name), Number(d.name)) < minKey) continue;
+          const dir = path.join(this.sessionsDir, y.name, m.name, d.name);
+          // .jsonl.zst rollouts are compressed; reading them needs a decoder we do not ship.
+          for (const f of ls(dir)) if (f.isFile() && /^rollout-.*\.jsonl$/.test(f.name)) add(path.join(dir, f.name), f.name);
+        }
       }
-      if (now - st.mtimeMs > 7 * DAY) continue;
-      out.push({
-        id: f.replace(/\.jsonl?$/, ""),
-        file,
-        mtime: st.mtimeMs,
-      });
     }
     this.listing = out;
   }
@@ -290,22 +345,29 @@ class CodexAdapter extends BaseAdapter {
 
       if (L.k === "done") state = "finished";
       else if (L.k === "done_turn") state = age < 6 * HOUR ? "waiting" : "idle";
-      else if (L.k === "tool" || L.k === "prompt") state = age < 10 * MIN ? "working" : "stopped";
+      else if (L.k === "aborted") state = "stopped";
+      else if (L.k === "tool" || L.k === "prompt" || L.k === "result" || L.k === "approval") state = age < 10 * MIN ? "working" : "stopped";
       else state = age < 10 * MIN ? "working" : "closed";
+      if (state === "idle" && st.turns.length <= 1) continue;
+      // Codex exposes no process registry we can read, so every Codex state is inferred.
+      const v = reconcile({ transcriptState: state, askPending: L.k === "approval" && age < 6 * HOUR });
+      state = v.state;
+      // Tokens and dollars: ContextBill over the whole rollout, re-read only when it grew.
+      if (st.priced === undefined || st.pricedSize !== st.size) {
+        st.pricedSize = st.size;
+        st.priced = null;
+        if (st.size <= FULL_READ_MAX) {
+          try { st.priced = cost.priceCodexRollout(fs.readFileSync(st.file, "utf8"), st.id); } catch { st.priced = null; }
+        }
+      }
 
       const turns = Math.max(st.ids.size, 1);
       pruneMetrics(st, now);
 
-      let ti = 0,
-        to = 0,
-        tc = 0,
-        cost = 0;
-      for (const c of st.calls.values()) {
-        ti += c.i;
-        to += c.o;
-        tc += c.c;
-        cost += codexCostOf(c);
-      }
+      const pr = st.priced;
+      const u = pr ? pr.usage : null;
+      const costInfo = pr ? cost.costLabel(pr) : { kind: "unavailable", text: st.size > FULL_READ_MAX ? "rollout too large to price here" : cost.loadError() || "not priced" };
+      st.calls = new Map(pr ? [["total", { at: st.mtime, model: pr.models[0] || st.model, inp: u.input, cw: u.cacheWrite, i: u.input + u.cacheWrite, c: u.cacheRead, o: u.output, lat: 0, usd: pr.usd }]] : []);
 
       sessions.push({
         id: st.id,
@@ -318,13 +380,19 @@ class CodexAdapter extends BaseAdapter {
         repo: "",
         cwd: st.cwd || this.sessionsDir,
         helpers: [],
+        attention: v.attention,
+        note: v.note,
+        evidence: v.evidence,
+        confidence: v.confidence,
         metrics: {
-          reqs: st.calls.size,
-          in: ti,
-          out: to,
-          cache: tc,
+          reqs: pr ? pr.turns : 0,
+          in: u ? u.input + u.cacheWrite : 0,
+          out: u ? u.output : 0,
+          cache: u ? u.cacheRead : 0,
           tools: [],
-          cost,
+          cost: pr ? pr.usd : 0,
+          costKind: costInfo.kind,
+          costNote: costInfo.text,
           toolN: 0,
           toolErr: 0,
           commits: 0,
@@ -346,7 +414,7 @@ class CodexAdapter extends BaseAdapter {
         entry: "codex",
         model: st.model,
         state,
-        question: false,
+        question: !!v.attention,
         since: st.promptAt || L.at || st.mtime,
         lastActive: st.mtime,
         activity:
@@ -372,27 +440,6 @@ class CodexAdapter extends BaseAdapter {
     return sessions;
   }
 
-  async startAgent({ text, cwd, model }) {
-    try {
-      const child = cp.spawn(this.cli, ["run", "--prompt", text], {
-        cwd: cwd || HOME,
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      child.unref();
-      return {
-        ok: true,
-        msg: `Started Codex agent in ${short(cwd || HOME)}`,
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        msg: `Could not start Codex agent: ${err.message}`,
-      };
-    }
-  }
-
   // Agent HQ has no working channel into a Codex session yet (the supported ones are `codex app-server` and
   // hooks). These used to return ok: true without doing anything, so the UI reported messages as sent that
   // never were. Say so instead, and let the caller show the text for pasting.
@@ -407,6 +454,5 @@ class CodexAdapter extends BaseAdapter {
 
 module.exports = {
   CodexAdapter,
-  codexPrice,
   codexCostOf,
 };

@@ -2,7 +2,6 @@
 
 const fs = require("fs");
 const path = require("path");
-const cp = require("child_process");
 const {
   HOME,
   MIN,
@@ -11,43 +10,23 @@ const {
   short,
   one,
   plain,
-  stripLead,
   nLines,
   verdict,
   pruneMetrics,
   BaseAdapter,
 } = require("./base");
+const { reconcile } = require("../lib/reconcile");
 
 const ANTIGRAVITY_DIR = path.join(HOME, ".gemini", "antigravity");
 const BRAIN_DIR = path.join(ANTIGRAVITY_DIR, "brain");
 const FULL_READ_MAX = 40 * 1024 * 1024;
 const WINDOW = DAY;
 
-const GEMINI_PRICES = [
-  [/^gemini-3\.8-flash/, 0.10, 0.40, 0.025],
-  [/^gemini-3\.8-pro/, 1.25, 5.00, 0.3125],
-  [/^gemini-2\.5-pro/, 1.25, 5.00, 0.3125],
-  [/^gemini-2\.5-flash/, 0.075, 0.30, 0.01875],
-  [/^gemini-1\.5-pro/, 1.25, 5.00, 0.3125],
-  [/^gemini-1\.5-flash/, 0.075, 0.30, 0.01875],
-  [/^gemini-/, 0.10, 0.40, 0.025],
-];
-
-function geminiPrice(model) {
-  const m = String(model || "").toLowerCase();
-  const r = GEMINI_PRICES.find(([re]) => re.test(m));
-  return r ? { i: r[1], o: r[2], cr: r[3] } : { i: 0.1, o: 0.4, cr: 0.025 };
-}
-
-function geminiCostOf(c) {
-  const p = geminiPrice(c.model);
-  return (
-    ((c.inp || 0) * p.i +
-      (c.cw || 0) * p.i * 2 +
-      (c.c || 0) * p.cr +
-      (c.o || 0) * p.o) /
-    1e6
-  );
+// No dated, sourced Gemini price table exists in this repository (ContextBill prices Anthropic
+// and OpenAI only), so Antigravity dollars are reported as unavailable instead of guessed.
+// Token counts are still read from the transcript and shown as measured.
+function geminiCostOf() {
+  return 0;
 }
 
 function toolWhat(name, args) {
@@ -424,14 +403,19 @@ class AntigravityAdapter extends BaseAdapter {
       } else if (L.k === "tool" || L.k === "prompt" || L.k === "result") {
         state = age < 10 * MIN ? "working" : age < 2 * HOUR ? "quiet" : "stopped";
       } else {
-        state = age < 10 * MIN ? "working" : age < 6 * HOUR ? "waiting" : "closed";
+        // An unknown or error last event used to read as "waiting" for six hours, which put
+        // crashed sessions in the "needs you" list. It is now "stopped".
+        state = age < 10 * MIN ? "working" : age < 2 * HOUR ? "stopped" : "closed";
       }
 
       if (state === "idle" && st.ids.size <= 1) continue;
 
       const turns = Math.max(st.ids.size, 1);
-      const question =
-        state === "waiting" && (st.asking > 0 || /\?\s*$/.test(st.text));
+      // No process evidence is readable for Antigravity: states are inferred, and only an open
+      // question tool call counts as a (still unverified) request for the owner.
+      const v = reconcile({ transcriptState: state, asked: /\?\s*$/.test(st.text || ""), askPending: st.asking > 0 && L.k === "tool" });
+      state = v.state;
+      const question = !!v.attention;
       const b = board.get(st.id);
 
       pruneMetrics(st, now);
@@ -503,6 +487,8 @@ class AntigravityAdapter extends BaseAdapter {
           cache: tc,
           tools: tools.slice(0, 10),
           cost,
+          costKind: "unavailable",
+          costNote: "no sourced Gemini price table; token counts are measured",
           toolN: tools.reduce((a, t) => a + t.n, 0),
           toolErr: tools.reduce((a, t) => a + t.err, 0),
           commits,
@@ -529,6 +515,10 @@ class AntigravityAdapter extends BaseAdapter {
         model: st.model,
         state,
         question,
+        attention: v.attention,
+        note: v.note,
+        evidence: v.evidence,
+        confidence: v.confidence,
         since:
           state === "working" || state === "quiet"
             ? st.promptAt || L.at
@@ -565,70 +555,6 @@ class AntigravityAdapter extends BaseAdapter {
     return sessions;
   }
 
-  async startAgent({ text, cwd, model }) {
-    const geminiCmd = path.join(
-      HOME,
-      "AppData",
-      "Roaming",
-      "npm",
-      process.platform === "win32" ? "gemini.cmd" : "gemini"
-    );
-    const agyExe = path.join(
-      HOME,
-      "AppData",
-      "Local",
-      "Programs",
-      "antigravity",
-      "Antigravity.exe"
-    );
-
-    const m = model || "gemini-3.8-flash";
-    if (fs.existsSync(geminiCmd)) {
-      try {
-        const child = cp.spawn(geminiCmd, ["--model", m, "--prompt", text], {
-          cwd: cwd || HOME,
-          detached: true,
-          stdio: "ignore",
-          windowsHide: true,
-        });
-        child.unref();
-        return {
-          ok: true,
-          msg: `Started Antigravity agent in ${short(cwd || HOME)} via gemini CLI`,
-        };
-      } catch (err) {
-        return {
-          ok: false,
-          msg: `Could not start Antigravity agent: ${err.message}`,
-        };
-      }
-    }
-
-    if (fs.existsSync(agyExe)) {
-      try {
-        const child = cp.spawn(agyExe, [cwd || HOME], {
-          detached: true,
-          stdio: "ignore",
-        });
-        child.unref();
-        return {
-          ok: true,
-          msg: `Opened Antigravity workspace for ${short(cwd || HOME)}`,
-        };
-      } catch (err) {
-        return {
-          ok: false,
-          msg: `Could not launch Antigravity: ${err.message}`,
-        };
-      }
-    }
-
-    return {
-      ok: false,
-      msg: "Antigravity CLI or desktop executable not found on host path.",
-    };
-  }
-
   // No working channel into an Antigravity session yet (its hooks and `agy` headless mode are the candidates).
   // These used to answer "Message queued" and "marked stopped" while doing nothing.
   async deliver(sid, text) {
@@ -654,6 +580,5 @@ class AntigravityAdapter extends BaseAdapter {
 
 module.exports = {
   AntigravityAdapter,
-  geminiPrice,
   geminiCostOf,
 };
