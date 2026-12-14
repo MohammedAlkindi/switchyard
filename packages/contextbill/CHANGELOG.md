@@ -35,6 +35,11 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
   understates that usage.
 - `ModelPrice.cacheReadMultiplier`, a per-model override of the table's cache-read multiplier.
   Opus 5.5 and Sonnet 5.5 bill cache hits at 0.05x.
+- Prices for `claude-fable-5-2` and `claude-mythos-5-2` ($8/$40, fast mode $16/$80) and
+  `claude-fable-5-1` and `claude-mythos-5-1` ($10/$50), each with the published 0.025x
+  cache-hit multiplier, read from https://platform.claude.com/docs/en/about-claude/pricing
+  on 2026-12-14. Turns on these models were previously listed as unpriced and left out of
+  the total.
 - Exported helpers `subUsage`, `negateUsage`, `maxUsage` and `tokenCount`.
 
 ## [0.4.1] - 2026-11-11

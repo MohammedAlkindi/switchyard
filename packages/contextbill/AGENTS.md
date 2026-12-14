@@ -46,10 +46,11 @@ Agents may edit source, tests, docs and the web app in this repo.
   a browser; `parse.ts` is Node-free and shared by the CLI and the web app. Splitting the
   parser in two lets the two surfaces report different numbers for the same transcript.
   `codex-parse.ts` and `limits.ts` are Node-free under the same rule.
-- **Price `gpt-5.5` or `claude-fable-5-1`** while `cacheWriteMultiplier` and
-  `cacheReadMultiplier` are single globals. Each needs a per-model multiplier that
-  `cost.ts` does not yet support, so pricing either asserts a rate the vendor does not
-  charge, silently. Unpriced, their tokens are counted and named.
+- **Price `gpt-5.5`** while `cacheWriteMultiplier` is a single global. It needs a
+  per-model cache-write multiplier that `cost.ts` does not yet support, so pricing it
+  asserts a premium OpenAI does not charge, silently. Unpriced, its tokens are counted and
+  named. (A per-model `cacheReadMultiplier` does exist; the Opus 5.5, Sonnet 5.5 and
+  Fable/Mythos 5.1 and 5.2 entries use it.)
 - **Rescale a `waste.ts` threshold.** They were re-cut against measured distributions on
   2026-09-07 precisely because dividing out the old turn inflation leaves a value still
   derived from the bug. `waste-thresholds.test.ts` pins the anchors; re-cut, never

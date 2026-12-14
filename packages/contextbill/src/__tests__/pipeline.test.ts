@@ -143,7 +143,10 @@ describe('renderReport', () => {
   });
 
   it('states the price table date and the cache assumption', () => {
-    expect(html).toContain(table.dated);
+    // The fixture corpus is Anthropic-only, so the footer quotes the Anthropic reading
+    // date (`priceDates` in report.ts). The table-wide `dated` is the OLDEST reading of
+    // any vendor and stops matching as soon as the two vendors are read on different days.
+    expect(html).toContain(table.datedByProvider?.['anthropic']?.dated ?? table.dated);
     expect(html).toContain('5m');
   });
 });

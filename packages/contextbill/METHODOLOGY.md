@@ -446,8 +446,9 @@ per-model override. Pricing `gpt-5.5` would therefore assert a premium OpenAI do
 charge, silently, with nothing failing. Left out, its tokens are counted, land in
 `unpricedModelsSeen`, and are named above the total — loud and understated rather than
 quiet and overstated. `codex.test.ts` pins that the fixture corpus stays partly unpriced
-for this reason. Fixing it means giving a model entry its own optional cache multiplier,
-which is the same change `claude-fable-5-1` needs.
+for this reason. Fixing it means giving a model entry its own optional cache-write
+multiplier. The read-side equivalent already exists: Fable and Mythos 5.1 and 5.2 bill
+cache hits at 0.025x and carry their own `cacheReadMultiplier`.
 
 Three further things were checked by arithmetic over the records rather than assumed,
 because getting any of them backwards changes the bill silently:

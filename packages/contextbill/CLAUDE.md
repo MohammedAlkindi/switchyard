@@ -72,8 +72,8 @@ claimed.
   `gpt-5.5` is deliberately **absent** and must stay absent until `cost.ts` learns a
   per-model cache-WRITE multiplier (OpenAI charges no cache-write premium before GPT-5.6,
   and `cacheWriteMultiplier` is one global). `cost.ts` does support a per-model
-  `cacheReadMultiplier` (Opus 5.5 and Sonnet 5.5 use 0.05); `claude-fable-5-1` is still
-  unpriced only because nobody has added its entry. Unpriced, tokens are counted and
+  `cacheReadMultiplier` (Opus 5.5 and Sonnet 5.5 use 0.05; Fable and Mythos 5.1 and 5.2
+  use 0.025, priced since 2026-12-14). Unpriced, tokens are counted and
   named in `unpricedModelsSeen`, and a session or model row that ran on one is marked
   unpriced. `prices.test.ts` fails if `gpt-5.5` is priced without a write multiplier.
 - **Cache-write TTL is recorded per message, and priced from the record.** Current
