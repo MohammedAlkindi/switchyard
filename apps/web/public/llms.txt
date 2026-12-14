@@ -59,15 +59,11 @@ byte size of tool results. Never prompts or completions.
 
 - **Command line**: `npx contextbill`. Zero runtime dependencies, no network
   access of any kind, writes a self-contained HTML report. Nothing is uploaded.
-- **Hosted web app**: https://contextbill.vercel.app. Transcripts are parsed in
-  the browser tab. Only aggregates reach the server: totals, per-model spend,
-  per-category spend and per-session counts. Message content is never
-  transmitted, and the database has no column that could store it.
+- **Web app**: the same report in the browser, source in `apps/web`. It is not
+  deployed at the moment.
 
 ## Privacy
 
-- https://contextbill.vercel.app/privacy. What is stored, what is not, and why
-  there is no cookie consent banner (the only cookie is the auth session).
 - Project folder names encode an operating system username, so they are redacted
   before any report is saved.
 - Row-level security in Postgres restricts every row to the account that created
@@ -75,11 +71,8 @@ byte size of tool results. Never prompts or completions.
 
 ## Links
 
-- Home: https://contextbill.vercel.app
 - Source: https://github.com/MohammedAlkindi/switchyard/tree/main/packages/contextbill
 - Package: https://www.npmjs.com/package/contextbill
-- Privacy: https://contextbill.vercel.app/privacy
-- Terms: https://contextbill.vercel.app/terms
 
 ## Accuracy note
 

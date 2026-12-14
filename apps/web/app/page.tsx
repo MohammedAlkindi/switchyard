@@ -137,7 +137,6 @@ const STRUCTURED_DATA = {
   operatingSystem: 'macOS, Windows, Linux',
   description:
     'Local-first cost analysis for Claude Code. Reads transcripts already on your disk and reports what they cost.',
-  url: 'https://contextbill.vercel.app',
   softwareHelp: 'https://github.com/MohammedAlkindi/switchyard/tree/main/packages/contextbill',
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   author: { '@type': 'Person', name: 'Mohammed Alkindi' },

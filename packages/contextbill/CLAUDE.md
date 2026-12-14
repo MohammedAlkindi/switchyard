@@ -5,7 +5,7 @@ Two packages in one npm workspace:
 | Path | What it is | Ships as |
 | ---- | ---------- | -------- |
 | `/` (root) | The analysis core and CLI. Reads transcripts, prices them, writes an HTML report. | npm package `contextbill` |
-| `web/` | Next.js app with Supabase accounts and saved reports. | https://contextbill.vercel.app |
+| `web/` | Next.js app with Supabase accounts and saved reports. | Not deployed at the moment |
 
 `web/` imports the compiled core from `../dist` and the price table from
 `../prices.json`. It has its own `CLAUDE.md`; read it before touching anything in there.

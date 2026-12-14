@@ -1,7 +1,7 @@
 # Agents — contextbill
 
-An npm workspace: the root is the published CLI, `web/` is the Next.js app at
-https://contextbill.vercel.app. Read `CLAUDE.md` at the root and in `web/` before
+An npm workspace: the root is the published CLI, `web/` is the Next.js app (not deployed
+at the moment). Read `CLAUDE.md` at the root and in `web/` before
 editing either.
 
 ## Scope

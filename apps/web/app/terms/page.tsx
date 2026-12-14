@@ -20,7 +20,7 @@ export default function TermsPage() {
         <p className="eyebrow">Terms</p>
         <h1>Terms of service</h1>
         <p className="lede">
-          These cover the hosted service at contextbill.vercel.app. The command line tool
+          These cover the hosted web version of contextbill. The command line tool
           is separate and is covered by its MIT licence. Last updated {UPDATED}.
         </p>
 

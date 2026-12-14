@@ -27,7 +27,8 @@ const jetbrainsMono = localFont({
   display: 'swap',
 });
 
-export const SITE_URL = 'https://contextbill.vercel.app';
+// No hosted deployment right now, so the origin comes from the environment.
+export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
 
 export const metadata: Metadata = {
   // Resolves the relative og:image and canonical URLs below. Without it Next
@@ -52,7 +53,7 @@ export const metadata: Metadata = {
   // No `alternates.canonical` here, and no `openGraph.url`. Route metadata is
   // merged down from the root, so a canonical declared here is inherited by
   // every route that does not override it: /_not-found shipped
-  // <link rel="canonical" href="https://contextbill.vercel.app"> and told
+  // <link rel="canonical" href={SITE_URL}> and told
   // crawlers a 404 was the home page. A canonical URL is per-route by
   // definition, so the root is the wrong place for one. Each route that should
   // have one declares it: / in page.tsx, /privacy, /terms and /login in their

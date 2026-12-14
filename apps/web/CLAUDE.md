@@ -2,8 +2,8 @@
 
 # contextbill web
 
-Next.js app with Supabase accounts and saved reports. Deployed at
-https://contextbill.vercel.app. The repo root holds the analysis core and its own
+Next.js app with Supabase accounts and saved reports. Not deployed at the moment:
+contextbill.vercel.app no longer belongs to this project. The repo root holds the analysis core and its own
 `CLAUDE.md`; read that too.
 
 ## The picker has been run against a real profile, and it fails on a live one
