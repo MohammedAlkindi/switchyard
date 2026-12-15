@@ -445,10 +445,16 @@ rate". The rates below were read from OpenAI's own published pages, and every en
 repeats its source URL and reading date in its `note`; `prices.test.ts` fails if one
 does not.
 
-**Only the models Codex rollouts actually name are priced.** Reading every rollout under
-`~/.codex/sessions` on 2026-09-07 found exactly three model ids. Two are priced:
-`gpt-5.6-sol` ($4/M input, $20/M output) and `gpt-5.6-terra` ($2/M, $12/M). Pricing the
-rest of the catalogue would carry unverifiable claims forever for usage nobody has.
+**Only the models Codex rollouts actually name are priced.** The rollouts under
+`~/.codex/sessions`, read on 2026-09-07 and again on 2026-12-14, name `gpt-5.6-sol`,
+`gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6.1-sol`, `gpt-6.2-sol`, `gpt-6.2-astra` and
+`gpt-6.3-astra`, all priced, and `gpt-5.5`, which is not (below). Pricing the rest of the
+catalogue would carry unverifiable claims forever for usage nobody has.
+
+**The GPT-5.6 rates moved, so those entries are dated.** `gpt-5.6-sol` was $5/M input and
+$30/M output, $4/$20 from 2026-08-21, and $5/$30 again from 2026-12-01; `terra` and `luna`
+were cut on 2026-07-30. The dates come from archived copies of OpenAI's pricing page, linked
+in each period's `note`, and usage is priced at the rate in force on its UTC day.
 
 **`gpt-5.5` is deliberately absent, and this one really is a refusal.** OpenAI charges a
 1.25x cache-write premium on GPT-5.6 and later and **no** cache-write premium on models
@@ -637,9 +643,9 @@ transcript harder.
   real work. A `Bash` call that writes a file deliberately does not count toward that
   flag: a false negative is cheap there, a false positive hides a real finding.
 - **Bedrock and Vertex pricing.** Partner-operated, priced separately, not modelled.
-- **What an unpriced Codex model cost.** `prices.json` prices `gpt-5.6-sol` and
-  `gpt-5.6-terra` only. Tokens from any other Codex model, `gpt-5.5` included, are
-  counted and named, and kept out of every dollar figure.
+- **What an unpriced Codex model cost.** `prices.json` prices only the Codex
+  models listed above. Tokens from any other, `gpt-5.5` included, are counted and named,
+  and kept out of every dollar figure.
 - **Anything deleted.** Only transcripts still on disk are read.
 
 ---

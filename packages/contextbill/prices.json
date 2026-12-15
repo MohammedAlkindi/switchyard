@@ -36,7 +36,7 @@
     "the same reading. `claude-3-5-haiku` is retired and no longer listed on that page, so it",
     "keeps its earlier reading. The OpenAI page was not re-read, so `dated` stays on its date."
   ],
-  "dated": "2026-11-04",
+  "dated": "2026-12-14",
   "currency": "USD",
   "unit": "per_million_tokens",
   "source": "Anthropic and OpenAI first-party API published rates; see datedByProvider",
@@ -46,7 +46,7 @@
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
     },
     "openai": {
-      "dated": "2026-11-04",
+      "dated": "2026-12-14",
       "source": "https://developers.openai.com/api/docs/pricing, each model's own page under https://developers.openai.com/api/docs/models/, and https://developers.openai.com/api/docs/guides/prompt-caching for the cache multipliers"
     }
   },
@@ -102,14 +102,12 @@
     "change is a NEW period; never edit an existing one, because that is the silent repricing",
     "the mechanism exists to prevent.",
     "",
-    "NO MODEL BELOW CARRIES A PERIOD, and that is a finding rather than an omission. A period",
-    "is a claim about what a vendor charged on a date, and this repo can evidence no such",
-    "change yet. The one candidate was Sonnet 5: the table read $3/$15 until 2026-08-28 and",
-    "now reads $2/$10. That was THIS TABLE being wrong, not a rate that moved -- the scheduled",
-    "increase to $3/$15 was cancelled, so $2/$10 was the price the whole time and $3/$15 was",
-    "never charged to anyone. Writing it as a dated period would put a rate into the history",
-    "that never existed, and every turn before 2026-08-28 would then be priced 50% high with",
-    "full confidence. An invented historical rate is worse than no history.",
+    "ONLY THE GPT-5.6 MODELS CARRY PERIODS, each read off archived copies of OpenAI's pricing",
+    "page that bracket the change to a day. Sonnet 5 does not: the table read $3/$15 until",
+    "2026-08-28 and now reads $2/$10, but that was THIS TABLE being wrong, not a rate that",
+    "moved -- the scheduled increase to $3/$15 was cancelled, so $2/$10 was the price the whole",
+    "time. Writing $3/$15 as a period would put a rate into the history that never existed.",
+    "An invented historical rate is worse than no history.",
     "",
     "Add a period only with a dated published source in its `note`, and re-derive the pricing",
     "anchor in pipeline.test.ts by hand in the same commit if fixture timestamps cross it."
@@ -120,10 +118,9 @@
     "entry repeats its own URL and reading date in its `note`, and prices.test.ts fails if",
     "one does not. No rate here was written from memory.",
     "",
-    "ONLY THE MODELS CODEX ROLLOUTS ACTUALLY NAME are priced. Reading every rollout under",
-    "~/.codex/sessions on 2026-09-07 found exactly three model ids -- gpt-5.6-sol,",
-    "gpt-5.6-terra and gpt-5.5. Adding the rest of the catalogue would carry unverifiable",
-    "claims forever for usage nobody has.",
+    "ONLY THE MODELS CODEX ROLLOUTS ACTUALLY NAME are priced: every gpt- id found under",
+    "~/.codex/sessions on 2026-09-07 or 2026-12-14, except gpt-5.5 (below). Adding the rest of",
+    "the catalogue would carry unverifiable claims forever for usage nobody has.",
     "",
     "HOW THE TWO CODEX-SPECIFIC TOKEN FIELDS BILL, and both were checked rather than",
     "assumed, because getting either backwards changes every number:",
@@ -140,18 +137,15 @@
     "  none. So reasoning tokens are never added and this table needs no separate rate;",
     "  adding them would inflate output by 8-50%.",
     "",
-    "  cached_input_tokens -- discounted, and by exactly a tenth. Every OpenAI model priced",
-    "  below publishes a cached-input rate that is precisely 0.1x its input rate ($4 -> $0.40,",
-    "  $2 -> $0.20), which is the same figure `cacheReadMultiplier` already applies to every",
-    "  Anthropic model. That agreement between two vendors is a coincidence, not a law, so",
-    "  prices.test.ts pins each published cached rate against input x cacheReadMultiplier and",
-    "  fails if OpenAI ever prints one that is not a tenth.",
+    "  cached_input_tokens -- discounted: 0.1x input on GPT-5.6, which the global",
+    "  `cacheReadMultiplier` covers, and 0.05x on GPT-6.1 and later, which carry their own.",
+    "  prices.test.ts pins each published cached rate and fails if one stops matching.",
     "",
     "CACHE WRITES agree with the 5m default and disagree with the 1h override. OpenAI charges",
     "1.25x the uncached input rate to write the cache on GPT-5.6 and later, which is exactly",
-    "`cacheWriteMultiplier['5m']`. But OpenAI has no TTL tiers to choose between -- the only",
-    "supported prompt_cache_options.ttl on these models is 30m -- so `--cache-ttl=1h` would",
-    "apply Anthropic's 2x to an OpenAI cache write, which nobody charges. The dollar effect",
+    "`cacheWriteMultiplier['5m']`. OpenAI's tiers are 30 minutes (1.25x) and, as of",
+    "2026-12-14, 12 hours (2.5x), so `--cache-ttl=1h` would apply Anthropic's 2x to an OpenAI",
+    "cache write, which nobody charges. The dollar effect",
     "today is exactly zero: cache_write_input_tokens was present on 700 of 732 local",
     "token_count events and read 0 on every one of them. It is recorded rather than fixed",
     "because the fix is a per-model cache multiplier, which this table cannot express -- the",
@@ -165,12 +159,10 @@
     "reported a 258,400-token context window on all 732 events and the largest single-turn",
     "input was 228,238, both under 272,000.",
     "",
-    "NO OPENAI ENTRY CARRIES A DATED PERIOD, for the same reason no Anthropic one does --",
-    "see $comment-rate-periods. gpt-5.6-sol's price is described as promotional 'at least",
-    "through November 21, 2026', which is a FUTURE end date and says nothing about what was",
-    "charged before. Writing today's numbers as a period would put a rate into the history",
-    "on no evidence. Re-read that page on 2026-11-21: if the price moves, that IS a dated",
-    "change and becomes a new period."
+    "THE GPT-5.6 RATES MOVED, and their entries carry dated periods. Sol: $5/$30, then a",
+    "promotional $4/$20 from 2026-08-21, then $5/$30 again from 2026-12-01. Terra and Luna were",
+    "cut on 2026-07-30. Periods start on UTC days, so usage in the hours of a change day before",
+    "the switch is priced at the new rate."
   ],
   "$comment-missing-gpt-5-5": [
     "gpt-5.5 appears in real Codex rollouts and is DELIBERATELY ABSENT, exactly as Fable 5.1",
@@ -311,14 +303,56 @@
       "output": 4
     },
     "gpt-5.6-sol": {
-      "input": 4,
-      "output": 20,
-      "note": "OpenAI Codex default model. $4/M input, $20/M output; published cached input $0.40/M, which is exactly 0.1x input and therefore priced correctly by the global cacheReadMultiplier. Source: https://developers.openai.com/api/docs/models/gpt-5.6-sol, read 2026-09-07. OpenAI calls this price promotional and available 'at least through November 21, 2026' -- a future end date, so there is no past rate change to record as a period. Re-read that page on 2026-11-21."
+      "input": 5,
+      "output": 30,
+      "periods": [
+        { "from": "2026-07-09", "input": 5, "output": 30, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-08-21", "input": 4, "output": 20, "note": "Promotional price, dated August 21 in https://developers.openai.com/api/docs/changelog ('at least through November 21, 2026'); archived at https://web.archive.org/web/20260822103053/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-12-01", "input": 5, "output": 30, "note": "Promotion ended during this UTC day: https://web.archive.org/web/20261201093454/https://developers.openai.com/api/docs/pricing still shows $4/$20, https://web.archive.org/web/20261201113312/https://developers.openai.com/api/docs/pricing shows $5/$30." }
+      ],
+      "note": "$5/M input, $30/M output, cached input $0.50/M (0.1x input, the global cacheReadMultiplier). Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14. A promotional $4/$20 ran from 2026-08-21 to 2026-12-01; see periods."
     },
     "gpt-5.6-terra": {
       "input": 2,
       "output": 12,
-      "note": "$2/M input, $12/M output; published cached input $0.20/M, again exactly 0.1x input. Source: https://developers.openai.com/api/docs/models/gpt-5.6-terra, read 2026-09-07. No promotional pricing is stated for this model, so nothing here has a known expiry."
+      "periods": [
+        { "from": "2026-07-09", "input": 2.5, "output": 15, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-07-30", "input": 2, "output": 12, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
+      ],
+      "note": "$2/M input, $12/M output, cached input $0.20/M (0.1x input). Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+    },
+    "gpt-5.6-luna": {
+      "input": 0.2,
+      "output": 1.2,
+      "periods": [
+        { "from": "2026-07-09", "input": 1, "output": 6, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-07-30", "input": 0.2, "output": 1.2, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
+      ],
+      "note": "$0.20/M input, $1.20/M output, cached input $0.02/M (0.1x input). Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+    },
+    "gpt-6.1-sol": {
+      "input": 2,
+      "output": 10,
+      "cacheReadMultiplier": 0.05,
+      "note": "$2/M input, $10/M output, cached input $0.10/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+    },
+    "gpt-6.2-sol": {
+      "input": 2,
+      "output": 10,
+      "cacheReadMultiplier": 0.05,
+      "note": "$2/M input, $10/M output, cached input $0.10/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+    },
+    "gpt-6.2-astra": {
+      "input": 8,
+      "output": 40,
+      "cacheReadMultiplier": 0.05,
+      "note": "$8/M input, $40/M output, cached input $0.40/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+    },
+    "gpt-6.3-astra": {
+      "input": 8,
+      "output": 40,
+      "cacheReadMultiplier": 0.05,
+      "note": "$8/M input, $40/M output, cached input $0.40/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     }
   },
   "unpricedModels": {

@@ -245,23 +245,45 @@ describe('priceAll reports the era assumption', () => {
   });
 });
 
-describe('the shipped table is unaffected by the mechanism', () => {
-  it('carries no dated period at all', () => {
-    // Deliberate, and documented in prices.json under `$comment-rate-periods`:
-    // the Sonnet 5 move from $3/$15 to $2/$10 was this table being wrong, not a
-    // rate that changed, so there is no earlier rate to date. A period added
-    // here without a published source behind it is worse than no history.
+describe('the shipped table', () => {
+  it('carries dated periods only for the GPT-5.6 models whose price moved', () => {
+    // Documented in prices.json under `$comment-rate-periods`: the Sonnet 5
+    // move from $3/$15 to $2/$10 was this table being wrong, not a rate that
+    // changed, so it has no period. A period added here without a published
+    // source behind it is worse than no history.
     const withPeriods = Object.entries(shipped.models).filter(
       ([, price]) => (price.periods?.length ?? 0) > 0,
     );
-    expect(withPeriods.map(([id]) => id)).toEqual([]);
+    expect(withPeriods.map(([id]) => id).sort()).toEqual([
+      'gpt-5.6-luna',
+      'gpt-5.6-sol',
+      'gpt-5.6-terra',
+    ]);
   });
 
-  it('prices every shipped model identically dated and undated', () => {
+  it.each([
+    ['gpt-5.6-sol', '2026-08-20', 5, 30],
+    ['gpt-5.6-sol', '2026-08-21', 4, 20],
+    ['gpt-5.6-sol', '2026-11-30', 4, 20],
+    ['gpt-5.6-sol', '2026-12-01', 5, 30],
+    ['gpt-5.6-terra', '2026-07-29', 2.5, 15],
+    ['gpt-5.6-terra', '2026-07-30', 2, 12],
+    ['gpt-5.6-luna', '2026-07-29', 1, 6],
+    ['gpt-5.6-luna', '2026-07-30', 0.2, 1.2],
+  ])('prices %s on %s at $%s/$%s', (id, day, input, output) => {
+    const price = shipped.models[id];
+    expect(price).toBeDefined();
+    if (price === undefined) return;
+    const rate = rateInForce(price, Date.parse(`${day}T12:00:00Z`));
+    expect([rate.input, rate.output]).toEqual([input, output]);
+    expect(rate.assumedEarliest).toBe(false);
+  });
+
+  it('prices a model with no periods identically dated and undated', () => {
     // The backwards-compatibility guarantee, stated over the real table rather
-    // than a fixture: while no model carries a period, a timestamp cannot change
-    // a single dollar figure.
+    // than a fixture: without a period, a timestamp cannot change a figure.
     for (const [id, price] of Object.entries(shipped.models)) {
+      if ((price.periods?.length ?? 0) > 0) continue;
       for (const at of [null, LAST_YEAR, MAR, AUG]) {
         const rate = rateInForce(price, at);
         expect(rate.input, `${id} @ ${String(at)}`).toBe(price.input);

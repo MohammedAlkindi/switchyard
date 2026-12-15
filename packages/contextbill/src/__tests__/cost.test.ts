@@ -146,12 +146,13 @@ describe('OpenAI rates', () => {
       '5m',
     );
     expect(priced).not.toBeNull();
-    // $4/M input, $20/M output, cache write 1.25 x 4 = $5/M, read 0.1 x 4 = $0.40/M.
-    expect(priced?.input).toBeCloseTo(4, 10);
-    expect(priced?.cacheWrite).toBeCloseTo(5, 10);
-    expect(priced?.cacheRead).toBeCloseTo(0.4, 10);
-    expect(priced?.output).toBeCloseTo(20, 10);
-    expect(priced?.total).toBeCloseTo(29.4, 10);
+    // Undated, so the current rate: $5/M input, $30/M output, cache write
+    // 1.25 x 5 = $6.25/M, read 0.1 x 5 = $0.50/M.
+    expect(priced?.input).toBeCloseTo(5, 10);
+    expect(priced?.cacheWrite).toBeCloseTo(6.25, 10);
+    expect(priced?.cacheRead).toBeCloseTo(0.5, 10);
+    expect(priced?.output).toBeCloseTo(30, 10);
+    expect(priced?.total).toBeCloseTo(41.75, 10);
   });
 
   it('prices gpt-5.6-terra at its own, lower rates', () => {
@@ -183,10 +184,10 @@ describe('OpenAI rates', () => {
     // SUBSET of output_tokens, so codex-parse.ts deliberately never adds it —
     // the tokens are already inside `output` and already priced here. This is
     // the pricing-side half of that decision: 900 output tokens containing 270
-    // reasoning tokens cost 900 x $20/M, not 1,170 x $20/M.
+    // reasoning tokens cost 900 x $30/M, not 1,170 x $30/M.
     const priced = priceModelUsage(entry('gpt-5.6-sol', { output: 900 }), table, '5m');
-    expect(priced?.output).toBeCloseTo((900 / 1e6) * 20, 12);
-    expect(priced?.output).not.toBeCloseTo(((900 + 270) / 1e6) * 20, 12);
+    expect(priced?.output).toBeCloseTo((900 / 1e6) * 30, 12);
+    expect(priced?.output).not.toBeCloseTo(((900 + 270) / 1e6) * 30, 12);
   });
 
   it('counts gpt-5.5 separately rather than folding it in as free', () => {
@@ -202,18 +203,18 @@ describe('OpenAI rates', () => {
     expect(totals.unpriced).toEqual(['gpt-5.5']);
     // Only sol's dollars are in the total. gpt-5.5's two million tokens
     // contribute nothing, which is why the caller has to print `unpriced`.
-    expect(totals.cost.total).toBeCloseTo(4, 10);
+    expect(totals.cost.total).toBeCloseTo(5, 10);
   });
 
-  it('routes OpenAI entries through rateInForce with no invented history', () => {
-    // The dated-period mechanism applies to every vendor equally. Neither
-    // OpenAI entry carries a period, because no PAST rate change is evidenced —
-    // gpt-5.6-sol's price is promotional "at least through" a future date,
-    // which says nothing about what was charged before. So every timestamp
-    // resolves to the flat rate, and nothing is ever flagged as assumed.
+  it('prices GPT-6 entries at one flat rate, with no invented history', () => {
+    // No price change is evidenced for these, so every timestamp resolves to
+    // the flat rate and nothing is flagged as assumed. The GPT-5.6 models did
+    // move; era-pricing.test.ts covers their dated periods.
     for (const [id, input, output] of [
-      ['gpt-5.6-sol', 4, 20],
-      ['gpt-5.6-terra', 2, 12],
+      ['gpt-6.1-sol', 2, 10],
+      ['gpt-6.2-sol', 2, 10],
+      ['gpt-6.2-astra', 8, 40],
+      ['gpt-6.3-astra', 8, 40],
     ] as const) {
       const price = table.models[id];
       expect(price, `${id} is not in the table`).toBeDefined();

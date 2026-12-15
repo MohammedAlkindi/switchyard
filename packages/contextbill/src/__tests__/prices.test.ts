@@ -229,29 +229,31 @@ function openaiIds(t: PriceTable): string[] {
 }
 
 /**
- * Cached-input rates exactly as OpenAI prints them, read 2026-09-07 from
- * https://developers.openai.com/api/docs/pricing and each model's own page.
+ * Cached-input rates exactly as OpenAI prints them, read 2026-12-14 from
+ * https://developers.openai.com/api/docs/pricing.
  *
- * Held here rather than in `prices.json` because the table has no per-model
- * cache field: `cacheReadMultiplier` is one global 0.1x. That global is only
- * safe for these entries because OpenAI's published cached rate happens to be
- * exactly a tenth of its input rate for every one of them. That is a
- * coincidence between two vendors, not a law, so it is written down and checked
- * rather than assumed — if OpenAI ever prints a cached rate that is not input/10,
- * this test fails and names the model instead of the report quietly repricing
- * every cache read in the corpus.
+ * GPT-5.6 reads are a tenth of input, which the global `cacheReadMultiplier`
+ * covers; GPT-6.1 and later are a twentieth and carry their own multiplier.
+ * Written down and checked rather than assumed, so a model added without its
+ * multiplier fails here and is named instead of quietly mispricing every cache
+ * read in the corpus.
  */
 const OPENAI_PUBLISHED_CACHED_INPUT: Record<string, number> = {
-  'gpt-5.6-sol': 0.4,
+  'gpt-5.6-sol': 0.5,
   'gpt-5.6-terra': 0.2,
+  'gpt-5.6-luna': 0.02,
+  'gpt-6.1-sol': 0.1,
+  'gpt-6.2-sol': 0.1,
+  'gpt-6.2-astra': 0.4,
+  'gpt-6.3-astra': 0.4,
 };
 
 describe('prices.json: the OpenAI rates', () => {
   it('prices at least the Codex models the corpus actually contains', () => {
     // Not the whole OpenAI catalogue. A rate nobody's transcripts reference is
-    // an unverifiable claim carried forever; these two are the models Codex
-    // rollouts on this machine actually name.
-    expect(openaiIds(table)).toEqual(['gpt-5.6-sol', 'gpt-5.6-terra']);
+    // an unverifiable claim carried forever; these are the models Codex
+    // rollouts on this machine actually name (re-read 2026-12-14).
+    expect(openaiIds(table).sort()).toEqual(Object.keys(OPENAI_PUBLISHED_CACHED_INPUT).sort());
   });
 
   it('names a source URL and a reading date on every OpenAI rate', () => {
@@ -307,17 +309,17 @@ describe('prices.json: the OpenAI rates', () => {
     expect(table.dated, 'dated must equal the oldest per-provider reading').toBe(dates[0]);
   });
 
-  it('confirms OpenAI cached input really is a tenth of its input rate', () => {
-    // The global `cacheReadMultiplier` is what actually prices a cache read, so
-    // if a published cached rate ever stops being input/10 the report starts
-    // pricing the LARGEST token class on a Codex corpus at the wrong rate, with
-    // nothing throwing. This is the check that notices.
+  it('reproduces every cached-input rate OpenAI publishes', () => {
+    // Cache reads are the LARGEST token class on a Codex corpus, and a wrong
+    // multiplier prices them wrong with nothing throwing. This notices.
     for (const [id, published] of Object.entries(OPENAI_PUBLISHED_CACHED_INPUT)) {
       const price = table.models[id];
+      expect(price, `${id} is not in the table`).toBeDefined();
       if (price === undefined) continue;
+      const multiplier = price.cacheReadMultiplier ?? table.cacheReadMultiplier;
       expect(
-        price.input * table.cacheReadMultiplier,
-        `${id}: published cached ${published} != input ${price.input} x ${table.cacheReadMultiplier}`,
+        price.input * multiplier,
+        `${id}: published cached ${published} != input ${price.input} x ${multiplier}`,
       ).toBeCloseTo(published, 10);
     }
   });
@@ -341,14 +343,16 @@ describe('prices.json: the OpenAI rates', () => {
     ).toBe('number');
   });
 
-  it('invents no dated period for a rate change it cannot evidence', () => {
-    // Same rule the Anthropic half is held to: a period is a claim about what a
-    // vendor charged on a date. gpt-5.6-sol's price is described as promotional
-    // "at least through" a FUTURE date, which is not evidence of a PAST change,
-    // so there is no earlier rate to write down. A period restating today's
-    // numbers would put a rate into the history that was never charged.
+  it('backs every dated period with a dated source', () => {
+    // A period is a claim about what a vendor charged on a date. Each one here
+    // was read off an archived copy of OpenAI's own pricing page, and its note
+    // has to say which, or the next reader cannot tell it from a guess.
     for (const id of openaiIds(table)) {
-      expect(table.models[id]?.periods, `${id} carries a period with no evidenced change`).toBeUndefined();
+      for (const period of table.models[id]?.periods ?? []) {
+        expect(period.note, `${id} ${period.from}: no archived source`).toMatch(
+          /https:\/\/web\.archive\.org\/web\/\d{14}\//,
+        );
+      }
     }
   });
 });

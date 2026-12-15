@@ -65,8 +65,8 @@ claimed.
   rates from memory. Verify against a current published source and update the reading
   date in the same commit. A wrong rate makes the product confidently wrong and nothing
   fails.
-  **It carries two vendors now** — Anthropic rates read 2026-09-03, OpenAI rates read
-  2026-09-07 — so the per-vendor `datedByProvider` is the field that matters and the
+  **It carries two vendors now** — Anthropic and OpenAI rates, both
+  last read 2026-12-14 — so the per-vendor `datedByProvider` is the field that matters and the
   top-level `dated` cannot describe both. Every OpenAI entry repeats its own source URL
   and reading date in its `note`, and `prices.test.ts` fails if one does not.
   `gpt-5.5` is deliberately **absent** and must stay absent until `cost.ts` learns a

@@ -20,7 +20,7 @@ Agents may edit source, tests, docs and the web app in this repo.
 - Publishing to npm.
 - Editing rates in `prices.json`. Verify against a current published source and update
   that vendor's entry in `datedByProvider` in the same commit. The table carries two
-  vendors: Anthropic rates read 2026-09-03, OpenAI rates read 2026-09-07. Every OpenAI
+  vendors: Anthropic and OpenAI rates, both last read 2026-12-14. Every OpenAI
   entry repeats its own source URL and reading date in its `note`, and `prices.test.ts`
   fails if one does not.
 - Adding anything to the **root** `dependencies`. That package ships with none on
