@@ -87,7 +87,7 @@ node packages/contextbill/dist/cli.js
 | ---- | ------- | ------- |
 | `--root <dir>` | `~/.claude/projects` | Claude Code transcript root ([see below](#--root-and-your-working-directory)) |
 | `--source <claude\|codex\|all>` | `claude` | Which agents to read ([see below](#reading-openai-codex-transcripts-too)) |
-| `--codex-root <dir>` | `~/.codex/sessions` | Codex rollout root. Read only when `--source` includes codex |
+| `--codex-root <dir>` | `~/.codex/sessions` and `~/.codex/archived_sessions` | Codex rollout root. Naming one reads only it. Read only when `--source` includes codex |
 | `--out <file>` | `./contextbill-report.html` | Report path |
 | `--cache-ttl <5m\|1h>` | `5m` | Cache-write rate for tokens with no recorded 5m/1h split |
 | `--plan <id>` | — | Value usage against a subscription fee, over whole months only |
@@ -120,8 +120,9 @@ parent folder is filed under that parent, not under the repo you were editing.
 
 ### Reading OpenAI Codex transcripts too
 
-`--source all` also reads OpenAI Codex CLI rollouts from `~/.codex/sessions`
-(`--codex-root` to point elsewhere). It is a separate flag from `--root` because the
+`--source all` also reads OpenAI Codex CLI rollouts from `~/.codex/sessions` and
+`~/.codex/archived_sessions` (`--codex-root` to point elsewhere). Rollouts Codex has
+compressed to `.jsonl.zst` need Node 22.15 or later. It is a separate flag from `--root` because the
 two agents keep their transcripts in different places and in different layouts.
 
 **Codex turns are priced in dollars.** `prices.json` gained OpenAI rates on
@@ -413,10 +414,10 @@ reads.
 | Read | When | Default |
 | ---- | ---- | ------- |
 | `*.jsonl` under `--root` | always, unless `--source codex` | `~/.claude/projects` |
-| Codex CLI rollouts under `--codex-root` | only when `--source` is `codex` or `all` | `~/.codex/sessions` |
+| Codex CLI rollouts under `--codex-root` | only when `--source` is `codex` or `all` | `~/.codex/sessions` and `~/.codex/archived_sessions` |
 
 **The Codex tree is opt-in and is read only when you ask for it.** A default run
-(`--source claude`) never opens `~/.codex/sessions` or any path outside `--root`.
+(`--source claude`) never opens `~/.codex` or any path outside `--root`.
 
 From each transcript it reads token counts, model ids, timestamps, tool names, and
 the byte size of tool results. **It does not read conversation content into the

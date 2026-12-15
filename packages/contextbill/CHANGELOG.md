@@ -37,6 +37,12 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
   running total, and those tokens were billed from both files. If the earlier rollout is not
   on disk, that spend stays in the total and the report states the amount.
 - The `--source` breakdown adds up to the total when copied or continued sessions were merged.
+- `--source codex` and `--source all` also read `~/.codex/archived_sessions`, where Codex moves
+  closed sessions, and rollouts Codex has compressed to `.jsonl.zst`. Both were skipped without
+  a message. Compressed rollouts need Node 22.15 or later; on an older Node each is listed as
+  unreadable. `--codex-root` reads only the folder it names.
+- The startup-prefix figure uses the model's own cache-hit rate. It was too high for models
+  that bill cache hits below 0.1x input. Totals are unchanged.
 
 ### Added
 
