@@ -71,10 +71,9 @@ OPTIONS
                      flag from --root on purpose: the two agents keep their
                      transcripts in different places and in different layouts.
   --out <file>       Report path. Default: ./contextbill-report.html
-  --cache-ttl <ttl>  Cache-write billing rate: 5m (default) or 1h.
-                     Transcripts don't record this. 5m is the conservative
-                     choice — if your client used 1h caching, the real cost
-                     is higher than reported.
+  --cache-ttl <ttl>  Billing rate for cache writes whose lifetime the log does
+                     not record: 5m (default) or 1h. Current Claude Code logs
+                     record it, and those writes use the recorded rate.
   --plan <id>        Also report what your subscription returned: the
                      API-equivalent value of the usage, the plan's monthly
                      price, and the break-even multiple, month by month.

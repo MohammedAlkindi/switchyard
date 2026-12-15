@@ -67,8 +67,8 @@ surfaces. Merging the two either breaks the browser build or pushes someone to w
 second parser, and two parsers drift into quietly disagreeing with no test able to catch it.
 A test walks the import graph and fails if a `node:` import appears where it should not.
 
-**Do not "improve" the cache-write TTL by inferring it.** `cache_creation_input_tokens` is a
-single number with no TTL field. The 5-minute default understates rather than overstates,
+**Do not infer a cache-write TTL the log does not record.** Current transcripts record the 5-minute
+and 1-hour split, and it is used. Without one, the 5-minute default understates rather than overstates,
 which is the honest direction, and `--cache-ttl=1h` shows the other figure. See
 [METHODOLOGY.md](METHODOLOGY.md#the-cache-write-ttl-assumption).
 
