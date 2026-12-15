@@ -31,11 +31,8 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
   Usage during the promotion keeps the promotional rate. `gpt-5.6-terra` usage before its
   2026-07-30 price cut is priced at the earlier $2.50/$15.
 - The startup-prefix figure uses the rate in force on the session's date, as the total does.
-
-### Known limits
-
-- OpenAI requests over 272K input tokens are priced at the short-context rate, which
-  understates them. OpenAI bills them at 2x input and 1.5x output.
+- A Codex request whose prompt is over 272K tokens is priced at OpenAI's long-context rates,
+  2x input and 1.5x output. Until this change it was priced at the standard rates.
 
 ### Added
 
