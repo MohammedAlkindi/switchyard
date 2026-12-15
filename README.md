@@ -112,7 +112,7 @@ To see what your sessions would cost, run `contextbill`. It reads Claude Code lo
 | `fleet completion <shell>` | Print a completion script for `bash`, `zsh` or `fish` | |
 | `fleet mcp` | Let an agent read Fleet's state. See [below](#use-it-from-an-ai-agent-mcp) | |
 
-`fleet trust` and `--semantic` are not in version 0.5.0. ContextBill's options are in [its README](packages/contextbill/README.md).
+`--semantic` reads TypeScript, JavaScript and Python. TypeScript and JavaScript need the `typescript` package in your repository or next to Switchyard. ContextBill's options are in [its README](packages/contextbill/README.md).
 
 ### What a check can and cannot tell you
 

@@ -37,10 +37,20 @@ commit that — the tag `npm version` creates should include the changelog.
 
 ```sh
 npm version patch --workspace=packages/switchyard --no-git-tag-version   # or: minor | major
-git commit -m "chore(release): 0.5.1" packages/switchyard package-lock.json
-git tag -a v0.5.1 -m "0.5.1"
-git push origin main --follow-tags
+git commit -m "chore(release): 0.6.1" packages/switchyard package-lock.json
+git push origin main
+# wait for CI on main to pass, then:
+git tag -a v0.6.1 -m "0.6.1"
+git push origin v0.6.1
 ```
+
+ContextBill works the same way with `--workspace=packages/contextbill` and a
+`contextbill-v<version>` tag, which runs `release-contextbill.yml`. Its price tests fail 60 days
+after the prices were last read, so re-read them first if they are close to that.
+
+After npm serves the new version, update the site: the version in `apps/site/package.json`, then
+the versions and release status in `docs.html`, `index.html` and `privacy.html`. Pushing
+`apps/site` to `main` deploys it, so doing this earlier would advertise a version nobody can install.
 
 The version lives in `packages/switchyard/package.json`. The root `package.json` has none, and
 `npm version` does not commit or tag from a workspace, so the last two steps are by hand.
@@ -59,6 +69,7 @@ Semver conventions for this package:
 
 - **patch** — bug fixes, error-message improvements, doc-only changes shipped in the package.
 - **minor** — new commands or new flags on existing commands, backwards-compatible.
-- **major** — anything that breaks existing usage: renamed/removed commands or flags, changed exit-code semantics, or a `state.json` schema change without a migration path (`version` field in the schema exists for this).
+- **minor, while the version is 0.x** — also anything that breaks existing usage, listed first in the changelog.
+- **major, from 1.0 on** — anything that breaks existing usage: renamed/removed commands or flags, changed exit-code semantics, or a `state.json` schema change without a migration path (`version` field in the schema exists for this).
 
 Only `dist/`, `schema/`, `skills/`, the README and the LICENSE ship to npm (`files` in `package.json`). `prepare` rebuilds `dist/` on publish, so there is no manual build step to forget.

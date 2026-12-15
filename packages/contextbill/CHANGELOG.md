@@ -8,7 +8,16 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
+Totals change for the same logs. They can rise, because 1-hour cache writes, long prompts,
+Fast mode and newer models are now priced, and they can fall, because a continued Codex
+thread is counted once.
+
 ### Fixed
+
+- A transcript line that is valid JSON but not an object, such as `null`, no longer stops
+  the whole report.
 
 - Cache writes are priced from the TTL the transcript records. Claude Code writes
   `usage.cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens` on every
@@ -26,7 +35,6 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
 - The Codex rollout reader applies the same care: a token count that is not a finite positive
   number becomes 0, fractions are floored, and a huge value is clamped to 1e12 per session
   counter, so two enormous counters can no longer sum to `Infinity`.
-
 - `gpt-5.6-sol` is priced at $5/$30 from 2026-12-01, when OpenAI's $4/$20 promotion ended.
   Usage during the promotion keeps the promotional rate. `gpt-5.6-terra` usage before its
   2026-07-30 price cut is priced at the earlier $2.50/$15.
@@ -354,6 +362,9 @@ The CLI and its output are unaffected; these matter only if you import the packa
 Initial release. CLI with zero runtime dependencies that reads Claude Code transcripts,
 prices them, and writes a self-contained HTML report, plus the hosted app.
 
+[Unreleased]: https://github.com/MohammedAlkindi/switchyard/compare/contextbill-v0.5.0...HEAD
+[0.5.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.5.0
+[0.4.1]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.4.1
 [0.4.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.4.0
 [0.3.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.3.0
 [0.2.1]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.2.1

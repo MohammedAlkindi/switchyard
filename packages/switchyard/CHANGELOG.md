@@ -9,33 +9,26 @@ this package.
 
 ## [Unreleased]
 
-### Added
+## [0.6.0] - 2026-12-15
 
-- In-memory AST symbol conflict filter (`src/lib/semantic.ts`). `fleet check`,
-  `fleet merge` and `fleet mcp` can now flag two agents changing the same symbol
-  or a symbol the other side depends on, not only the same file or line.
-  It is a heuristic filter, not a proof of semantic compatibility.
-- The symbol filter reads Python (`.py`) as well as TypeScript/JavaScript,
-  with a dependency-free extractor (`src/lib/pysymbols.ts`).
-- Multi-agent benchmark harness and an 8-task suite (`npm run benchmark`).
-- P3 evaluation of the symbol filter on perturbed SWE-bench Lite traces
-  (`scripts/p3/`): precision, recall and latency per detector, produced by
-  code in the repo.
+Upgrade from 0.5.0 or earlier. Those versions can delete files outside a worktree, drop
+commits, miss collisions, and run commands that an agent or a repository planted.
 
-### Changed
+### Before you upgrade
 
-- `fleet check --semantic` (and `merge --semantic`, MCP `semantic`) uses
-  precise rules: a reference counts only if the other agent added or changed
-  the line, resolved through an import of the provider module or in the same
-  file; only changes that can break an existing caller count (an added optional
-  parameter does not); constructor changes reach `Class(...)` callers; a deleted
-  file deletes its symbols. The first rules stay available as
-  `LEGACY_SEMANTIC` for comparison.
-- Docs state the scope plainly: Switchyard detects textual collisions and, with
-  the symbol filter, some semantic ones. It does not guarantee a merge is
-  correct. See `docs/architecture.md`.
-- Semantic checks read all blobs through one `git cat-file --batch` process
-  instead of one `git show` per file.
+Some commands now stop where 0.5.0 went ahead:
+
+- `postSpawn`, `preMerge` and `validate` run only after you approve them with
+  `fleet trust`, once per repository and again after a change. In CI, set
+  `FLEET_TRUST_HOOKS` to the fingerprint that `fleet trust --check` prints.
+- A repository whose git config can run commands, for example after
+  `git lfs install --local` or with its own `core.sshCommand`, also needs `fleet trust`.
+- Your own git hooks do not run during fleet commands unless you set `FLEET_GIT_HOOKS=1`
+  and approve them with `fleet trust`.
+- `fleet merge` runs `validate` every time, even after `fleet validate` passed.
+- `fleet exec` no longer expands `$VAR` or `$(...)` on macOS and Linux.
+- `merge`, `sync`, `remove` and `undo` refuse in the cases listed under Fixed.
+- A `.fleet` folder that is a link to somewhere else is refused.
 
 ### Security
 
@@ -71,8 +64,8 @@ this package.
   submodule config, includes nested inside a conditionally included file, a
   key git adds later, a remote URL repointed at another ordinary server, or a
   process that rewrites the config between the check and the git command.
-- Fleet no longer writes through links in `.fleet/`. The state file, the undo
-  record were written to fixed names that any agent could replace with a
+- Fleet no longer writes through links in `.fleet/`. The state file and the
+  undo record were written to fixed names that any agent could replace with a
   symlink or hard link, so the next write overwrote the file it pointed at.
   They are now written to a new, unpredictably named file and renamed into
   place. Writes, the lock and the `fleet doctor --fix` sweep of leftover
@@ -112,10 +105,6 @@ this package.
   and `$VAR` in a token no longer expand on POSIX shells, and a `"` inside a
   token can no longer end the quoting on cmd.exe, including through `.cmd`
   shims. `%VAR%` is still expanded by cmd.exe.
-- `fleet check --semantic` and `fleet merge --semantic` load `typescript` only
-  from the CLI's own install or the main repository root, never from the
-  current directory or an agent worktree, where a planted module would run
-  inside the operator's command.
 - MCP tool results are cleaned before they reach the calling agent: ANSI
   escapes, control characters and bidi and zero-width characters are removed
   from names other agents wrote, strings and lists are capped, and the tool
@@ -149,20 +138,17 @@ this package.
 - `list` and `check` name worktrees fleet did not create as not checked;
   `check --json` lists them in `uncheckedWorktrees`.
 - `spawn` explains a repository with no commits.
-- The CLI no longer imports `typescript` at startup. It is a devDependency, so
-  an installed CLI would have crashed on every command, `--version` included, with
-  `ERR_MODULE_NOT_FOUND`. It is now loaded on first TS/JS semantic check, with
-  a clear error if it is missing. A packaging test fails if `dist/` statically
-  imports anything outside the runtime dependencies.
 
-### Website
+### Added
 
-- Rebuilt the public site around a read-only fleet review: browser-local import
-  of existing list/check JSON exports, per-agent conflict and validation evidence,
-  filters, plan selection and Markdown handoff download. The synthetic example
-  comes from real temporary Git worktrees. Reports and notes never leave the tab.
-  This website release does not change the CLI or publish a new npm version.
-
+- `fleet trust`: shows the commands a repository asks fleet to run and approves exactly
+  those. `--check` reports without approving.
+- `--semantic` on `fleet check` and `fleet merge`, and `semantic` on the MCP check: also
+  reports when one agent deletes a function, class or other symbol, or changes it in a way
+  that can break callers, while another agent's changes use it. It reads TypeScript, JavaScript and Python. TypeScript and
+  JavaScript need the `typescript` package, installed next to switchyard or in the main
+  repository. It is a heuristic: it can miss a break or report one that is harmless, and
+  a clean result does not prove that a merge works.
 
 ## [0.5.0] - 2026-10-23
 
@@ -372,7 +358,8 @@ this package.
   even though unscoped `switchyard` is taken). The installed binary is
   `fleet`.
 
-[Unreleased]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.2.0...v0.3.0
