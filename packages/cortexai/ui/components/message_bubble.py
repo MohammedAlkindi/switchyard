@@ -211,7 +211,6 @@ class AssistantBubble(QWidget):
             return
         doc = self._body.document()
         doc.setTextWidth(self._body.viewport().width())
-        doc.documentLayout().update()
         h = int(doc.size().height()) + 4
         self._body.setFixedHeight(max(h, 20))
 
