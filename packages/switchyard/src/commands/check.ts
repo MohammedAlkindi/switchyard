@@ -248,6 +248,14 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
   } else {
     collisions = working;
   }
+  if (await ignoresCase(git)) {
+    for (const { file, agents: names } of caseCollisions(agentsByFile)) {
+      const c: Collision = { file, agents: names };
+      if (useMergeTree) c.verdict = 'conflicts';
+      if (options.lines) c.overlap = 'whole-file';
+      collisions.push(c);
+    }
+  }
 
   let semanticHazards: SemanticHazard[] | undefined;
   if (options.semantic && agents.length >= 2) {
@@ -452,4 +460,37 @@ async function agentRef(git: SimpleGit, record: AgentRecord, abs: string): Promi
     if (moved) return head.oid;
   }
   return tip ? record.branch : null;
+}
+
+/** True when git treats this checkout's filesystem as case-insensitive (Windows, default macOS). */
+async function ignoresCase(git: SimpleGit): Promise<boolean> {
+  try {
+    const out = await git.raw(['config', '--type=bool', '--get', 'core.ignoreCase']);
+    return out.trim() === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Files whose names differ only in case, touched by different agents. git
+ * tracks both and merges them without conflict, but a case-insensitive disk
+ * holds one: the second merge overwrites the first agent's file on checkout.
+ */
+function caseCollisions(agentsByFile: Map<string, string[]>): { file: string; agents: string[] }[] {
+  const groups = new Map<string, Map<string, string[]>>();
+  for (const [file, names] of agentsByFile) {
+    const key = file.toLowerCase();
+    const spellings = groups.get(key) ?? new Map<string, string[]>();
+    spellings.set(file, names);
+    groups.set(key, spellings);
+  }
+  const out: { file: string; agents: string[] }[] = [];
+  for (const spellings of groups.values()) {
+    if (spellings.size < 2) continue;
+    const agents = [...new Set([...spellings.values()].flat())].sort();
+    if (agents.length < 2) continue;
+    out.push({ file: [...spellings.keys()].sort().join(' / '), agents });
+  }
+  return out;
 }

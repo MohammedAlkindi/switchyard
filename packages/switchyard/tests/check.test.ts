@@ -531,3 +531,31 @@ describe('fleet check --lines --files-only: diff parsing', () => {
     expect(result.collisions.map((c) => c.file)).toEqual(['a.txt']);
   });
 });
+
+describe('names that differ only in case', () => {
+  it('reports a collision where the filesystem folds case', async () => {
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'Notes.txt', 'from-a\n', 'feat: a');
+    await commitFile(worktreePath(repo.root, 'bob'), 'notes.txt', 'from-b\n', 'feat: b');
+    await repo.git.addConfig('core.ignoreCase', 'true');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([
+      { file: 'Notes.txt / notes.txt', agents: ['alice', 'bob'], verdict: 'conflicts' },
+    ]);
+  });
+
+  it('does not on a case-sensitive repository', async () => {
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'Notes.txt', 'from-a\n', 'feat: a');
+    await commitFile(worktreePath(repo.root, 'bob'), 'notes.txt', 'from-b\n', 'feat: b');
+    await repo.git.addConfig('core.ignoreCase', 'false');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([]);
+  });
+});
