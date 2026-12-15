@@ -3,16 +3,15 @@ import path from 'node:path';
 
 /**
  * Remove every symlink and Windows junction under `root` (skipping the
- * worktree's `.git` file and the paths in `keep`), without following any of
- * them. Returns the relative paths removed.
+ * worktree's `.git` file), without following any of them. Returns the relative
+ * paths removed, '/'-separated.
  *
  * `git worktree remove` on Windows recurses through a junction and deletes
  * the files of its target, which can live anywhere on disk (`npm link` makes
  * exactly this shape under node_modules/). Unlinking the links first leaves
- * git nothing to follow. Tracked symlinks go in `keep` unless the removal is
- * forced: deleting those would make the worktree dirty, and git would refuse.
+ * git nothing to follow.
  */
-export function unlinkDirectoryLinks(root: string, keep: ReadonlySet<string> = new Set()): string[] {
+export function unlinkDirectoryLinks(root: string): string[] {
   const removed: string[] = [];
   const stack = [root];
   while (stack.length > 0) {
@@ -34,7 +33,6 @@ export function unlinkDirectoryLinks(root: string, keep: ReadonlySet<string> = n
       }
       if (stat.isSymbolicLink()) {
         const rel = path.relative(root, full).split(path.sep).join('/');
-        if (keep.has(rel)) continue;
         try {
           unlinkSync(full);
         } catch {

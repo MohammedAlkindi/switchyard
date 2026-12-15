@@ -451,17 +451,22 @@ export async function removeWorktree(
   force: boolean,
 ): Promise<void> {
   // git follows Windows junctions while deleting and empties their targets,
-  // which can be anywhere on disk. Unlink every untracked link first.
-  // A locked worktree is left alone: git is about to refuse it.
+  // which can be anywhere on disk, so no link may be left for it to find. That
+  // includes the path of a tracked symlink: a junction can take its place and
+  // skip-worktree hides the swap. A locked worktree is left alone, because git
+  // is about to refuse it.
+  let acceptDeletedLinks = false;
   if (existsSync(worktreePath) && !(await worktreeLocked(worktreePath))) {
-    // Deleting a tracked symlink would make the worktree dirty and git refuse
-    // it. With --force that no longer matters, and a junction may have taken
-    // the tracked path's place, so nothing is kept.
-    const keep = force ? new Set<string>() : await trackedSymlinks(worktreePath);
-    unlinkDirectoryLinks(worktreePath, keep);
+    const removed = new Set(unlinkDirectoryLinks(worktreePath));
+    if (!force && removed.size > 0) {
+      // A tracked symlink just unlinked makes the worktree dirty, and git would
+      // refuse it. Overrule git only when nothing else is uncommitted.
+      const dirty = await uncommittedFiles(worktreePath);
+      acceptDeletedLinks = dirty.length > 0 && dirty.every((f) => f.status === 'D' && removed.has(f.path));
+    }
   }
   const args = ['worktree', 'remove'];
-  if (force) args.push('--force');
+  if (force || acceptDeletedLinks) args.push('--force');
   args.push(worktreePath);
   await git.raw(args);
 }
@@ -470,17 +475,6 @@ export async function removeWorktree(
 async function worktreeLocked(worktreeDir: string): Promise<boolean> {
   const file = (await gitAt(worktreeDir).raw(['rev-parse', '--git-path', 'locked'])).trim();
   return existsSync(path.resolve(worktreeDir, file));
-}
-
-/** Paths of symlinks the worktree's index tracks (mode 120000), '/'-separated. */
-async function trackedSymlinks(worktreeDir: string): Promise<Set<string>> {
-  const out = await gitAt(worktreeDir).raw(['ls-files', '-s', '-z']);
-  const keep = new Set<string>();
-  for (const entry of out.split('\0')) {
-    const tab = entry.indexOf('\t');
-    if (tab > 0 && entry.startsWith('120000 ')) keep.add(entry.slice(tab + 1));
-  }
-  return keep;
 }
 
 /** Clear git's bookkeeping for worktrees whose directories were deleted manually. */

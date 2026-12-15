@@ -48,6 +48,17 @@ async function spawnWithLink(name: string): Promise<string> {
   return wt;
 }
 
+/** Commit a symlink as an index entry only: creating a real one needs a privilege on Windows. */
+async function trackSymlinkEntry(name: string): Promise<void> {
+  const git = simpleGit(repo.root);
+  const target = path.join(outside.name, 'link-target');
+  writeFileSync(target, 'somewhere');
+  const hash = (await git.raw(['hash-object', '-w', target])).trim();
+  await git.raw(['update-index', '--add', '--cacheinfo', `120000,${hash},${name}`]);
+  await git.raw(['commit', '-m', 'chore: track a symlink']);
+  await git.raw(['reset', '--hard']);
+}
+
 function expectExternalIntact(): void {
   expect(existsSync(path.join(external, 'index.js'))).toBe(true);
   expect(readFileSync(path.join(external, 'index.js'), 'utf8')).toBe('module.exports = 1;\n');
@@ -84,14 +95,7 @@ describe('directory links inside a worktree', () => {
   });
 
   it('remove --force does not follow a junction that replaced a tracked symlink', async () => {
-    // Index entry only: creating a real symlink needs a privilege on Windows.
-    const git = simpleGit(repo.root);
-    const blob = path.join(outside.name, 'link-target');
-    writeFileSync(blob, 'somewhere');
-    const hash = (await git.raw(['hash-object', '-w', blob])).trim();
-    await git.raw(['update-index', '--add', '--cacheinfo', `120000,${hash},vendor`]);
-    await git.raw(['commit', '-m', 'chore: track a symlink']);
-    await git.raw(['reset', '--hard']);
+    await trackSymlinkEntry('vendor');
     await spawn('alice', { cwd: repo.root });
     const wt = worktreePath(repo.root, 'alice');
     rmSync(path.join(wt, 'vendor'), { force: true });
@@ -110,6 +114,44 @@ describe('directory links inside a worktree', () => {
     await expect(remove('alice', { cwd: repo.root })).rejects.toThrow(/locked/);
 
     expect(existsSync(path.join(wt, 'node_modules', 'mylib', 'index.js'))).toBe(true);
+    expectExternalIntact();
+  });
+
+  it.each([
+    ['remove', () => remove('alice', { cwd: repo.root })],
+    ['clean', () => clean({ cwd: repo.root })],
+  ])('%s does not follow a junction git was told to ignore', async (_name, run) => {
+    // skip-worktree hides the swap and the target holds only ignored files, so
+    // the worktree looks clean and no --force is needed.
+    await trackSymlinkEntry('vendor');
+    const hidden = path.join(external, 'node_modules', 'keep.js');
+    mkdirSync(path.dirname(hidden));
+    writeFileSync(hidden, 'keep\n');
+    rmSync(path.join(external, 'index.js'));
+    await spawn('alice', { cwd: repo.root });
+    const wt = worktreePath(repo.root, 'alice');
+    await simpleGit(wt).raw(['update-index', '--skip-worktree', 'vendor']);
+    rmSync(path.join(wt, 'vendor'), { force: true });
+    symlinkSync(external, path.join(wt, 'vendor'), 'junction');
+
+    await run();
+
+    expect(existsSync(wt)).toBe(false);
+    expect(readFileSync(hidden, 'utf8')).toBe('keep\n');
+  });
+
+  // A real symlink needs a privilege on Windows.
+  it.skipIf(process.platform === 'win32')('removes a clean worktree that has a tracked symlink', async () => {
+    symlinkSync(external, path.join(repo.root, 'vendor'));
+    const git = simpleGit(repo.root);
+    await git.add('vendor');
+    await git.commit('chore: track a symlink');
+    await spawn('alice', { cwd: repo.root });
+    const wt = worktreePath(repo.root, 'alice');
+
+    await remove('alice', { cwd: repo.root });
+
+    expect(existsSync(wt)).toBe(false);
     expectExternalIntact();
   });
 });
