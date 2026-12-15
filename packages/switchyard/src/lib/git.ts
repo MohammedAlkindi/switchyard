@@ -5,6 +5,7 @@ import path from 'node:path';
 import { simpleGit } from 'simple-git';
 import type { SimpleGit } from 'simple-git';
 import { FleetError } from './errors.js';
+import { unlinkDirectoryLinks } from './links.js';
 import { assertNotLink } from './safefs.js';
 import { commonGitDir } from './state.js';
 import { readTrustEntry } from './truststore.js';
@@ -449,10 +450,37 @@ export async function removeWorktree(
   worktreePath: string,
   force: boolean,
 ): Promise<void> {
+  // git follows Windows junctions while deleting and empties their targets,
+  // which can be anywhere on disk. Unlink every untracked link first.
+  // A locked worktree is left alone: git is about to refuse it.
+  if (existsSync(worktreePath) && !(await worktreeLocked(worktreePath))) {
+    // Deleting a tracked symlink would make the worktree dirty and git refuse
+    // it. With --force that no longer matters, and a junction may have taken
+    // the tracked path's place, so nothing is kept.
+    const keep = force ? new Set<string>() : await trackedSymlinks(worktreePath);
+    unlinkDirectoryLinks(worktreePath, keep);
+  }
   const args = ['worktree', 'remove'];
   if (force) args.push('--force');
   args.push(worktreePath);
   await git.raw(args);
+}
+
+/** Whether `git worktree lock` protects this worktree from removal. */
+async function worktreeLocked(worktreeDir: string): Promise<boolean> {
+  const file = (await gitAt(worktreeDir).raw(['rev-parse', '--git-path', 'locked'])).trim();
+  return existsSync(path.resolve(worktreeDir, file));
+}
+
+/** Paths of symlinks the worktree's index tracks (mode 120000), '/'-separated. */
+async function trackedSymlinks(worktreeDir: string): Promise<Set<string>> {
+  const out = await gitAt(worktreeDir).raw(['ls-files', '-s', '-z']);
+  const keep = new Set<string>();
+  for (const entry of out.split('\0')) {
+    const tab = entry.indexOf('\t');
+    if (tab > 0 && entry.startsWith('120000 ')) keep.add(entry.slice(tab + 1));
+  }
+  return keep;
 }
 
 /** Clear git's bookkeeping for worktrees whose directories were deleted manually. */
