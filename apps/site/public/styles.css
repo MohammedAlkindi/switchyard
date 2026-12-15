@@ -410,7 +410,7 @@ tbody tr:hover {
   text-underline-offset: 3px;
 }
 .agent-link span {
-  color: #969c93;
+  color: var(--muted);
   font-size: 16px;
   margin-left: 5px;
 }
@@ -1267,13 +1267,13 @@ dialog .eyebrow {
   }
 }
 
-/* ContextBill reference: shared warm surfaces, editorial type, restrained rust. */
+/* Shared with apps/web and AgentHQ: neutral surfaces, one ink colour. Green, amber and red mean state only, and always come with a word. */
 @font-face { font-family:"Instrument Serif"; src:url(fonts/instrument-serif-latin.woff2) format("woff2"); font-weight:400; font-display:swap; }
 @font-face { font-family:"JetBrains Mono"; src:url(fonts/jetbrains-mono-latin.woff2) format("woff2"); font-weight:400 500; font-display:swap; }
 :root {
  --paper:#fafaf9; --panel:#fff; --surface:#f4f3f1; --line:#e6e4e0;
  --control:#8f8a81; --ink:#16150f; --muted:#6e6a61; --ink-2:#5a574e;
- --spot:#b4531b; --spot-bg:#fbf0e7; --green:#2f6b3f; --amber:#8a5a12; --red:#9f2f2d;
+ --spot:#16150f; --spot-bg:#f4f3f1; --green:#2f6b3f; --amber:#8a5a12; --red:#9f2f2d;
  --sans:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",sans-serif;
  --mono:"JetBrains Mono",Consolas,monospace; --serif:"Instrument Serif",Georgia,serif;
  --lift:0 1px 2px #16150f0a,0 8px 24px -12px #16150f1a;
@@ -1526,13 +1526,13 @@ dialog { background:var(--panel); border-color:var(--line); }
   color: #8c887b;
 }
 .terminal-code-wrap .cmd-keyword {
-  color: #e09f58;
+  color: #ffffff;
 }
 .terminal-code-wrap .cmd-str {
-  color: #88c09a;
+  color: #d6d3ca;
 }
 .terminal-code-wrap .cmd-opt {
-  color: #9cb1d4;
+  color: #d6d3ca;
 }
 .terminal-copy-btn {
   position: absolute;
@@ -1749,11 +1749,11 @@ dialog { background:var(--panel); border-color:var(--line); }
   margin: 0;
 }
 .callout-note {
-  border-left-color: #4a7c59;
-  background: #f0f7f2;
+  border-left-color: var(--control);
+  background: var(--surface);
 }
 .callout-note .callout-title {
-  color: #2f6b3f;
+  color: var(--ink);
 }
 .callout-tip {
   border-left-color: var(--spot);
@@ -1763,11 +1763,11 @@ dialog { background:var(--panel); border-color:var(--line); }
   color: var(--spot);
 }
 .callout-warning {
-  border-left-color: #d97706;
-  background: #fef9ee;
+  border-left-color: var(--amber);
+  background: var(--surface);
 }
 .callout-warning .callout-title {
-  color: #b45309;
+  color: var(--amber);
 }
 
 /* Tables in Docs */
@@ -1953,7 +1953,7 @@ pre:has(code.box-output) {
 .docs-section .doc-table td {
   white-space: normal;
 }
-.command-table td:first-child code {
+.docs-section .doc-table td:first-child code {
   white-space: nowrap;
 }
 .command-table td:last-child code {
@@ -2009,4 +2009,17 @@ pre:has(code.box-output) {
   .doc-table td:empty {
     display: none;
   }
+}
+
+/* Links inside running text: underlined, because the accent is the text colour. */
+.docs-section p a,
+.docs-section li a,
+.doc-table a,
+.legal-content a {
+  text-decoration: underline;
+}
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }

@@ -136,7 +136,7 @@
                     <tr><td>ContextBill (<code>contextbill</code>)</td><td>Released, before 1.0</td><td>npm, version 0.4.1</td></tr>
                     <tr><td><a href="review.html">Review viewer</a></td><td>Available</td><td>Runs in your browser on this site</td></tr>
                     <tr><td>AgentHQ</td><td>Not released</td><td>Run from source</td></tr>
-                    <tr><td><code>fleet trust</code>, <code>fleet gateway</code>, <code>fleet check --semantic</code></td><td>Not released</td><td>In the source only. Not in 0.5.0</td></tr>
+                    <tr><td><code>fleet trust</code>, <code>fleet check --semantic</code></td><td>Not released</td><td>In the source only. Not in 0.5.0</td></tr>
                     <tr><td>ContextBill web app</td><td>Not deployed</td><td>Source only</td></tr>
                   </tbody>
                 </table>
@@ -346,7 +346,7 @@ node packages/agenthq/agent-dashboard.js --open</code></pre>
 
               <h2 id="gateway">Gateway (experimental, not released)</h2>
               <p>
-                The source also contains a local server that forwards model requests, and a desktop app called CortexAI. They are experiments. They are not in any release, and we do not recommend them for real work yet.
+                The source also contains a local server that forwards model requests, and a desktop app called CortexAI. They are experiments, they are not in any release, and <code>fleet</code> has no command for them. Do not use the gateway for real work: when no model provider is set up, it answers with made-up text.
               </p>
             </section>
 
@@ -358,7 +358,7 @@ node packages/agenthq/agent-dashboard.js --open</code></pre>
                     <tr><th scope="col">What you see</th><th scope="col">What to do</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td><code>unknown command 'gateway'</code> or <code>'trust'</code></td><td>These are not in 0.5.0. See <a href="#status">What is released</a>.</td></tr>
+                    <tr><td><code>unknown command 'trust'</code></td><td>It is not in 0.5.0. See <a href="#status">What is released</a>.</td></tr>
                     <tr><td><code>fleet list</code> shows no agents, but you have worktrees</td><td>Fleet only tracks folders made with <code>fleet spawn</code>. It does not see ones made by <code>git worktree add</code> or by an agent itself.</td></tr>
                     <tr><td><code>Refusing to merge</code></td><td>Another agent changed the same file. Merge or remove that agent first, or resolve the overlap, then try again.</td></tr>
                     <tr><td><code>No "validate" command configured</code></td><td>Add <code>"validate"</code> to <code>.fleetrc.json</code>. See <a href="#configuration">Configuration</a>.</td></tr>
