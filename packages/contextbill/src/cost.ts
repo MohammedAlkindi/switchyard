@@ -131,6 +131,8 @@ export interface RateInForce {
   /** `undefined` rather than optional-absent: a period may drop a fast tier. */
   fastInput: number | undefined;
   fastOutput: number | undefined;
+  /** Rates for a long-prompt row, or undefined for a model with no such tier. */
+  longPrompt: { input: number; output: number } | undefined;
   from: string | null;
   assumedEarliest: boolean;
 }
@@ -146,6 +148,7 @@ function fromPeriod(period: RatePeriod, assumedEarliest: boolean): RateInForce {
     output: period.output,
     fastInput: period.fastInput,
     fastOutput: period.fastOutput,
+    longPrompt: period.longPrompt,
     from: period.from,
     assumedEarliest,
   };
@@ -180,6 +183,7 @@ export function rateInForce(price: ModelPrice, at: number | null): RateInForce {
     output: price.output,
     fastInput: price.fastInput,
     fastOutput: price.fastOutput,
+    longPrompt: price.longPrompt,
     from: null,
     assumedEarliest: false,
   };
@@ -233,10 +237,10 @@ function priceEntry(
 
   const rate = rateInForce(price, at);
   const fast = entry.speed === 'fast';
-  // A row of long-prompt requests (`parse.ts` decides the tier per request) bills at
+  // A row of long-prompt requests (the readers decide the tier per request) bills at
   // the model's long-prompt base rates; the cache multipliers below apply to them as
   // they do to the standard rate. A model with no `longPrompt` entry ignores the tag.
-  const long = entry.tier === 'long' ? price.longPrompt : undefined;
+  const long = entry.tier === 'long' ? rate.longPrompt : undefined;
   const inRate =
     long !== undefined ? long.input : fast && rate.fastInput !== undefined ? rate.fastInput : rate.input;
   const outRate =

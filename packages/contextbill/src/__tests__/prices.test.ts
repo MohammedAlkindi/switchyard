@@ -113,6 +113,10 @@ describe('prices.json', () => {
       const last = periods[periods.length - 1]!;
       expect(last.input, `${id}: last period input != flat input`).toBe(price.input);
       expect(last.output, `${id}: last period output != flat output`).toBe(price.output);
+      const long = price.longPrompt;
+      expect(last.longPrompt, `${id}: last period longPrompt != flat longPrompt`).toEqual(
+        long === undefined ? undefined : { input: long.input, output: long.output },
+      );
       expect(last.fastInput, `${id}: last period fastInput != flat fastInput`).toBe(price.fastInput);
       expect(last.fastOutput, `${id}: last period fastOutput != flat fastOutput`).toBe(
         price.fastOutput,

@@ -8,6 +8,8 @@ import type { RawUsage } from './types.js';
  * Claude Haiku 5.5 bills a request over 100,000 prompt tokens at $0.50/$2.50
  * instead of $0.10/$0.50, counting cache reads and cache writes in the prompt
  * (https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-14).
+ * OpenAI bills a request over 272,000 at 2x input and 1.5x output, cached input
+ * counted (https://developers.openai.com/api/docs/pricing, read 2026-12-14).
  * Usage is summed per model and day before it is priced, so the request size is
  * gone by then; the tier has to be decided here, per request, and carried on the
  * row. The parser has no price table, so the thresholds live in this file and
@@ -15,6 +17,13 @@ import type { RawUsage } from './types.js';
  */
 export const LONG_PROMPT_ABOVE: Readonly<Record<string, number>> = Object.freeze({
   'claude-haiku-5-5': 100_000,
+  'gpt-5.6-sol': 272_000,
+  'gpt-5.6-terra': 272_000,
+  'gpt-5.6-luna': 272_000,
+  'gpt-6.1-sol': 272_000,
+  'gpt-6.2-sol': 272_000,
+  'gpt-6.2-astra': 272_000,
+  'gpt-6.3-astra': 272_000,
 });
 
 /** Input-side tokens of one request: what the vendor counts as its prompt length. */

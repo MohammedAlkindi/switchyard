@@ -96,7 +96,8 @@
     "it happened rather than at today's rate. Without it, a vendor price change silently",
     "reprices history and last quarter's report changes value on a re-run.",
     "",
-    "Shape: `periods: [{ from: 'YYYY-MM-DD', input, output, fastInput?, fastOutput?, note }]`,",
+    "Shape: `periods: [{ from: 'YYYY-MM-DD', input, output, fastInput?, fastOutput?,",
+    "longPrompt?, note }]`,",
     "`from` inclusive and UTC, each period running until the next one's `from`. The LAST",
     "period must restate the flat `input`/`output` beside it -- those stay the current rate,",
     "so anything that has not been taught about periods still prices at today's rate. A price",
@@ -152,16 +153,13 @@
     "because the fix is a per-model cache multiplier, which this table cannot express -- the",
     "same missing mechanism that keeps gpt-5.5 out, below.",
     "",
-    "THE LONG-CONTEXT TIER IS NOT MODELLED, and it understates. Prompts over 272K input",
-    "tokens bill at 2x input (cached input and cache writes included) and 1.5x output for the",
-    "whole request, on every OpenAI model priced here. `longPrompt` can hold such a rate, and",
-    "parse.ts decides the tier per request for Claude transcripts, but codex-parse.ts does not",
-    "tag its rows, and `longPrompt` is one flat rate that would not follow the GPT-5.6 periods.",
-    "So no OpenAI entry carries it and a request over the threshold is priced at the",
-    "short-context rate. This is not hypothetical. In the rollouts Codex had moved to",
-    "~/.codex/archived_sessions by 2026-12-14, 117 of 157 gpt-6.2-sol requests were over 272K,",
-    "and this table prices that set at $21.65 against $41.00 at the published rates. No request",
-    "still under ~/.codex/sessions that day was over the threshold.",
+    "THE LONG-CONTEXT TIER is in `longPrompt` on every OpenAI entry: a request whose prompt,",
+    "cached input included, is over 272K tokens bills whole at 2x input and 1.5x output. The",
+    "multiple held through every GPT-5.6 price change (archived model pages, July to August",
+    "2026), so each period carries its own long rates. codex-parse.ts decides the tier per",
+    "request from `last_token_usage`, never from the running total. Where the two disagree, as",
+    "on the first event of a continued thread, the size is unknown and the standard rate",
+    "applies.",
     "",
     "THE GPT-5.6 RATES MOVED, and their entries carry dated periods. Sol: $5/$30, then a",
     "promotional $4/$20 from 2026-08-21, then $5/$30 again from 2026-12-01. OpenAI first said",
@@ -312,52 +310,87 @@
     "gpt-5.6-sol": {
       "input": 5,
       "output": 30,
+      "longPrompt": {
+        "above": 272000,
+        "input": 10,
+        "output": 45
+      },
       "periods": [
-        { "from": "2026-07-09", "input": 5, "output": 30, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
-        { "from": "2026-08-21", "input": 4, "output": 20, "note": "Promotional price, dated August 21 in https://developers.openai.com/api/docs/changelog ('at least through November 21, 2026'); archived at https://web.archive.org/web/20260822103053/https://developers.openai.com/api/docs/pricing" },
-        { "from": "2026-12-01", "input": 5, "output": 30, "note": "Promotion ended during this UTC day: https://web.archive.org/web/20261201093454/https://developers.openai.com/api/docs/pricing still shows $4/$20, https://web.archive.org/web/20261201113312/https://developers.openai.com/api/docs/pricing shows $5/$30." }
+        { "from": "2026-07-09", "input": 5, "output": 30, "longPrompt": { "input": 10, "output": 45 }, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-08-21", "input": 4, "output": 20, "longPrompt": { "input": 8, "output": 30 }, "note": "Promotional price, dated August 21 in https://developers.openai.com/api/docs/changelog ('at least through November 21, 2026'); archived at https://web.archive.org/web/20260822103053/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-12-01", "input": 5, "output": 30, "longPrompt": { "input": 10, "output": 45 }, "note": "Promotion ended during this UTC day: https://web.archive.org/web/20261201093454/https://developers.openai.com/api/docs/pricing still shows $4/$20, https://web.archive.org/web/20261201113312/https://developers.openai.com/api/docs/pricing shows $5/$30." }
       ],
       "note": "$5/M input, $30/M output, cached input $0.50/M (0.1x input, the global cacheReadMultiplier). Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14. A promotional $4/$20 ran from 2026-08-21 to 2026-12-01; see periods."
     },
     "gpt-5.6-terra": {
       "input": 2,
       "output": 12,
+      "longPrompt": {
+        "above": 272000,
+        "input": 4,
+        "output": 18
+      },
       "periods": [
-        { "from": "2026-07-09", "input": 2.5, "output": 15, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
-        { "from": "2026-07-30", "input": 2, "output": 12, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
+        { "from": "2026-07-09", "input": 2.5, "output": 15, "longPrompt": { "input": 5, "output": 22.5 }, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-07-30", "input": 2, "output": 12, "longPrompt": { "input": 4, "output": 18 }, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
       ],
       "note": "$2/M input, $12/M output, cached input $0.20/M (0.1x input). Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     },
     "gpt-5.6-luna": {
       "input": 0.2,
       "output": 1.2,
+      "longPrompt": {
+        "above": 272000,
+        "input": 0.4,
+        "output": 1.8
+      },
       "periods": [
-        { "from": "2026-07-09", "input": 1, "output": 6, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
-        { "from": "2026-07-30", "input": 0.2, "output": 1.2, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
+        { "from": "2026-07-09", "input": 1, "output": 6, "longPrompt": { "input": 2, "output": 9 }, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-07-30", "input": 0.2, "output": 1.2, "longPrompt": { "input": 0.4, "output": 1.8 }, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
       ],
       "note": "$0.20/M input, $1.20/M output, cached input $0.02/M (0.1x input). Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     },
     "gpt-6.1-sol": {
       "input": 2,
       "output": 10,
+      "longPrompt": {
+        "above": 272000,
+        "input": 4,
+        "output": 15
+      },
       "cacheReadMultiplier": 0.05,
       "note": "$2/M input, $10/M output, cached input $0.10/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     },
     "gpt-6.2-sol": {
       "input": 2,
       "output": 10,
+      "longPrompt": {
+        "above": 272000,
+        "input": 4,
+        "output": 15
+      },
       "cacheReadMultiplier": 0.05,
       "note": "$2/M input, $10/M output, cached input $0.10/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     },
     "gpt-6.2-astra": {
       "input": 8,
       "output": 40,
+      "longPrompt": {
+        "above": 272000,
+        "input": 16,
+        "output": 60
+      },
       "cacheReadMultiplier": 0.05,
       "note": "$8/M input, $40/M output, cached input $0.40/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     },
     "gpt-6.3-astra": {
       "input": 8,
       "output": 40,
+      "longPrompt": {
+        "above": 272000,
+        "input": 16,
+        "output": 60
+      },
       "cacheReadMultiplier": 0.05,
       "note": "$8/M input, $40/M output, cached input $0.40/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     }

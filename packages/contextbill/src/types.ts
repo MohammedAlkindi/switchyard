@@ -60,6 +60,11 @@ export interface RatePeriod {
   fastInput?: number;
   /** USD per million output tokens when `usage.speed === 'fast'`. */
   fastOutput?: number;
+  /**
+   * Long-prompt rates during this period. Required on every period of a model that
+   * has `ModelPrice.longPrompt`; the threshold stays on the model.
+   */
+  longPrompt?: { input: number; output: number };
   /** Where this rate came from, and when it changed. */
   note?: string;
 }
@@ -83,9 +88,10 @@ export interface ModelPrice {
   /**
    * Higher rates for a request whose prompt (input + cache reads + cache writes)
    * exceeds `above` tokens; Claude Haiku 5.5 prices the whole request this way
-   * above 100,000. The cache multipliers apply to `input` as they do to the base
-   * rate. The tier is decided per request in `parse.ts`, which reads the
-   * threshold from `tiers.ts`; `tiers.test.ts` holds the two equal.
+   * above 100,000, and OpenAI's models above 272,000. The cache multipliers apply
+   * to `input` as they do to the base rate. The tier is decided per request in
+   * `parse.ts` and `codex-parse.ts`, which read the threshold from `tiers.ts`;
+   * `tiers.test.ts` holds the two equal.
    */
   longPrompt?: { above: number; input: number; output: number };
   /**
@@ -223,7 +229,7 @@ export interface ModelUsage {
   /**
    * `'long'` when every request in this row crossed its model's long-prompt
    * threshold (`tiers.ts`), so the row prices at `ModelPrice.longPrompt` rates.
-   * A row never mixes tiers: the tier is part of the bucket key in `parse.ts`.
+   * A row never mixes tiers: the tier is part of the bucket key in both readers.
    * Absent means the standard rates.
    */
   tier?: 'long';

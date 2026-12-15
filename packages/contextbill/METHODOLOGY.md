@@ -477,18 +477,16 @@ because getting any of them backwards changes the bill silently:
   own. `prices.test.ts` pins each published cached rate and fails if one stops matching.
 - **`cached_input_tokens` is a subset of `input_tokens`**, not a bucket beside it.
 
-Two known understatements, recorded rather than fixed:
+**A request over 272K prompt tokens bills at the long-context rates**: 2x input and 1.5x
+output for the whole request, cached input counted toward the 272K. `codex-parse.ts`
+decides this per request from `last_token_usage`, never from the running total. Where the
+two disagree, as on the first event of a continued thread, the size of any one request is
+unknown and the standard rate applies, so a long request there is missed.
 
-- **`--cache-ttl=1h` is meaningless for OpenAI** and would apply Anthropic's 2x to an
-  OpenAI cache write, which nobody charges. The dollar effect today is exactly zero:
-  `cache_write_input_tokens` was present on all 732 local `token_count` events and
-  read 0 on every one.
-- **The long-context tier is not modelled.** Prompts over 272K input tokens bill at 2x
-  input and 1.5x output for the whole request. Usage is aggregated per model per UTC day
-  before pricing, and the Codex reader does not tag long requests first, so a corpus that
-  crosses the threshold is under-reported. The gap can be large. On 2026-12-14, 117 of the
-  157 `gpt-6.2-sol` requests in one machine's archived rollouts were over it, and the table
-  prices that set at $21.65 against $41.00 at the published rates.
+One known mismatch, recorded rather than fixed: **`--cache-ttl=1h` is meaningless for
+OpenAI** and would apply Anthropic's 2x to an OpenAI cache write, which nobody charges.
+The dollar effect so far is exactly zero: `cache_write_input_tokens` read 0 on every local
+`token_count` event that carried it.
 
 Passing `--source` makes the CLI print a per-source table, so the split between vendors
 is visible at the point the total is read. Adding Codex never changes what the Claude

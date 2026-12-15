@@ -1,6 +1,7 @@
 import { mcpServer } from './classify.js';
 import { zeroUsage } from './cost.js';
 import { projectSlugFromPath } from './privacy.js';
+import { promptTier } from './tiers.js';
 import type { ModelUsage, RawUsage, SessionStat, ToolCategory } from './types.js';
 
 /**
@@ -235,6 +236,8 @@ interface Counter {
 interface CodexRecord {
   usage: RawUsage;
   model: string | null;
+  /** `'long'` when this one request crossed its model's long-prompt threshold. */
+  tier: 'long' | undefined;
   /**
    * When the accepting `token_count` event was written, epoch ms, or null when
    * the line carried no parseable timestamp. This dates the priced row; an
@@ -354,10 +357,11 @@ function resultSize(value: unknown): number {
  * Keyed on the UTC day as well as the model so that a row never spans a rate
  * change: rate periods start on a `YYYY-MM-DD` boundary in UTC, so a row
  * confined to one day sits wholly inside one period whatever the table says.
- * The speed segment is fixed because Codex records no fast tier.
+ * The speed segment is fixed because Codex records no fast tier. The prompt tier is
+ * part of the key because a long request bills at its own rates (`tiers.ts`).
  */
-function usageKey(model: string, day: string): string {
-  return `${model}${KEY_SEP}standard${KEY_SEP}${day}`;
+function usageKey(model: string, day: string, tier: 'long' | undefined): string {
+  return `${model}${KEY_SEP}standard${KEY_SEP}${day}${KEY_SEP}${tier ?? ''}`;
 }
 
 export interface CodexParseOptions {
@@ -575,19 +579,26 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
     const cacheWrite = Math.max(0, cumulative.cacheWrite - accepted.cacheWrite);
     const output = Math.max(0, cumulative.output - accepted.output);
 
-    records.push({
-      usage: {
-        // Cached input is a subset of input, so the fresh half is what is left
-        // after the cached and written halves come out. Clamped rather than
-        // allowed negative: a malformed record must not subtract from a total.
-        input: Math.max(0, inputTokens - cacheRead - cacheWrite),
-        cacheWrite,
-        cacheRead,
-        output,
-      },
-      model: currentModel,
-      at: lineAt,
-    });
+    const usage: RawUsage = {
+      // Cached input is a subset of input, so the fresh half is what is left
+      // after the cached and written halves come out. Clamped rather than
+      // allowed negative: a malformed record must not subtract from a total.
+      input: Math.max(0, inputTokens - cacheRead - cacheWrite),
+      cacheWrite,
+      cacheRead,
+      output,
+    };
+
+    // The delta is one request's prompt only when `last_token_usage` says the same.
+    // A continued thread's first event carries its parent's whole running total (10 of
+    // 1,608 accepted local events on 2026-12-14, the largest 56 million tokens), and
+    // calling that one long prompt would double the rate on all of it. Where the two
+    // disagree, or the per-request record is missing, the size is unknown and the row
+    // stays at the standard rate, so the tier can be missed but never wrongly applied.
+    const lastInput = counter(info.last_token_usage)?.input;
+    const tier = lastInput === inputTokens ? promptTier(currentModel, usage) : undefined;
+
+    records.push({ usage, model: currentModel, tier, at: lineAt });
 
     accepted = cumulative;
   }
@@ -599,7 +610,7 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
     stat.usage.output += record.usage.output;
 
     if (record.model === null) continue;
-    const key = usageKey(record.model, utcDayKey(record.at));
+    const key = usageKey(record.model, utcDayKey(record.at), record.tier);
     let entry = models.get(key);
     if (!entry) {
       // Codex records no fast/standard tier, so every turn is standard. Marking
@@ -610,6 +621,7 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
         usage: zeroUsage(),
         turns: 0,
         at: record.at,
+        ...(record.tier !== undefined ? { tier: record.tier } : {}),
       };
       models.set(key, entry);
     }
