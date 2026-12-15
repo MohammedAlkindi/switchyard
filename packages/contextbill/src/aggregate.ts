@@ -11,6 +11,8 @@ import {
   zeroUsage,
 } from './cost.js';
 import { utcDayKey } from './parse.js';
+import { inheritedRow, mergeContinuedThreads } from './codex-merge.js';
+import type { ContinuedMerge } from './codex-merge.js';
 import { promptTier } from './tiers.js';
 import { buildFindings } from './waste.js';
 import type {
@@ -414,6 +416,39 @@ export function mergeResumedCopies(stats: readonly SessionStat[]): CrossFileMerg
 }
 
 /**
+ * Every cross-file correction, in one place: copied Claude messages and continued
+ * Codex threads. `aggregate` builds its totals from this, so a caller that prices the
+ * same corpus another way has to start from it too or the two figures disagree.
+ */
+export function correctCorpus(raw: readonly SessionStat[]): {
+  stats: SessionStat[];
+  resumed: CrossFileMerge;
+  continued: ContinuedMerge;
+} {
+  const resumed = mergeResumedCopies(raw);
+  const continued = mergeContinuedThreads(resumed.stats);
+  return { stats: continued.stats, resumed, continued };
+}
+
+/** The continued-thread disclosure, with no keys at all when there is nothing to say. */
+function continuedStats(
+  { merged, unmatched }: ContinuedMerge,
+  table: PriceTable,
+  ttl: CacheTtl,
+): Partial<DeduplicationStats> {
+  const worth = (list: ContinuedMerge['merged']): number =>
+    priceAll(list.flatMap(inheritedRow), table, ttl).cost.total;
+  return {
+    ...(merged.length > 0
+      ? { continuedThreadsMerged: merged.length, continuedUsdMerged: worth(merged) }
+      : {}),
+    ...(unmatched.length > 0
+      ? { inheritedUnmatched: unmatched.length, inheritedUnmatchedUsd: worth(unmatched) }
+      : {}),
+  };
+}
+
+/**
  * Count what deduplication removed, and what it deliberately left behind.
  *
  * Three separate corrections land here and they are reported separately on
@@ -698,8 +733,7 @@ export function aggregate(rawStats: readonly SessionStat[], opts: AggregateOptio
   // from the corrected numbers rather than corrected afterwards in one place and
   // left wrong in the others. Both the CLI and the browser enter here, which is
   // what keeps the two surfaces agreeing about one directory.
-  const merge = mergeResumedCopies(rawStats);
-  const stats = merge.stats;
+  const { stats, resumed: merge, continued } = correctCorpus(rawStats);
   // Priced as themselves, at each removed copy's own model, speed and rate
   // period — not at a corpus average. `merge.removed` is bucketed exactly the
   // way `byModel` is, so this is the same arithmetic the totals get.
@@ -974,7 +1008,10 @@ export function aggregate(rawStats: readonly SessionStat[], opts: AggregateOptio
     findings: buildFindings(stats, sessions, startupPrefixUsd),
     unpricedModelsSeen: [...unpricedSeen].sort(),
     spanDays,
-    deduplication: deduplicationStats(stats, usdPerTurn, merge, crossFileUsdMerged),
+    deduplication: {
+      ...deduplicationStats(stats, usdPerTurn, merge, crossFileUsdMerged),
+      ...continuedStats(continued, table, ttl),
+    },
     byMonth: monthlyCosts(dated, earliest, latest),
     undatedUsd,
   };

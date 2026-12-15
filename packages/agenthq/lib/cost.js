@@ -85,10 +85,12 @@ function costLabel(p) {
 }
 
 // A whole Codex rollout, parsed and priced by ContextBill (cumulative token_count events,
-// cached input counted as cache reads). Returns null when ContextBill is not loaded.
+// cached input counted as cache reads). A continued thread's counter starts at its earlier
+// rollout's total; that part is left out, so this is what this rollout itself spent.
+// Returns null when ContextBill is not loaded.
 function priceCodexRollout(text, id) {
   if (!cb || typeof cb.parseCodexRollout !== "function") return null;
-  const stat = cb.parseCodexRollout(text, { id, bytes: Buffer.byteLength(text) });
+  const stat = cb.withoutInherited(cb.parseCodexRollout(text, { id, bytes: Buffer.byteLength(text) }));
   const p = cb.priceAll(stat.byModel, table, DEFAULT_TTL);
   return {
     usage: stat.usage,

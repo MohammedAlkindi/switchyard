@@ -379,6 +379,31 @@ export interface SessionStat {
    * corpus-level pass", not as a second copy of `usage`.
    */
   billedMessages?: BilledMessage[];
+  /**
+   * What lets a corpus-level pass recognise a continued Codex thread. Set only by
+   * `parseCodexRollout`, on a rollout with usage. See `codex-merge.ts`.
+   */
+  codexThread?: CodexThread;
+}
+
+/** One Codex rollout's running counter, for matching it against other rollouts. */
+export interface CodexThread {
+  /** Session id shared by every rollout of a thread, or '' when none was recorded. */
+  session: string;
+  /** Each accepted counter reading, in order, all five fields joined with '/'. */
+  readings: string[];
+  /** The running total this rollout started from, when it continues another. */
+  inherited?: CodexInherited;
+}
+
+/** Tokens a continued rollout inherited. Included in its `usage` and `byModel`. */
+export interface CodexInherited {
+  /** The inherited counter, in the same form as `CodexThread.readings`. */
+  counter: string;
+  usage: RawUsage;
+  /** Model and time of the rollout's first own request; the parent's are unknown. */
+  model: string | null;
+  at: number | null;
 }
 
 /** A priced line item. */
@@ -515,6 +540,18 @@ export interface DeduplicationStats {
    * message, so they are priced as themselves at their own model and rate.
    */
   crossFileUsdMerged: number;
+  /**
+   * Continued Codex threads whose inherited total another rollout already carried,
+   * so it was counted once. This and the three fields below are absent, rather than
+   * zero, on a corpus with no such thread.
+   */
+  continuedThreadsMerged?: number;
+  /** What those inherited totals were worth. No longer in `cost.total`. */
+  continuedUsdMerged?: number;
+  /** Continued threads whose parent rollout is not in the corpus. */
+  inheritedUnmatched?: number;
+  /** What those inherited totals are worth. STILL in `cost.total`. */
+  inheritedUnmatchedUsd?: number;
   /**
    * Message ids STILL held by more than one transcript after the merge above.
    *

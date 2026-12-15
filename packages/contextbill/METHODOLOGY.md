@@ -480,8 +480,17 @@ because getting any of them backwards changes the bill silently:
 **A request over 272K prompt tokens bills at the long-context rates**: 2x input and 1.5x
 output for the whole request, cached input counted toward the 272K. `codex-parse.ts`
 decides this per request from `last_token_usage`, never from the running total. Where the
-two disagree, as on the first event of a continued thread, the size of any one request is
-unknown and the standard rate applies, so a long request there is missed.
+two disagree, the size of any one request is unknown and the standard rate applies.
+
+**A continued thread is counted once.** Continuing a Codex thread writes a new rollout
+whose counter starts at the earlier rollout's running total, so the same tokens are in two
+files. The parser splits the inherited part off the first event, and `codex-merge.ts`
+drops it when another rollout of the same session shows exactly that counter in every
+field. When no rollout does, the inherited total stays in the figure, once, because those
+tokens were spent and nothing else on disk holds them. Its model, date and request sizes
+are not recorded, so it is priced at the standard rate as the continuing thread, and the
+report states the amount. Two threads continued from different points of one missing
+rollout still count the shared part twice.
 
 One known mismatch, recorded rather than fixed: **`--cache-ttl=1h` is meaningless for
 OpenAI** and would apply Anthropic's 2x to an OpenAI cache write, which nobody charges.

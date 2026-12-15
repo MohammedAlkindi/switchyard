@@ -2,7 +2,7 @@ import { mcpServer } from './classify.js';
 import { zeroUsage } from './cost.js';
 import { projectSlugFromPath } from './privacy.js';
 import { promptTier } from './tiers.js';
-import type { ModelUsage, RawUsage, SessionStat, ToolCategory } from './types.js';
+import type { CodexInherited, ModelUsage, RawUsage, SessionStat, ToolCategory } from './types.js';
 
 /**
  * OpenAI Codex CLI rollout parsing — pure, and deliberately free of Node
@@ -340,6 +340,23 @@ function counter(raw: CodexTokenUsage | null | undefined): Counter | null {
   };
 }
 
+/** `a - b` when every field allows it, else null. */
+function counterMinus(a: Counter, b: Counter): Counter | null {
+  const d: Counter = {
+    input: a.input - b.input,
+    cached: a.cached - b.cached,
+    cacheWrite: a.cacheWrite - b.cacheWrite,
+    output: a.output - b.output,
+    total: a.total - b.total,
+  };
+  return Object.values(d).every((v) => v >= 0) ? d : null;
+}
+
+/** One counter reading as a string two rollouts can be compared on. */
+function counterKey(c: Counter): string {
+  return [c.total, c.input, c.cached, c.cacheWrite, c.output].join('/');
+}
+
 /** Size in bytes a tool result added to context. */
 function resultSize(value: unknown): number {
   if (typeof value === 'string') return value.length;
@@ -421,6 +438,8 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
   let currentModel: string | null = null;
   let projectSet = false;
   let idSet = false;
+  const readings: string[] = [];
+  let inherited: CodexInherited | undefined;
   // The last ACCEPTED cumulative counter. Starts at zero, so the first accepted
   // event's delta is the event itself.
   let accepted: Counter = { input: 0, cached: 0, cacheWrite: 0, output: 0, total: 0 };
@@ -571,6 +590,31 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
       continue;
     }
 
+    // A CONTINUED THREAD starts a new rollout at its parent's running total, so the
+    // first event's counter is the parent's spend plus this one request. The request's
+    // own record says which part is new; the rest is kept apart so `codex-merge.ts` can
+    // drop it when the parent rollout is in the corpus too. It moves only the baseline:
+    // a later event is never re-based.
+    const last = counter(info.last_token_usage);
+    if (readings.length === 0 && last !== null && last.total > 0) {
+      const base = counterMinus(cumulative, last);
+      if (base !== null && base.total > 0) {
+        accepted = base;
+        inherited = {
+          counter: counterKey(base),
+          usage: {
+            input: Math.max(0, base.input - base.cached - base.cacheWrite),
+            cacheWrite: base.cacheWrite,
+            cacheRead: base.cached,
+            output: base.output,
+          },
+          model: currentModel,
+          at: lineAt,
+        };
+      }
+    }
+    readings.push(counterKey(cumulative));
+
     // Deltas of the cumulative counter, not `last_token_usage`. The two agreed
     // on every well-formed record in the corpus, and the delta additionally
     // guarantees the session total equals the counter's own final value.
@@ -590,20 +634,25 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
     };
 
     // The delta is one request's prompt only when `last_token_usage` says the same.
-    // A continued thread's first event carries its parent's whole running total (10 of
-    // 1,608 accepted local events on 2026-12-14, the largest 56 million tokens), and
-    // calling that one long prompt would double the rate on all of it. Where the two
-    // disagree, or the per-request record is missing, the size is unknown and the row
-    // stays at the standard rate, so the tier can be missed but never wrongly applied.
-    const lastInput = counter(info.last_token_usage)?.input;
-    const tier = lastInput === inputTokens ? promptTier(currentModel, usage) : undefined;
+    // Where the two disagree, or the per-request record is missing, the size is unknown
+    // and the row stays at the standard rate, so the tier can be missed but never
+    // wrongly applied.
+    const tier = last?.input === inputTokens ? promptTier(currentModel, usage) : undefined;
 
     records.push({ usage, model: currentModel, tier, at: lineAt });
 
     accepted = cumulative;
   }
 
-  for (const record of records) {
+  // The inherited total is folded in first, as no request of this rollout: it adds
+  // tokens and no turn.
+  const billed: { record: CodexRecord; turns: number }[] = records.map((record) => ({ record, turns: 1 }));
+  if (inherited !== undefined) {
+    const { usage, model, at } = inherited;
+    billed.unshift({ record: { usage, model, at, tier: undefined }, turns: 0 });
+  }
+
+  for (const { record, turns } of billed) {
     stat.usage.input += record.usage.input;
     stat.usage.cacheWrite += record.usage.cacheWrite;
     stat.usage.cacheRead += record.usage.cacheRead;
@@ -629,7 +678,7 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
     entry.usage.cacheWrite += record.usage.cacheWrite;
     entry.usage.cacheRead += record.usage.cacheRead;
     entry.usage.output += record.usage.output;
-    entry.turns += 1;
+    entry.turns += turns;
     // Every record in this bucket shares a UTC day, so any of their timestamps
     // resolves to the same rate period. The earliest is kept because it is the
     // one a reader can check against the rollout's own first event.
@@ -643,11 +692,19 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
   // to the Claude reader, and it comes to the first turn's `input_tokens`,
   // since the three input buckets sum back to it. On later turns those same
   // tokens return as cached input, so counting them again multiplies the figure.
+  // A continued thread has no such turn: its first request carries the conversation.
   const first = records[0];
-  if (first !== undefined) {
+  if (first !== undefined && inherited === undefined) {
     stat.startupPrefix = first.usage.input + first.usage.cacheRead + first.usage.cacheWrite;
   }
 
   stat.byModel = [...models.values()];
+  if (readings.length > 0) {
+    stat.codexThread = {
+      session: idSet ? stat.id : '',
+      readings,
+      ...(inherited !== undefined ? { inherited } : {}),
+    };
+  }
   return stat;
 }

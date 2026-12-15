@@ -531,6 +531,25 @@ export function renderReport(r: Report): string {
   without changing the total.
 </div>`
       : '';
+  const continuedNote =
+    d.continuedThreadsMerged !== undefined || d.inheritedUnmatched !== undefined
+      ? `<div class="note">
+  <strong>Continued Codex threads are counted once.</strong>
+  A continued thread starts a new rollout at the earlier one's running total.${
+    d.continuedThreadsMerged !== undefined
+      ? ` contextbill found that total in another rollout of the same session for
+  ${num(d.continuedThreadsMerged)} thread(s) and removed the repeat —
+  <strong>${esc(usd(d.continuedUsdMerged ?? 0))}</strong> that would otherwise be counted twice.`
+      : ''
+  }${
+    d.inheritedUnmatched !== undefined
+      ? ` ${num(d.inheritedUnmatched)} thread(s) start from a rollout that is not in this corpus.
+  That earlier spend, <strong>${esc(usd(d.inheritedUnmatchedUsd ?? 0))}</strong>, stays in the total.
+  Its model and date are not recorded, so it is priced and dated as the continuing thread.`
+      : ''
+  }
+</div>`
+      : '';
   const dedupNote =
     d.rewritesCollapsed > 0 || d.sharedMessageIds > 0
       ? `<div class="note">
@@ -715,6 +734,7 @@ ${
 </div>
 
 ${mergedNote}
+${continuedNote}
 ${dedupNote}
 
 <footer>

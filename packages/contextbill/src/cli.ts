@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { aggregate, monthlyProjection, planUtilization } from './aggregate.js';
+import { aggregate, correctCorpus, monthlyProjection, planUtilization } from './aggregate.js';
 import { cacheWriteMultiplier, priceAll, usd } from './cost.js';
 import {
   bindingWindow,
@@ -1087,7 +1087,7 @@ function main(): number {
   // Claude Code run keeps byte-identical --json output, and a one-row breakdown
   // of a single-agent corpus would say nothing the totals do not.
   const withSource: Report =
-    opts.source === 'claude' ? base : { ...base, bySource: summariseSources(stats, table, opts.ttl) };
+    opts.source === 'claude' ? base : { ...base, bySource: summariseSources(correctCorpus(stats).stats, table, opts.ttl) };
 
   const report: Report =
     planTable === null
@@ -1254,6 +1254,18 @@ function main(): number {
       `  ${count(dedup.crossFileMessagesMerged)} message(s) copied forward by a resumed session merged across ` +
         `${count(dedup.crossFileTranscriptsCorrected)} transcript(s) —`,
       `  ${usd(dedup.crossFileUsdMerged)} that would otherwise be counted twice`,
+    );
+  }
+  if (dedup.continuedThreadsMerged !== undefined) {
+    lines.push(
+      `  ${count(dedup.continuedThreadsMerged)} continued Codex thread(s) repeated an earlier rollout's total —`,
+      `  ${usd(dedup.continuedUsdMerged ?? 0)} that would otherwise be counted twice`,
+    );
+  }
+  if (dedup.inheritedUnmatched !== undefined) {
+    lines.push(
+      `  ${count(dedup.inheritedUnmatched)} continued Codex thread(s) start from a rollout that is not here —`,
+      `  ${usd(dedup.inheritedUnmatchedUsd ?? 0)} of the total is that earlier spend, its model and date assumed`,
     );
   }
   // NOT "(resumed sessions)". That label inverted the moment the merge above

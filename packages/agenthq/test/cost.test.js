@@ -39,3 +39,17 @@ test("usageFromMessage keeps the per-TTL split from a Claude Code usage record",
   const u = cost.usageFromMessage({ input_tokens: 3, output_tokens: 4, cache_read_input_tokens: 5, cache_creation_input_tokens: 9, cache_creation: { ephemeral_5m_input_tokens: 2, ephemeral_1h_input_tokens: 7 } });
   assert.deepEqual(u, { input: 3, cacheWrite: 9, cacheRead: 5, output: 4, cacheWrite5m: 2, cacheWrite1h: 7 });
 });
+
+test("a continued Codex rollout costs only what it spent itself", () => {
+  const n = (input, cached, output) => ({ input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: 0, output_tokens: output, total_tokens: input + output });
+  const at = "2026-12-13T10:00:00Z";
+  const text = [
+    { timestamp: at, type: "session_meta", payload: { session_id: "t" } },
+    { timestamp: at, type: "turn_context", payload: { model: "gpt-6.2-sol" } },
+    // The counter starts at 30M inherited tokens; this request is the last 1,000 in, 10 out.
+    { timestamp: at, type: "event_msg", payload: { type: "token_count", info: { total_token_usage: n(30001000, 29000000, 40010), last_token_usage: n(1000, 0, 10) } } },
+  ].map((l) => JSON.stringify(l)).join("\n");
+  const p = cost.priceCodexRollout(text, "t");
+  assert.equal(p.usage.input, 1000);
+  assert.ok(Math.abs(p.usd - (1000 * 2 + 10 * 10) / 1e6) < 1e-12, String(p.usd));
+});
