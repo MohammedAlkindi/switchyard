@@ -7,13 +7,13 @@
     <title>Terms of Service | Switchyard</title>
     <meta
       name="description"
-      content="Terms of service and licensing for Switchyard, a local-first multi-agent development platform."
+      content="Terms and license for Switchyard, a set of local tools for running several coding agents on one repository."
     />
     <link rel="canonical" href="https://switchyardhq.vercel.app/terms.html" />
     <meta property="og:title" content="Terms of Service | Switchyard" />
     <meta
       property="og:description"
-      content="Terms of service and licensing for Switchyard, a local-first multi-agent development platform."
+      content="Terms and license for Switchyard, a set of local tools for running several coding agents on one repository."
     />
     <meta property="og:url" content="https://switchyardhq.vercel.app/terms.html" />
     <meta property="og:type" content="website" />
@@ -62,15 +62,15 @@
       <main class="legal-shell" id="main" tabindex="-1">
         <h1>Terms of Service</h1>
         <div class="legal-meta">
-          <span>Effective Date: November 7, 2026</span> · 
-          <span>Version: 1.0.0</span> · 
+          <span>Last updated: December 14, 2026</span> · 
+          <span>Version: 1.1.0</span> · 
           <span>MIT Licensed Software</span>
         </div>
 
         <article class="legal-content">
           <h2>1. Agreement to Terms</h2>
           <p>
-            By installing, downloading, executing, or using Switchyard (including the CLI utilities <code>fleet</code>, <code>contextbill</code>, the local gateway, and related web viewers), you agree to be bound by these Terms of Service and the accompanying MIT License.
+            By installing, downloading, executing, or using Switchyard (including the <code>fleet</code> and <code>contextbill</code> command-line tools, AgentHQ, and the review viewer on this website), you agree to be bound by these Terms of Service and the accompanying MIT License.
           </p>
 
           <h2>2. Open Source License (MIT)</h2>
@@ -86,12 +86,12 @@
 
           <h2>3. Autonomous Agent Operation & User Responsibility</h2>
           <p>
-            Switchyard provides orchestration, Git worktree isolation, collision checking, and local proxying for autonomous coding agents (such as Claude Code, Cursor, Codex, or custom LLM agent harnesses). You acknowledge and agree that:
+            Switchyard provides separate Git worktrees, conflict checks, cost estimates, and a view of session activity for coding agents that you run yourself (such as Claude Code, Cursor, or Codex). You acknowledge and agree that:
           </p>
           <ul>
             <li><strong>Agent Authority:</strong> You are solely responsible for configuring, authorizing, supervising, and managing the code modification permissions granted to AI agents running inside Switchyard-managed worktrees.</li>
             <li><strong>Merge Gates:</strong> While Switchyard provides collision detection (<code>fleet check</code>) and validation checks (<code>fleet validate</code>), you maintain ultimate responsibility for reviewing and verifying any code merged into your main production branches.</li>
-            <li><strong>API Consumption & Billing:</strong> You are responsible for all token consumption and associated fees incurred through your designated upstream LLM providers (e.g. Anthropic, OpenAI, Google Cloud). Contextbill calculations provide estimation and observability based on published pricing models, but actual billing is determined solely by your respective provider accounts.</li>
+            <li><strong>API Consumption & Billing:</strong> You are responsible for all token consumption and associated fees incurred through your designated upstream LLM providers (e.g. Anthropic or OpenAI). ContextBill estimates costs from published prices, but actual billing is determined solely by your respective provider accounts.</li>
           </ul>
 
           <h2>4. No Telemetry or Service Warranty</h2>
@@ -106,7 +106,7 @@
 
           <h2>6. Third-Party Model Providers</h2>
           <p>
-            When routing API traffic through the local Fleet Gateway, you agree to comply with all acceptable use policies, safety requirements, and terms of service established by the respective model providers whose APIs you access.
+            The coding agents you use with Switchyard connect to model providers under your own accounts. You are responsible for following those providers' acceptable use policies, safety requirements, and terms of service. The same applies if you run the experimental gateway from source.
           </p>
 
           <h2>7. Updates & Inquiries</h2>
@@ -118,7 +118,7 @@
 
       <footer class="footer">
         <a class="brand" href="/">Switchyard</a>
-        <p>100% Local-first. Zero telemetry. Deliberate integration.</p>
+        <p>Local tools for running several coding agents on one repository.</p>
         <div class="footer-links">
           <a href="docs.html">Documentation</a>
           <a href="review.html">Review</a>
