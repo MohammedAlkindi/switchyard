@@ -56,8 +56,8 @@ this package.
   too, and an include is approved together with a hash of the file it names.
   These keys cannot all be neutralised by overriding them, because their names
   are open-ended, so fleet refuses and names the keys. `fleet doctor` and
-  `fleet trust` still run, so you can see and settle it; shell completion and
-  the gateway's path lookup also skip the check and run no other git command.
+  `fleet trust` still run, so you can see and settle it; shell completion also
+  skips the check and runs no other git command.
   `fleet merge` checks again after the `validate` and `preMerge` commands have
   run.
 - Fleet refuses to run git inside an agent worktree whose `.git` is not the
@@ -72,9 +72,8 @@ this package.
   key git adds later, a remote URL repointed at another ordinary server, or a
   process that rewrites the config between the check and the git command.
 - Fleet no longer writes through links in `.fleet/`. The state file, the undo
-  record, the gateway token and `.env.fleet` were written to fixed names that
-  any agent could replace with a symlink or hard link, so the next write
-  overwrote the file it pointed at, and for the token put the token in it.
+  record were written to fixed names that any agent could replace with a
+  symlink or hard link, so the next write overwrote the file it pointed at.
   They are now written to a new, unpredictably named file and renamed into
   place. Writes, the lock and the `fleet doctor --fix` sweep of leftover
   directories refuse when `.fleet` or `.fleet/worktrees` is a link to
@@ -124,32 +123,37 @@ this package.
   prompt-injection channel; it does not judge whether a name is hostile.
 - `simple-git` 3.36 to 4.3.0, which clears the advisories `npm audit` reported
   against the runtime dependencies.
-- The gateway requires a random per-start bearer token on every route, sends no
-  CORS headers, checks the Host header, caps request bodies and applies its
-  rate limit and audit log. `fleet gateway` writes the token to
-  `.fleet/gateway-token`, and `fleet spawn --gateway` points `.env.fleet` at it.
 
 ### Fixed
 
+- **Data loss on Windows:** `remove`, `clean` and `merge` deleted the contents
+  of folders reached through a junction inside a worktree, such as a package
+  linked with `npm link`. Links are now removed without following them.
+- **Lost commits:** `remove`, `clean` and `merge` dropped commits made on a
+  detached HEAD. `remove` and `merge` now refuse and `clean` keeps the agent;
+  `remove --force` still discards them.
+- `undo` refuses when it would overwrite a file recreated since the merge, or
+  when the agent name is in use again, and restores a worktree deleted by hand.
+- `merge` refuses to overwrite an ignored or untracked file that the branch
+  adds with different content, such as a local `.env`.
+- `merge` and `sync` refuse when the worktree is not on `fleet/<name>`, and
+  `merge` refuses when the branch moves while `validate` or `preMerge` runs.
+- `check` simulates every pair of agents instead of only those that changed a
+  file of the same name. It missed renames, a file against a folder, different
+  or deleted base branches, and agents that had switched branch.
+- `check` compares non-ASCII file names correctly, and reports names that
+  differ only in case when `core.ignoreCase` is set.
+- `check --lines` no longer depends on the user's git diff settings.
+- A worktree in use on Windows no longer stops `clean` halfway or makes a
+  successful `merge` exit 1. The agent is kept and the next `clean` finishes.
+- `list` and `check` name worktrees fleet did not create as not checked;
+  `check --json` lists them in `uncheckedWorktrees`.
+- `spawn` explains a repository with no commits.
 - The CLI no longer imports `typescript` at startup. It is a devDependency, so
   an installed CLI would have crashed on every command, `--version` included, with
   `ERR_MODULE_NOT_FOUND`. It is now loaded on first TS/JS semantic check, with
   a clear error if it is missing. A packaging test fails if `dist/` statically
   imports anything outside the runtime dependencies.
-
-### CortexAI gateway (`packages/cortexai`, not published)
-
-- `POST /v1/chat/completions` accepts `"stream": true` and returns OpenAI-style
-  server-sent events, ending with `data: [DONE]`. Usage is billed once the
-  stream finishes.
-- Streaming honours `stream_options.include_usage`: chunks carry
-  `usage: null` and a final chunk with empty `choices` carries the totals.
-  A mid-stream error ends with `finish_reason: "error"`, and partial output
-  is billed once on error or client disconnect instead of not at all.
-- Local model support (`torch`, `transformers`) is probed on first use instead
-  of at import time, so importing the package no longer loads them. This also
-  fixes the transformers check in `AICore`, which read a value that stayed
-  `False`.
 
 ### Website
 
