@@ -21,7 +21,9 @@ beforeAll(async () => {
   } finally {
     log.mockRestore();
   }
-});
+  // Three agents, five commits and three validate runs: over 20 s on a slow
+  // Windows machine, against the suite's 30 s default.
+}, 120_000);
 describe("browser review uses actual fleet evidence", () => {
   it("holds real committed conflicts even when one agent passed validation", () => {
     const api = report.agents.find((a) => a.name === "api")!;
