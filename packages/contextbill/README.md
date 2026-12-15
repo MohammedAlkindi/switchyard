@@ -131,7 +131,8 @@ separate reading date per vendor, and every OpenAI entry repeats its own source 
 and reading date; a test fails if one does not.
 
 **Only the models Codex rollouts actually name are priced**, which today means
-`gpt-5.6-sol` and `gpt-5.6-terra`. `gpt-5.5` is deliberately left out: OpenAI charges
+`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6.1-sol`, `gpt-6.2-sol`,
+`gpt-6.2-astra` and `gpt-6.3-astra`. `gpt-5.5` is deliberately left out: OpenAI charges
 a cache-write premium on GPT-5.6 and later and none before it, and the cache-write
 multiplier in `prices.json` is one global value with no per-model override, so pricing
 `gpt-5.5` would assert a premium nobody charges and nothing would fail. Left out, its
