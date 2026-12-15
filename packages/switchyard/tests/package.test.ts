@@ -39,6 +39,22 @@ describe('published package contents', () => {
     expect(packedFiles()).toContain('skills/switchyard/SKILL.md');
   });
 
+  it('ships a README and a LICENSE, with the README following the root one', () => {
+    const files = packedFiles();
+    expect(files).toContain('README.md');
+    expect(files).toContain('LICENSE');
+    const read = (p: string) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+    const root = path.join(ROOT, '..', '..');
+    // npm resolves relative links against this package's folder, where docs/
+    // and assets/ do not exist, so the copy points at GitHub instead.
+    const repoUrl = 'https://github.com/MohammedAlkindi/switchyard';
+    const expected = read(path.join(root, 'README.md'))
+      .replace(/\]\((?!https?:|#|mailto:)([^)]+)\)/g, `](${repoUrl}/blob/main/$1)`)
+      .replace(/src="(?!https?:)([^"]+)"/g, `src="${repoUrl}/raw/main/$1"`);
+    expect(read(path.join(ROOT, 'README.md'))).toBe(expected);
+    expect(read(path.join(ROOT, 'LICENSE'))).toBe(read(path.join(root, 'LICENSE')));
+  });
+
   it('ships the compiled CLI and the config schema', () => {
     const files = packedFiles();
     expect(files).toContain('dist/cli.js');
