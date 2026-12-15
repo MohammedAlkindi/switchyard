@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildCheckReport, check, collectCheck } from '../src/commands/check.js';
 import { spawn } from '../src/commands/spawn.js';
+import { gitAt } from '../src/lib/git.js';
 import { commitFile, makeTempRepo, worktreePath } from './helpers.js';
 import type { TempRepo } from './helpers.js';
 
@@ -367,5 +368,133 @@ describe('agentFiles (per-agent touched-file counts)', () => {
   it('is empty for an empty fleet', async () => {
     const result = await collectCheck({ cwd: repo.root });
     expect(result.agentFiles).toEqual({});
+  });
+});
+
+describe('conflicts a filename match misses (merge-tree mode)', () => {
+  const TWENTY = Array.from({ length: 20 }, (_, i) => `${i + 1}`).join('\n') + '\n';
+  const line5 = (text: string): string => TWENTY.replace('\n5\n', `\n${text}\n`);
+  const alice = (): string => worktreePath(repo.root, 'alice');
+  const bob = (): string => worktreePath(repo.root, 'bob');
+
+  async function seedAndSpawn(): Promise<void> {
+    await commitFile(repo.root, 'a.txt', TWENTY, 'chore: seed');
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+  }
+
+  async function commitAll(dir: string, message: string): Promise<void> {
+    await gitAt(dir).raw(['add', '-A']);
+    await gitAt(dir).raw(['commit', '-q', '-m', message]);
+  }
+
+  it('reports a conflict in a non-ASCII filename (committed on both sides)', async () => {
+    await commitFile(repo.root, 'café.txt', 'base\n', 'chore: seed');
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    await commitFile(alice(), 'café.txt', 'from-a\n', 'feat: a');
+    await commitFile(bob(), 'café.txt', 'from-b\n', 'feat: b');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([
+      { file: 'café.txt', agents: ['alice', 'bob'], verdict: 'conflicts' },
+    ]);
+  });
+
+  it('reports a rename against an edit of the same lines', async () => {
+    await seedAndSpawn();
+    await gitAt(alice()).raw(['mv', 'a.txt', 'renamed.txt']);
+    writeFileSync(path.join(alice(), 'renamed.txt'), line5('A5'));
+    await commitAll(alice(), 'feat: rename and edit');
+    await commitFile(bob(), 'a.txt', line5('B5'), 'feat: edit');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions.length).toBeGreaterThan(0);
+    expect(result.collisions.every((c) => c.verdict === 'conflicts')).toBe(true);
+    expect(result.collisions[0]?.agents).toEqual(['alice', 'bob']);
+  });
+
+  it('reports a rename/rename conflict', async () => {
+    await seedAndSpawn();
+    await gitAt(alice()).raw(['mv', 'a.txt', 'x.txt']);
+    await commitAll(alice(), 'feat: to x');
+    await gitAt(bob()).raw(['mv', 'a.txt', 'y.txt']);
+    await commitAll(bob(), 'feat: to y');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions.length).toBeGreaterThan(0);
+  });
+
+  it('reports a file against a directory of the same name', async () => {
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    await commitFile(alice(), 'lib', 'a file\n', 'feat: lib file');
+    await commitFile(bob(), 'lib/util.js', 'x\n', 'feat: lib dir');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions.length).toBeGreaterThan(0);
+  });
+
+  it('still reports the conflict after an agent base branch is deleted', async () => {
+    await commitFile(repo.root, 'a.txt', TWENTY, 'chore: seed');
+    await repo.git.raw(['branch', 'feature']);
+    await spawn('alice', { cwd: repo.root, from: 'feature' });
+    await spawn('bob', { cwd: repo.root });
+    await commitFile(alice(), 'a.txt', line5('A5'), 'feat: a');
+    await commitFile(bob(), 'a.txt', line5('B5'), 'feat: b');
+    await repo.git.raw(['branch', '-D', 'feature']);
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([
+      { file: 'a.txt', agents: ['alice', 'bob'], verdict: 'conflicts' },
+    ]);
+  });
+
+  it('follows an agent that switched branch inside its worktree', async () => {
+    await seedAndSpawn();
+    await gitAt(alice()).raw(['switch', '-c', 'feature/thing']);
+    await commitFile(alice(), 'a.txt', line5('A5'), 'feat: a');
+    await commitFile(bob(), 'a.txt', line5('B5'), 'feat: b');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([
+      { file: 'a.txt', agents: ['alice', 'bob'], verdict: 'conflicts' },
+    ]);
+  });
+
+  it('follows an agent that renamed its branch', async () => {
+    await seedAndSpawn();
+    await commitFile(alice(), 'a.txt', line5('A5'), 'feat: a');
+    await gitAt(alice()).raw(['branch', '-m', 'better-name']);
+    await commitFile(bob(), 'a.txt', line5('B5'), 'feat: b');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([
+      { file: 'a.txt', agents: ['alice', 'bob'], verdict: 'conflicts' },
+    ]);
+  });
+
+  it('reports a conflict carried in by a different base branch', async () => {
+    await commitFile(repo.root, 'a.txt', TWENTY, 'chore: seed');
+    await repo.git.raw(['switch', '-c', 'dev']);
+    await commitFile(repo.root, 'a.txt', line5('dev5'), 'feat: dev');
+    await repo.git.raw(['switch', 'main']);
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root, from: 'dev' });
+    await commitFile(alice(), 'a.txt', line5('A5'), 'feat: a');
+    await commitFile(bob(), 'other.txt', 'x\n', 'feat: unrelated');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([
+      { file: 'a.txt', agents: ['alice', 'bob'], verdict: 'conflicts' },
+    ]);
   });
 });

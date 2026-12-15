@@ -6,9 +6,11 @@ import {
   changedFilesVsBase,
   getMainRepoRoot,
   gitAt,
+  revParseOid,
   supportsMergeTree,
   uncommittedFiles,
 } from '../lib/git.js';
+import { readWorktreeHead } from '../lib/head.js';
 import { formatRanges, parseUnifiedDiff, rangesOverlap } from '../lib/lines.js';
 import type { FileRanges } from '../lib/lines.js';
 import { predictMergeConflicts } from '../lib/mergetree.js';
@@ -89,6 +91,12 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
   // all when a branch is missing — both fail closed rather than silently clean.
   const uncommittedByAgent = new Map<string, Set<string>>();
   const unsimulatable = new Set<string>();
+  // Agents whose base branch is gone: their file list is diffed against the
+  // current branch instead, so shared files fail closed.
+  const baseMissing = new Set<string>();
+  // The commit each agent's work is on: its branch, or the worktree HEAD
+  // when the agent switched or renamed branches inside its worktree.
+  const refByAgent = new Map<string, string>();
   const agentFiles: Record<string, number> = {};
   // Line ranges exist to intersect agents against each other; with fewer than
   // two there is nothing to intersect, so skip the diff parsing.
@@ -97,17 +105,19 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
   for (const record of agents) {
     const files = new Set<string>();
     const uncommitted = new Set<string>();
-    if (
-      (await branchExists(git, record.branch)) &&
-      (await branchExists(git, record.baseBranch))
-    ) {
-      for (const f of await changedFilesVsBase(git, record.baseBranch, record.branch)) {
-        files.add(f);
+    const abs = worktreeAbsPath(repoRoot, record);
+    const ref = await agentRef(git, record, abs);
+    if (ref) {
+      refByAgent.set(record.name, ref);
+      let base = record.baseBranch;
+      if (!(await branchExists(git, base))) {
+        baseMissing.add(record.name);
+        base = 'HEAD';
       }
+      for (const f of await changedFilesVsBase(git, base, ref)) files.add(f);
     } else {
       unsimulatable.add(record.name);
     }
-    const abs = worktreeAbsPath(repoRoot, record);
     if (existsSync(abs)) {
       for (const f of await uncommittedFiles(abs)) {
         files.add(f.path);
@@ -122,7 +132,7 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
       agentsByFile.set(file, touchers);
     }
     if (needRanges) {
-      const ranges = await collectAgentRanges(git, repoRoot, record, files);
+      const ranges = await collectAgentRanges(git, repoRoot, record, files, ref);
       for (const [file, fileRanges] of ranges) {
         const perAgent = rangesByFile.get(file) ?? new Map<string, FileRanges>();
         perAgent.set(record.name, fileRanges);
@@ -147,35 +157,41 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
     .map(([file, names]) => ({ file, agents: [...names].sort() }))
     .sort((a, b) => a.file.localeCompare(b.file));
 
-  // Merge simulation: every unordered pair of agents sharing a file gets a real
-  // in-memory three-way merge, and each shared file inherits the strongest
-  // verdict across the pairs that touch it (conflicts > uncommitted > clean).
+  // Merge simulation: every unordered pair of agents gets a real in-memory
+  // three-way merge, whether or not their changed-file lists share a name.
+  // Renames, file/directory clashes and different base branches conflict
+  // without a shared name, so whatever git reports is a collision. Each shared
+  // file inherits the strongest verdict (conflicts > uncommitted > clean).
   let working: Collision[] = multiAgent;
   let cleanMerges: Collision[] | undefined;
-  if (useMergeTree && multiAgent.length > 0) {
-    const byName = new Map(agents.map((a) => [a.name, a]));
-    const pairKeys = new Set<string>();
-    for (const { agents: names } of multiAgent) {
-      for (let i = 0; i < names.length; i += 1) {
-        for (let j = i + 1; j < names.length; j += 1) {
-          pairKeys.add(`${names[i]}\n${names[j]}`);
+  if (useMergeTree) {
+    const conflictedBy = new Map<string, Set<string>>();
+    for (let i = 0; i < agents.length; i += 1) {
+      for (let j = i + 1; j < agents.length; j += 1) {
+        const a = agents[i];
+        const b = agents[j];
+        const refA = a && refByAgent.get(a.name);
+        const refB = b && refByAgent.get(b.name);
+        if (!a || !b || !refA || !refB) continue;
+        const res = await predictMergeConflicts(git, refA, refB);
+        for (const f of res.conflictedFiles) {
+          const names = conflictedBy.get(f) ?? new Set<string>();
+          names.add(a.name).add(b.name);
+          conflictedBy.set(f, names);
         }
       }
-    }
-    const conflicted = new Set<string>();
-    for (const key of pairKeys) {
-      const [a, b] = key.split('\n').map((n) => byName.get(n));
-      if (!a || !b || unsimulatable.has(a.name) || unsimulatable.has(b.name)) continue;
-      const res = await predictMergeConflicts(git, a.branch, b.branch);
-      for (const f of res.conflictedFiles) conflicted.add(f);
     }
     const verdicted: Collision[] = [];
     cleanMerges = [];
     for (const c of multiAgent) {
-      if (conflicted.has(c.file)) {
-        verdicted.push({ ...c, verdict: 'conflicts' });
+      const conflictAgents = conflictedBy.get(c.file);
+      if (conflictAgents) {
+        const names = [...new Set([...c.agents, ...conflictAgents])].sort();
+        verdicted.push({ file: c.file, agents: names, verdict: 'conflicts' });
       } else if (
-        c.agents.some((n) => unsimulatable.has(n) || uncommittedByAgent.get(n)?.has(c.file))
+        c.agents.some(
+          (n) => unsimulatable.has(n) || baseMissing.has(n) || uncommittedByAgent.get(n)?.has(c.file),
+        )
       ) {
         // Simulation can't see uncommitted work or missing branches: fail closed.
         verdicted.push({ ...c, verdict: 'uncommitted' });
@@ -183,9 +199,12 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
         cleanMerges.push(c);
       }
     }
+    const listed = new Set(multiAgent.map((c) => c.file));
+    for (const [file, names] of conflictedBy) {
+      if (!listed.has(file)) verdicted.push({ file, agents: [...names].sort(), verdict: 'conflicts' });
+    }
+    verdicted.sort((a, b) => a.file.localeCompare(b.file));
     working = verdicted;
-  } else if (useMergeTree) {
-    cleanMerges = [];
   }
 
   /** Overlapping edited ranges for one file, or undefined when disjoint. */
@@ -366,21 +385,20 @@ async function collectAgentRanges(
   repoRoot: string,
   record: AgentRecord,
   files: Set<string>,
+  ref: string | null,
 ): Promise<Map<string, FileRanges>> {
   const abs = worktreeAbsPath(repoRoot, record);
   const worktreeExists = existsSync(abs);
-  const branchesExist =
-    (await branchExists(git, record.branch)) && (await branchExists(git, record.baseBranch));
 
-  if (!branchesExist) {
+  if (!ref || !(await branchExists(git, record.baseBranch))) {
     // No merge base to anchor line numbers to — fall back to whole-file.
     return new Map([...files].map((f) => [f, 'whole' as const]));
   }
 
-  const mergeBase = (await git.raw(['merge-base', record.baseBranch, record.branch])).trim();
+  const mergeBase = (await git.raw(['merge-base', record.baseBranch, ref])).trim();
   const diffText = worktreeExists
     ? await gitAt(abs).raw(['diff', '-U0', '--no-color', mergeBase])
-    : await git.raw(['diff', '-U0', '--no-color', mergeBase, record.branch]);
+    : await git.raw(['diff', '-U0', '--no-color', mergeBase, ref]);
   const ranges = parseUnifiedDiff(diffText);
 
   if (worktreeExists) {
@@ -391,4 +409,20 @@ async function collectAgentRanges(
     }
   }
   return ranges;
+}
+
+/**
+ * The commit an agent's work is on. Normally its branch; but an agent runs its
+ * own git, and may have switched or renamed branches, or committed on a
+ * detached HEAD. Then the worktree HEAD holds the work and the recorded branch
+ * would hide it. Null when neither resolves.
+ */
+async function agentRef(git: SimpleGit, record: AgentRecord, abs: string): Promise<string | null> {
+  const tip = await revParseOid(git, record.branch);
+  const head = await readWorktreeHead(abs);
+  if (head && head.branch !== record.branch) {
+    const moved = head.branch !== null || head.unreachable > 0 || !tip;
+    if (moved) return head.oid;
+  }
+  return tip ? record.branch : null;
 }
