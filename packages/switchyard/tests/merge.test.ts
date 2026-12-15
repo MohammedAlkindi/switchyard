@@ -347,3 +347,28 @@ describe('fleet merge validation gate', () => {
     expect(readState(repo.root).agents['alice']?.validation).toBeUndefined();
   });
 });
+
+describe('fleet merge gates the commit it merges', () => {
+  it('refuses when the agent branch moves while the preMerge hook runs', async () => {
+    // The hook stands in for an agent that commits while the gates run.
+    const script = path.join(repo.root, 'late-commit.cjs');
+    writeFileSync(
+      script,
+      [
+        "const { execFileSync } = require('child_process');",
+        "require('fs').writeFileSync('late.txt', 'unvalidated\\n');",
+        "execFileSync('git', ['add', 'late.txt']);",
+        "execFileSync('git', ['commit', '-q', '-m', 'feat: late']);",
+      ].join('\n'),
+    );
+    writeFileSync(path.join(repo.root, '.fleetrc.json'), JSON.stringify({ preMerge: `node ${script}` }));
+    await spawn('alice', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
+    const mainBefore = await revParseOid(gitAt(repo.root), 'main');
+
+    await expect(merge('alice', { cwd: repo.root })).rejects.toThrow(/moved while/);
+
+    expect(await revParseOid(gitAt(repo.root), 'main')).toBe(mainBefore);
+    expect(existsSync(path.join(repo.root, 'late.txt'))).toBe(false);
+  });
+});

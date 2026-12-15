@@ -150,6 +150,10 @@ async function mergeLocked(
     }
   }
 
+  // The commit the gates below judge. Anything committed after this, other than
+  // by the validate command itself, has passed no gate.
+  let gatedTip = await revParseOid(git, record.branch);
+
   // Validation gate: with a `validate` command configured, the agent's tip
   // must pass it here, now. A pass recorded in .fleet/state.json is never
   // enough to merge: every agent worktree can write that file, so a recorded
@@ -180,6 +184,7 @@ async function mergeLocked(
     await assertValidationResultClean(name, hookDir);
     // Re-resolve in case the command itself committed (e.g. an autofixer).
     const certified = (await revParseOid(git, record.branch)) ?? tip;
+    gatedTip = certified;
     record.validation = {
       commit: certified,
       ok: exitCode === 0,
@@ -221,6 +226,13 @@ async function mergeLocked(
   if (!headBefore || !branchTip) {
     throw new FleetError(
       'Could not resolve HEAD or the agent branch; refusing to merge without undo state.',
+    );
+  }
+  if (branchTip !== gatedTip) {
+    throw new FleetError(
+      `Refusing to merge "${name}": ${record.branch} moved while the merge gates ran ` +
+        `(${(gatedTip ?? 'none').slice(0, 12)} -> ${branchTip.slice(0, 12)}).\n` +
+        `The new commits passed no gate. Re-run the merge. ${into} is unchanged.`,
     );
   }
   // The validate and preMerge commands just ran agent-written code in the
