@@ -1432,8 +1432,9 @@ dialog { background:var(--panel); border-color:var(--line); }
   align-items: center;
   gap: 6px;
   font: 500 11px var(--mono);
-  color: var(--spot);
-  background: var(--spot-bg);
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 999px;
   padding: 4px 10px;
   margin-bottom: 18px;
@@ -1563,6 +1564,9 @@ dialog { background:var(--panel); border-color:var(--line); }
   margin-top: 36px;
 }
 .arch-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 16px;
@@ -1583,7 +1587,7 @@ dialog { background:var(--panel); border-color:var(--line); }
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
-.arch-col h4 {
+.arch-col h3 {
   font: 600 15px var(--sans);
   margin: 0;
   color: var(--ink);
@@ -1921,6 +1925,16 @@ dialog { background:var(--panel); border-color:var(--line); }
     width: 100%;
     justify-content: flex-start;
   }
+}
+
+/* Tables drawn with box characters: the bundled mono font has none, so use system fonts. */
+.docs-section .code-block code.box-output,
+.terminal-code-wrap code.box-output {
+  font-family: Consolas, Menlo, "DejaVu Sans Mono", "Liberation Mono", monospace;
+  white-space: pre;
+}
+pre:has(code.box-output) {
+  overflow-x: auto;
 }
 
 /* Docs page: section spacing, readable command tables, and a short topic list on phones. */
