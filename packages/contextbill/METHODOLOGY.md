@@ -214,6 +214,8 @@ cost = input      / 1e6 * inputRate
 `2.0` at one hour. Both are properties of the table, not constants in the code. A model
 entry may carry its own `cacheReadMultiplier`, which wins over the table's: Opus 5.5 and
 Sonnet 5.5 bill cache hits at `0.05`.
+Likewise a model's own `cacheWriteMultiplier` covers every cache write it made, at any TTL;
+every OpenAI entry has one.
 
 The table carries a **`dated`** field and a **`source`**, both cited in every report
 footer, and a test fails once the table is more than 60 days old. A stale rate makes the
@@ -450,27 +452,41 @@ rate". The rates below were read from OpenAI's own published pages, and every en
 repeats its source URL and reading date in its `note`; `prices.test.ts` fails if one
 does not.
 
-**Only the models Codex rollouts actually name are priced.** The rollouts under
-`~/.codex/sessions`, read on 2026-09-07 and again on 2026-12-14, name `gpt-5.6-sol`,
-`gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6.1-sol`, `gpt-6.2-sol`, `gpt-6.2-astra` and
-`gpt-6.3-astra`, all priced, and `gpt-5.5`, which is not (below). Pricing the rest of the
-catalogue would carry unverifiable claims forever for usage nobody has.
+**Only the models Codex rollouts actually name are priced.** Every `gpt-` id in the local
+rollouts, archived and compressed ones included, was listed on 2026-12-15 and has a price:
+`gpt-5.5`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6-sol`, `gpt-6-luna`,
+`gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.2-sol`, `gpt-6.2-astra` and `gpt-6.3-astra`. Pricing the
+rest of the catalogue would carry unverifiable claims forever for usage nobody has.
+
+**`codex-auto-review` has no price, and that is a refusal.** It is the hidden model that
+reviews approval requests. OpenAI publishes no token rate for it: no model page, no row on
+the API pricing page and none in the Codex credit table. The Codex rate card says those
+checks are free when signed in with a ChatGPT account, and says nothing about API-key use.
+Its tokens are counted, named above the total and left out of every dollar figure. Pricing
+it at zero would be right for one way of signing in, and a rollout does not say which was
+used.
 
 **The GPT-5.6 rates moved, so those entries are dated.** `gpt-5.6-sol` was $5/M input and
 $30/M output, $4/$20 from 2026-08-21, and $5/$30 again from 2026-12-01; `terra` and `luna`
 were cut on 2026-07-30. The dates come from archived copies of OpenAI's pricing page, linked
 in each period's `note`, and usage is priced at the rate in force on its UTC day.
 
-**`gpt-5.5` is deliberately absent, and this one really is a refusal.** OpenAI charges a
-1.25x cache-write premium on GPT-5.6 and later and **no** cache-write premium on models
-before it, while `cacheWriteMultiplier` in `prices.json` is a single global with no
-per-model override. Pricing `gpt-5.5` would therefore assert a premium OpenAI does not
-charge, silently, with nothing failing. Left out, its tokens are counted, land in
-`unpricedModelsSeen`, and are named above the total — loud and understated rather than
-quiet and overstated. `codex.test.ts` pins that the fixture corpus stays partly unpriced
-for this reason. Fixing it means giving a model entry its own optional cache-write
-multiplier. The read-side equivalent already exists: Fable and Mythos 5.1 and 5.2 bill
-cache hits at 0.025x and carry their own `cacheReadMultiplier`.
+The GPT-5.5 and GPT-6 rates did not move. 66 archived copies of the pricing page, from
+2026-04-24 to 2026-12-14, show each of them at one rate from the first copy that lists it.
+
+**Cache writes follow the model.** Each OpenAI entry carries its own `cacheWriteMultiplier`:
+1.25x input from GPT-5.6 on, and 1x on `gpt-5.5`, where OpenAI charges nothing extra and a
+written token bills as ordinary input. `--cache-ttl` describes Anthropic's tiers and never
+reaches an OpenAI model. OpenAI also sells a 12-hour cache lifetime at 2.5x, and a rollout
+does not say which was used. The effect so far is zero: `cache_write_input_tokens` read 0 on
+all 10,935 local `token_count` events checked on 2026-12-15.
+
+**Fast mode is priced at OpenAI's Fast rates**: 2x standard, or 2.5x on `gpt-5.5`. A rollout
+records the service tier a session asked for (`thread_settings_applied`, `priority` or
+`fast`), and every request after that line is priced at it. OpenAI can serve such a request
+at standard speed and price, and a rollout would not show it, so this part of a total can be
+too high. The report states how many turns it covers and how much it added. A rollout with
+no such line is priced as standard.
 
 Three further things were checked by arithmetic over the records rather than assumed,
 because getting any of them backwards changes the bill silently:
@@ -497,10 +513,14 @@ are not recorded, so it is priced at the standard rate as the continuing thread,
 report states the amount. Two threads continued from different points of one missing
 rollout still count the shared part twice.
 
-One known mismatch, recorded rather than fixed: **`--cache-ttl=1h` is meaningless for
-OpenAI** and would apply Anthropic's 2x to an OpenAI cache write, which nobody charges.
-The dollar effect so far is exactly zero: `cache_write_input_tokens` read 0 on every local
-`token_count` event that carried it.
+**The totals were checked against a second implementation.** On 2026-12-15 a separate Python
+script, with its own copy of OpenAI's rates and decimal arithmetic, priced the same frozen
+252 rollouts request by request. It shares no code with contextbill, which works from counter
+differences. The totals agreed to less than a millionth of a dollar, every model row had the
+same turns and dollars, and the token totals were equal. The check found one error on the
+way: a rollout that opens by restating its parent's final counter was not recognised as
+continued, so its history was counted twice. `codex-fast.test.ts`
+also holds every published OpenAI rate, typed from the page, against what the pricer returns.
 
 Passing `--source` makes the CLI print a per-source table, so the split between vendors
 is visible at the point the total is read. Adding Codex never changes what the Claude
@@ -655,7 +675,7 @@ transcript harder.
   flag: a false negative is cheap there, a false positive hides a real finding.
 - **Bedrock and Vertex pricing.** Partner-operated, priced separately, not modelled.
 - **What an unpriced Codex model cost.** `prices.json` prices only the Codex
-  models listed above. Tokens from any other, `gpt-5.5` included, are counted and named,
+  models listed above. Tokens from any other, `codex-auto-review` included, are counted and named,
   and kept out of every dollar figure.
 - **Anything deleted.** Only transcripts still on disk are read.
 

@@ -131,13 +131,15 @@ Code turn is priced from a published Anthropic one. `datedByProvider` carries a
 separate reading date per vendor, and every OpenAI entry repeats its own source URL
 and reading date; a test fails if one does not.
 
-**Only the models Codex rollouts actually name are priced**, which today means
-`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6.1-sol`, `gpt-6.2-sol`,
-`gpt-6.2-astra` and `gpt-6.3-astra`. `gpt-5.5` is deliberately left out: OpenAI charges
-a cache-write premium on GPT-5.6 and later and none before it, and the cache-write
-multiplier in `prices.json` is one global value with no per-model override, so pricing
-`gpt-5.5` would assert a premium nobody charges and nothing would fail. Left out, its
-tokens are counted, named in `unpriced models`, and kept out of every dollar figure.
+**Only the models Codex rollouts actually name are priced**: `gpt-5.5`, `gpt-5.6-sol`,
+`gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-6-sol`, `gpt-6-luna`, `gpt-6-astra`, `gpt-6.1-sol`,
+`gpt-6.2-sol`, `gpt-6.2-astra` and `gpt-6.3-astra`. `codex-auto-review`, the model that reviews
+approval requests, is left out because OpenAI publishes no token rate for it. Its tokens are
+counted, named in `unpriced models`, and kept out of every dollar figure.
+
+**Codex Fast mode is priced at OpenAI's Fast rates**, 2x standard or 2.5x on `gpt-5.5`. The log
+records the tier a session asked for, not the one each request was served at, so the report
+says how many turns that covers and how much it added.
 
 With `--source` given the CLI prints a per-source table, so you can always see which
 part of the corpus a dollar figure covers. Adding Codex never changes what your Claude

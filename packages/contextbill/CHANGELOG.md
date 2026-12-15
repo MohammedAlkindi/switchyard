@@ -41,11 +41,22 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
   closed sessions, and rollouts Codex has compressed to `.jsonl.zst`. Both were skipped without
   a message. Compressed rollouts need Node 22.15 or later; on an older Node each is listed as
   unreadable. `--codex-root` reads only the folder it names.
+- Codex requests in sessions that asked for Fast mode are priced at OpenAI's Fast rates, 2x
+  standard or 2.5x on `gpt-5.5`. They were priced at the standard rates. The terminal and HTML
+  report say how many turns that covers and how much it added, because the log records the
+  tier requested and not the one served.
+- `--cache-ttl` no longer changes the price of an OpenAI cache write. Each OpenAI model carries
+  its own cache-write multiplier (`ModelPrice.cacheWriteMultiplier`).
+- A Codex rollout that opens by restating its parent's final counter is recognised as a
+  continued thread.
 - The startup-prefix figure uses the model's own cache-hit rate. It was too high for models
   that bill cache hits below 0.1x input. Totals are unchanged.
 
 ### Added
 
+- Prices for `gpt-5.5`, `gpt-6-sol`, `gpt-6-luna` and `gpt-6-astra`, read from
+  https://developers.openai.com/api/docs/pricing on 2026-12-15. `codex-auto-review` stays
+  unpriced: OpenAI publishes no token rate for it.
 - Prices for `gpt-5.6-luna`, `gpt-6.1-sol`, `gpt-6.2-sol`, `gpt-6.2-astra` and
   `gpt-6.3-astra`, read from https://developers.openai.com/api/docs/pricing on 2026-12-14.
 - `--plan ultra`, at $200 a month. Anthropic renamed Max 20x to Ultra; `--plan max20` still

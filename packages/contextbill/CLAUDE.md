@@ -69,13 +69,16 @@ claimed.
   last read 2026-12-14 — so the per-vendor `datedByProvider` is the field that matters and the
   top-level `dated` cannot describe both. Every OpenAI entry repeats its own source URL
   and reading date in its `note`, and `prices.test.ts` fails if one does not.
-  `gpt-5.5` is deliberately **absent** and must stay absent until `cost.ts` learns a
-  per-model cache-WRITE multiplier (OpenAI charges no cache-write premium before GPT-5.6,
-  and `cacheWriteMultiplier` is one global). `cost.ts` does support a per-model
-  `cacheReadMultiplier` (Opus 5.5 and Sonnet 5.5 use 0.05; Fable and Mythos 5.1 and 5.2
-  use 0.025, priced since 2026-12-14). Unpriced, tokens are counted and
-  named in `unpricedModelsSeen`, and a session or model row that ran on one is marked
-  unpriced. `prices.test.ts` fails if `gpt-5.5` is priced without a write multiplier.
+  Cache billing differs per model, so an entry can carry its own `cacheReadMultiplier`
+  (Opus 5.5 and Sonnet 5.5 use 0.05; Fable and Mythos 5.1 and 5.2 use 0.025; GPT-6.1 and
+  later use 0.05) and `cacheWriteMultiplier` (every OpenAI entry: 1 on `gpt-5.5`, which has
+  no write charge, and 1.25 after it). `codex-auto-review` is deliberately **absent**:
+  OpenAI publishes no token rate for it. Unpriced, tokens are counted and named in
+  `unpricedModelsSeen`, and a session or model row that ran on one is marked unpriced.
+  `codex-fast.test.ts` checks every OpenAI rate against figures typed from the page.
+- **Codex Fast mode is priced from the tier a session asked for.** `codex-parse.ts` reads
+  `service_tier` from `thread_settings_applied`. A rollout does not record the tier served,
+  so the report states the amount. Do not drop that disclosure.
 - **Cache-write TTL is recorded per message, and priced from the record.** Current
   transcripts carry `usage.cache_creation.ephemeral_5m_input_tokens` and
   `ephemeral_1h_input_tokens`; `parse.ts` keeps them as `cacheWrite5m`/`cacheWrite1h` on
