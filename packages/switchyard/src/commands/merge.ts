@@ -16,7 +16,7 @@ import {
   updateRef,
   verifyBranch,
 } from '../lib/git.js';
-import { offAgentBranch, readWorktreeHead } from '../lib/head.js';
+import { offAgentBranch, readWorktreeHead, removeEmptyLeftover, worktreeOnDisk } from '../lib/head.js';
 import { withLock } from '../lib/lock.js';
 import { runShell } from '../lib/proc.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
@@ -305,7 +305,7 @@ async function mergeLocked(
     );
   } else {
     const abs = worktreeAbsPath(repoRoot, record);
-    const dirty = existsSync(abs) ? await uncommittedFiles(abs) : [];
+    const dirty = worktreeOnDisk(abs) ? await uncommittedFiles(abs) : [];
     if (dirty.length > 0) {
       // The merge itself succeeded; don't fail it, and never discard work.
       console.log(
@@ -315,18 +315,33 @@ async function mergeLocked(
         dim(`  commit them, or run \`fleet remove ${name} --force\` to discard; ${record.branch} kept.`),
       );
     } else {
-      if (existsSync(abs)) {
-        await removeWorktree(git, abs, false);
-      } else {
-        await pruneWorktrees(git);
+      let removed = true;
+      try {
+        if (worktreeOnDisk(abs)) {
+          await removeWorktree(git, abs, false);
+        } else {
+          await pruneWorktrees(git);
+        }
+        removeEmptyLeftover(abs);
+      } catch (err) {
+        // The merge itself succeeded; a worktree in use (Windows) must not turn
+        // that into a failure or leave the agent half-removed and forgotten.
+        removed = false;
+        const message = err instanceof Error ? err.message : String(err);
+        console.log(warn(`  worktree not removed: ${message.split('\n')[0]}`));
+        console.log(
+          dim(`  ${record.branch} kept. Close anything using ${abs}, then run \`fleet clean\`.`),
+        );
       }
-      // Safe force-delete: the branch was just merged into `into`.
-      await deleteBranch(git, record.branch, true);
-      delete state.agents[name];
-      writeState(repoRoot, state);
-      cleaned = true;
-      branchDeleted = true;
-      console.log(`  removed worktree and deleted ${record.branch}`);
+      if (removed) {
+        // Safe force-delete: the branch was just merged into `into`.
+        await deleteBranch(git, record.branch, true);
+        delete state.agents[name];
+        writeState(repoRoot, state);
+        cleaned = true;
+        branchDeleted = true;
+        console.log(`  removed worktree and deleted ${record.branch}`);
+      }
     }
   }
 

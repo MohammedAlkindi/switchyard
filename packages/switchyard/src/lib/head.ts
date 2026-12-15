@@ -1,5 +1,6 @@
-import { existsSync } from 'node:fs';
-import { gitAt, revParseOid } from './git.js';
+import { existsSync, readdirSync, rmdirSync } from 'node:fs';
+import path from 'node:path';
+import { gitAt } from './git.js';
 
 /**
  * Where an agent's worktree HEAD points. Agents run their own git commands, so
@@ -11,24 +12,49 @@ export interface WorktreeHead {
   /** Branch checked out in the worktree, or null when HEAD is detached. */
   branch: string | null;
   oid: string;
-  /** Commits reachable from HEAD that no local branch holds. */
+  /** When detached, commits reachable from HEAD that no local branch holds; else 0. */
   unreachable: number;
+}
+
+/**
+ * True when `dir` is still a worktree: it has the `.git` file git writes there.
+ * A removal that failed halfway (a file in use on Windows) can leave the
+ * directory without it; git run inside such a directory would walk up and
+ * answer for the main checkout instead.
+ */
+export function worktreeOnDisk(dir: string): boolean {
+  return existsSync(path.join(dir, '.git'));
+}
+
+/** Remove what a half-finished worktree removal left behind, if it is empty. */
+export function removeEmptyLeftover(dir: string): void {
+  if (!existsSync(dir) || worktreeOnDisk(dir)) return;
+  try {
+    if (readdirSync(dir).length === 0) rmdirSync(dir);
+  } catch {
+    // Still in use or not empty: leave it for the operator.
+  }
 }
 
 /** HEAD of the worktree at `dir`, or null when the directory or its HEAD is gone. */
 export async function readWorktreeHead(dir: string): Promise<WorktreeHead | null> {
-  if (!existsSync(dir)) return null;
+  if (!worktreeOnDisk(dir)) return null;
   const git = gitAt(dir);
-  const oid = await revParseOid(git, 'HEAD');
-  if (!oid) return null;
-  let branch: string | null = null;
+  let oid: string;
+  let full: string;
   try {
-    branch = (await git.raw(['symbolic-ref', '--quiet', '--short', 'HEAD'])).trim() || null;
+    // One call for both: the commit, then the branch ref, or "HEAD" when detached.
+    const out = await git.raw(['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD']);
+    [oid = '', full = ''] = out.trim().split('\n').map((l) => l.trim());
   } catch {
-    branch = null;
+    return null;
+  }
+  if (!oid) return null;
+  if (full.startsWith('refs/heads/')) {
+    return { branch: full.slice('refs/heads/'.length), oid, unreachable: 0 };
   }
   const count = await git.raw(['rev-list', '--count', 'HEAD', '--not', '--branches']);
-  return { branch, oid, unreachable: Number(count.trim()) || 0 };
+  return { branch: null, oid, unreachable: Number(count.trim()) || 0 };
 }
 
 /**

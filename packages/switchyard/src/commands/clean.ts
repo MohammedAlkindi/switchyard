@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import type { SimpleGit } from 'simple-git';
 import { FleetError } from '../lib/errors.js';
 import { dim, ok, plural } from '../lib/format.js';
 import {
@@ -12,7 +12,13 @@ import {
   removeWorktree,
   uncommittedFiles,
 } from '../lib/git.js';
-import { lossOnRemove, offAgentBranch, readWorktreeHead } from '../lib/head.js';
+import {
+  lossOnRemove,
+  offAgentBranch,
+  readWorktreeHead,
+  removeEmptyLeftover,
+  worktreeOnDisk,
+} from '../lib/head.js';
 import { withLock } from '../lib/lock.js';
 import { readState, worktreeAbsPath, writeState } from '../lib/state.js';
 
@@ -110,7 +116,7 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
       // worktree and state entry after long inactivity, but keeps the branch
       // so the work stays recoverable.
       if (options.stale !== undefined) {
-        const dirty = existsSync(abs) ? await uncommittedFiles(abs) : [];
+        const dirty = worktreeOnDisk(abs) ? await uncommittedFiles(abs) : [];
         if (dirty.length > 0) {
           kept.push({
             name: record.name,
@@ -130,10 +136,11 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
             reason: 'stale',
           });
           if (!dryRun) {
-            if (existsSync(abs)) {
-              await removeWorktree(git, abs, false);
-            } else {
-              await pruneWorktrees(git);
+            const failure = await removeAgentWorktree(git, abs);
+            if (failure) {
+              cleaned.pop();
+              kept.push({ name: record.name, reason: failure });
+              continue;
             }
             delete state.agents[record.name];
           }
@@ -144,7 +151,7 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
       continue;
     }
 
-    const dirty = existsSync(abs) ? await uncommittedFiles(abs) : [];
+    const dirty = worktreeOnDisk(abs) ? await uncommittedFiles(abs) : [];
     if (dirty.length > 0) {
       kept.push({ name: record.name, reason: plural(dirty.length, 'uncommitted change') });
       continue;
@@ -157,10 +164,12 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
       reason: 'merged',
     });
     if (!dryRun) {
-      if (existsSync(abs)) {
-        await removeWorktree(git, abs, false);
-      } else {
-        await pruneWorktrees(git);
+      const failure = await removeAgentWorktree(git, abs);
+      if (failure) {
+        // Keep the branch and the state entry: the next clean retries.
+        cleaned.pop();
+        kept.push({ name: record.name, reason: failure });
+        continue;
       }
       // Merged into base was verified above; -D avoids `git branch -d`'s
       // stricter merged-into-HEAD check, which depends on the current branch.
@@ -193,4 +202,24 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
   }
 
   return { cleaned, kept };
+}
+
+/**
+ * Remove an agent's worktree, or clear git's record of one already gone.
+ * Returns why it could not, rather than throwing, so one locked worktree does
+ * not stop the sweep halfway with the state file unwritten.
+ */
+async function removeAgentWorktree(git: SimpleGit, abs: string): Promise<string | null> {
+  try {
+    if (worktreeOnDisk(abs)) {
+      await removeWorktree(git, abs, false);
+    } else {
+      await pruneWorktrees(git);
+    }
+    removeEmptyLeftover(abs);
+    return null;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return `could not remove the worktree (${message.split('\n')[0]}); close anything using it and re-run`;
+  }
 }

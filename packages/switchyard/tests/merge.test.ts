@@ -372,3 +372,28 @@ describe('fleet merge gates the commit it merges', () => {
     expect(existsSync(path.join(repo.root, 'late.txt'))).toBe(false);
   });
 });
+
+describe('fleet merge cleanup with a worktree in use', () => {
+  it.skipIf(process.platform !== 'win32')(
+    'reports the merge as done and keeps the agent for a later clean',
+    async () => {
+      const { spawn: spawnProcess } = await import('node:child_process');
+      await spawn('alice', { cwd: repo.root });
+      await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
+      const holder = spawnProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+        cwd: worktreePath(repo.root, 'alice'),
+        stdio: 'ignore',
+      });
+      try {
+        const result = await merge('alice', { cwd: repo.root });
+        expect(result.cleaned).toBe(false);
+        expect(existsSync(path.join(repo.root, 'feature.txt'))).toBe(true);
+        expect(readState(repo.root).agents['alice']).toBeDefined();
+      } finally {
+        holder.kill();
+        await new Promise((resolve) => holder.once('exit', resolve));
+      }
+    },
+    120_000,
+  );
+});

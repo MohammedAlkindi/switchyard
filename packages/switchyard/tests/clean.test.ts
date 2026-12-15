@@ -133,3 +133,40 @@ describe('fleet clean --stale', () => {
     await expect(clean({ stale: -1, cwd: repo.root })).rejects.toThrow(/Invalid --stale/);
   });
 });
+
+describe('fleet clean with a worktree in use', () => {
+  // Windows refuses to delete a directory that is some process's cwd; other
+  // platforms delete it, so the failure cannot be reproduced there.
+  it.skipIf(process.platform !== 'win32')(
+    'keeps going past a locked worktree and finishes once it is free',
+    async () => {
+      const { spawn: spawnProcess } = await import('node:child_process');
+      await spawn('alpha', { cwd: repo.root });
+      await spawn('beta', { cwd: repo.root });
+      await commitFile(worktreePath(repo.root, 'alpha'), 'a.txt', 'a\n', 'feat: a');
+      await commitFile(worktreePath(repo.root, 'beta'), 'b.txt', 'b\n', 'feat: b');
+      await repo.git.merge(['fleet/alpha', 'fleet/beta']);
+      const holder = spawnProcess(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+        cwd: worktreePath(repo.root, 'beta'),
+        stdio: 'ignore',
+      });
+      try {
+        const first = await clean({ cwd: repo.root });
+        expect(first.cleaned.map((c) => c.name)).toEqual(['alpha']);
+        expect(first.kept.map((k) => k.name)).toEqual(['beta']);
+        expect(readState(repo.root).agents['alpha']).toBeUndefined();
+        expect(readState(repo.root).agents['beta']).toBeDefined();
+      } finally {
+        holder.kill();
+        await new Promise((resolve) => holder.once('exit', resolve));
+      }
+
+      const second = await clean({ cwd: repo.root });
+
+      expect(second.cleaned.map((c) => c.name)).toEqual(['beta']);
+      expect(readState(repo.root).agents).toEqual({});
+      expect(await branchExists(gitAt(repo.root), 'fleet/beta')).toBe(false);
+    },
+    120_000,
+  );
+});

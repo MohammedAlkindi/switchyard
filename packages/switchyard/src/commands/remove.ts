@@ -11,7 +11,7 @@ import {
   removeWorktree,
   uncommittedFiles,
 } from '../lib/git.js';
-import { lossOnRemove, readWorktreeHead } from '../lib/head.js';
+import { lossOnRemove, readWorktreeHead, worktreeOnDisk } from '../lib/head.js';
 import { withLock } from '../lib/lock.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
 
@@ -47,7 +47,7 @@ async function removeLocked(
 
   // Validate everything before touching anything, so a refusal leaves the
   // agent fully intact.
-  if (existsSync(abs) && !force) {
+  if (worktreeOnDisk(abs) && !force) {
     const dirty = await uncommittedFiles(abs);
     if (dirty.length > 0) {
       throw new FleetError(
