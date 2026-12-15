@@ -397,3 +397,38 @@ describe('fleet merge cleanup with a worktree in use', () => {
     120_000,
   );
 });
+
+describe('fleet merge and files the main worktree ignores', () => {
+  /** main ignores local.env and has its own; alice force-adds one. */
+  async function ignoredFileOnBothSides(content: string): Promise<void> {
+    await commitFile(repo.root, '.gitignore', 'local.env\n', 'chore: ignore local env');
+    await spawn('alice', { cwd: repo.root });
+    const wt = worktreePath(repo.root, 'alice');
+    writeFileSync(path.join(wt, 'local.env'), 'agent=1\n');
+    await gitAt(wt).raw(['add', '-f', 'local.env']);
+    await gitAt(wt).raw(['commit', '-q', '-m', 'feat: env']);
+    writeFileSync(path.join(repo.root, 'local.env'), content);
+  }
+
+  it.each([
+    ['fast-forward', false],
+    ['true merge', true],
+  ])('refuses to overwrite an ignored file (%s)', async (_kind, diverge) => {
+    await ignoredFileOnBothSides('secret=mine\n');
+    if (diverge) await commitFile(repo.root, 'other.txt', 'x\n', 'feat: main moves');
+    const before = await revParseOid(gitAt(repo.root), 'main');
+
+    await expect(merge('alice', { cwd: repo.root })).rejects.toThrow(/local\.env/);
+
+    expect(readNormalized('local.env')).toBe('secret=mine\n');
+    expect(await revParseOid(gitAt(repo.root), 'main')).toBe(before);
+  });
+
+  it('still merges when the ignored file already has the same content', async () => {
+    await ignoredFileOnBothSides('agent=1\n');
+
+    const result = await merge('alice', { cwd: repo.root });
+
+    expect(result.cleaned).toBe(true);
+  });
+});

@@ -1,4 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
+import path from 'node:path';
+import type { SimpleGit } from 'simple-git';
 import { readConfig } from '../lib/config.js';
 import { FleetError } from '../lib/errors.js';
 import { dim, ok, plural, warn } from '../lib/format.js';
@@ -240,6 +242,16 @@ async function mergeLocked(
   // checks files out on the target branch.
   await assertRepoTrusted(repoRoot);
 
+  const overwritten = await ignoredFilesOverwritten(git, repoRoot, branchTip);
+  if (overwritten.length > 0) {
+    throw new FleetError(
+      `Refusing to merge "${name}": ${record.branch} adds ${plural(overwritten.length, 'file')} that ` +
+        `already exist untracked in the main worktree, and git would overwrite ignored ones without asking:\n` +
+        overwritten.map((p) => `  ${p}`).join('\n') +
+        `\nMove them aside (or drop them from ${record.branch}), then re-run. ${into} is unchanged.`,
+    );
+  }
+
   clearUndoRecord(repoRoot);
   await updateRef(git, UNDO_HEAD_REF, headBefore);
   await updateRef(git, UNDO_BRANCH_REF, branchTip);
@@ -356,4 +368,42 @@ async function mergeLocked(
   }
 
   return { branch: record.branch, into, cleaned, branchDeleted, autoCleaned };
+}
+
+/**
+ * Paths the merge would add that already exist on disk without being tracked,
+ * with different content. git refuses for plain untracked files but overwrites
+ * ignored ones (a local .env) silently, and --no-overwrite-ignore only covers
+ * fast-forwards.
+ */
+async function ignoredFilesOverwritten(
+  git: SimpleGit,
+  repoRoot: string,
+  branchTip: string,
+): Promise<string[]> {
+  const added = async (range: string[]): Promise<string[]> =>
+    (await git.raw(['diff', '--name-only', '--no-renames', '-z', '--diff-filter=A', ...range]))
+      .split('\0')
+      .filter(Boolean);
+  // Added by the branch since it forked, and not tracked by the current branch.
+  const missingFromHead = new Set(await added(['HEAD', branchTip]));
+  const candidates = (await added([`HEAD...${branchTip}`])).filter((p) => missingFromHead.has(p));
+
+  const result: string[] = [];
+  for (const p of candidates) {
+    try {
+      lstatSync(path.join(repoRoot, p));
+    } catch {
+      continue;
+    }
+    const theirs = (await git.raw(['rev-parse', `${branchTip}:${p}`])).trim();
+    let ours: string | null = null;
+    try {
+      ours = (await git.raw(['hash-object', '--', p])).trim();
+    } catch {
+      ours = null; // a directory or unreadable file: not the same content
+    }
+    if (ours !== theirs) result.push(p);
+  }
+  return result;
 }
