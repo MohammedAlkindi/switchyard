@@ -60,10 +60,10 @@ try{
 /**
  * The hero visual is the product's argument, drawn as the artifact it describes.
  *
- * Six turns of one session, in a report window. The amber block is the context
+ * Six turns of one session, in a report window. The dark block is the context
  * loaded before you type, identical on every row because it is re-read every
  * turn. The ink block is the work you actually asked for, which varies. Six
- * identical amber blocks say in one glance what the copy takes a paragraph
+ * identical dark blocks say in one glance what the copy takes a paragraph
  * to say.
  *
  * Bar widths and the wipe stagger live in globals.css, keyed off nth-child.
@@ -153,7 +153,7 @@ const STEPS = [
   },
   {
     title: 'Only totals are saved',
-    body: 'Aggregates reach the server. Raw transcripts never leave the tab.',
+    body: 'Totals, shortened session ids and redacted project names. Raw transcripts never leave the tab.',
   },
   {
     title: 'Compare over time',
@@ -243,19 +243,13 @@ export default async function LandingPage() {
 
         <section className="wrap section">
           <h2>Where the money actually goes.</h2>
-          <div className="figure-split reveal">
-            <p className="figure-block">
-              <span className="figure-n">19.6%</span>
-              <span className="figure-k">
-                of the bill on the machine this was built for, measured across 2,424
-                transcripts.
-              </span>
-            </p>
+          <div className="reveal">
             <div className="figure-prose">
               <p className="lede">
-                That share is overhead. It is written to cache once and re-read on every
-                turn after it, so a 500-turn session pays for it 500 times. You shrink it
-                by deleting connectors you never call, not by prompting differently.
+                Part of every bill is overhead: context that is written to cache once and
+                re-read on every turn after it, so a 500-turn session pays for it 500
+                times. You shrink it by removing connectors you never call, not by
+                prompting differently.
               </p>
               <p>
                 contextbill breaks the same total down by model, by session and by what
@@ -306,7 +300,7 @@ export default async function LandingPage() {
         </section>
 
         <section className="wrap closer reveal">
-          <h2>See your number in about a minute.</h2>
+          <h2>See what your sessions cost.</h2>
           <div className="row">
             <ArrowCta href={ctaHref}>{ctaLabel}</ArrowCta>
             <span className="term">
@@ -316,7 +310,7 @@ export default async function LandingPage() {
               <span className="mono">npx contextbill</span>
             </span>
           </div>
-          <p className="closer-note">Runs offline and uploads nothing.</p>
+          <p className="closer-note">Once npm has downloaded it, it runs offline and uploads nothing.</p>
         </section>
       </main>
 

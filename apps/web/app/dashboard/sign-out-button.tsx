@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 export default function SignOutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   return (
     <button
@@ -14,13 +15,18 @@ export default function SignOutButton() {
       disabled={busy}
       onClick={async () => {
         setBusy(true);
-        await createClient().auth.signOut();
+        const { error } = await createClient().auth.signOut();
+        if (error) {
+          setBusy(false);
+          setFailed(true);
+          return;
+        }
         router.push('/');
         router.refresh();
       }}
       className="linkish small"
     >
-      {busy ? 'Signing out…' : 'Sign out'}
+      {busy ? 'Signing out…' : failed ? 'Sign-out failed. Try again' : 'Sign out'}
     </button>
   );
 }

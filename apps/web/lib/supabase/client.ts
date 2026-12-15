@@ -17,8 +17,8 @@ export function createClient() {
 
   if (!url || !key) {
     throw new Error(
-      'Supabase environment variables are missing. Copy web/.env.example to ' +
-        'web/.env.local and fill in your project URL and publishable key.',
+      'Supabase environment variables are missing. Copy apps/web/.env.example to ' +
+        'apps/web/.env.local and fill in your project URL and publishable key.',
     );
   }
 

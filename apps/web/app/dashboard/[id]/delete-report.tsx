@@ -57,7 +57,7 @@ export function DeleteReport({ id, label }: { id: string; label: string }) {
   if (!armed) {
     return (
       <div className="stack">
-        {error && <div className="notice err">{error}</div>}
+        {error && <div className="notice err" role="alert">{error}</div>}
         <button className="btn danger" type="button" onClick={() => setArmed(true)}>
           Delete this report
         </button>
@@ -72,6 +72,7 @@ export function DeleteReport({ id, label }: { id: string; label: string }) {
         per-model and per-session rows, and cannot be undone. Your transcripts are on your
         own disk and are not affected.
       </p>
+      {error && <p role="alert"><strong>Not deleted.</strong> {error}</p>}
       <div className="row gap-top">
         <button className="btn danger" type="button" disabled={busy} onClick={() => void remove()}>
           {busy ? 'Deleting…' : 'Yes, delete it'}

@@ -83,7 +83,12 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${instrumentSerif.variable} ${jetbrainsMono.variable}`}>
+    // The landing page's inline script sets data-motion on <html> before React starts.
+    <html
+      lang="en"
+      className={`${instrumentSerif.variable} ${jetbrainsMono.variable}`}
+      suppressHydrationWarning
+    >
       <body>
         <a className="skip-link" href="#main">
           Skip to content

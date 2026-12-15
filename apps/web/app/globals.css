@@ -35,8 +35,8 @@
   --ink:     #16150F;
   --ink-2:   #5A574E;
   --ink-3:   #6E6A61;
-  --spot:    #B4531B;
-  --spot-bg: #FBF0E7;
+  --spot:    #16150F;
+  --spot-bg: #F4F3F1;
   --ok:      #2F6B3F;
   --ok-bg:   #EDF3EC;
   --warn:    #8A5A12;
@@ -96,7 +96,7 @@ a { color: inherit; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 400; letter-spacing: -.022em; margin: 0; }
 h1 { font-size: clamp(2.4rem, 1.5rem + 3.6vw, 3.9rem); line-height: 1; text-wrap: balance; }
 h2 { font-size: clamp(1.5rem, 1.3rem + 1.2vw, 2rem); line-height: 1.12; text-wrap: balance; margin-bottom: 1.25rem; }
-h3 { font-size: 1.15rem; }
+h3, .card h2, .drop h2 { font-size: 1.15rem; line-height: inherit; }
 p  { margin: 0 0 1rem; color: var(--ink-2); }
 p:last-child { margin-bottom: 0; }
 .eyebrow {
@@ -173,6 +173,7 @@ input:focus { border-color: var(--ink-3); }
 .hint { font-size: .76rem; color: var(--ink-3); margin-top: .3rem; }
 
 .notice { border-radius: var(--radius-sm); padding: .7rem .85rem; font-size: .85rem; margin-bottom: 1rem; }
+.notice      { background: var(--sink); color: var(--ink-2); }
 .notice.err  { background: var(--bad-bg);  color: var(--bad); }
 .notice.ok   { background: var(--ok-bg);   color: var(--ok); }
 .notice.warn { background: var(--warn-bg); color: var(--warn); }
@@ -288,7 +289,7 @@ td a { color: var(--ink); font-weight: 500; }
   transition: border-color var(--t-hover) ease, background var(--t-hover) ease;
 }
 .drop.hot { border-color: var(--spot); background: var(--spot-bg); }
-.drop h3 { margin-bottom: .4rem; }
+.drop h2 { margin-bottom: .4rem; }
 
 .progress { height: 5px; background: var(--sink); border-radius: 3px; overflow: hidden; margin-top: 1rem; }
 /* Scaled, not resized. This fill was `transition: width`, and width is a
@@ -363,6 +364,8 @@ td a { color: var(--ink); font-weight: 500; }
 .xsmall      { font-size: .8rem; }
 .col-share   { width: 26%; }
 .visually-hidden { display: none; }
+/* Hidden from sight but still read out, unlike .visually-hidden. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* A button that reads as a link: used for sign-out and the sign-in toggle. */
 .linkish {
@@ -609,16 +612,12 @@ code, .mono { overflow-wrap: anywhere; }
 /* The fixed block is identical on every row. That repetition is the point.
  *
  * These bars carry the meaning, so WCAG 1.4.11 applies at 3:1 and taste does
- * not get a vote. Measured against the panel they sit on and against each
- * other: --spot 5.01:1 on --panel, --ink 18.29:1 on --panel, and the pair
- * separates at 3.65:1. Their relative luminances are 0.1597 and 0.0074, a
- * 21x gap, so the two series stay distinct in full greyscale and therefore
- * under every form of colour vision deficiency. A previous pairing here was
- * chosen for brand fit and measured 1.79:1; half the chart was invisible and
- * nothing failed. Do not change either colour without re-running the numbers
- * against the surface they are drawn on. */
+ * not get a vote. Contrast on --panel: --ink 18.29:1, --hair-2 3.43:1, and
+ * 5.3:1 between the two, so the series stay apart in greyscale and under every
+ * form of colour vision deficiency. Do not change either colour without
+ * re-running the numbers against the surface they are drawn on. */
 .seg.fixed { width: 34%; background: var(--spot); }
-.seg.work  { background: var(--ink); }
+.seg.work  { background: var(--hair-2); }
 
 /* Illustration geometry, not data: the work each turn asked for, varying. */
 .ledger-row:nth-child(1) .seg.work { width: 46%; }
@@ -637,33 +636,10 @@ code, .mono { overflow-wrap: anywhere; }
 .key { display: inline-flex; align-items: center; gap: .45rem; }
 .dot { width: 9px; height: 9px; border-radius: 2px; flex: none; display: block; }
 .dot.fixed { background: var(--spot); }
-.dot.work  { background: var(--ink); }
+.dot.work  { background: var(--hair-2); }
 
 .ledger-cap { margin: 1rem .15rem 0; font-size: .8rem; color: var(--ink-3); }
 
-/* ---- the measured share: one number, no box around it ----
- * A card here would say "this is a component". The figure is the argument,
- * so it gets whitespace and the page's one accent colour instead. */
-.figure-split {
-  display: grid;
-  grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr);
-  gap: clamp(1.75rem, 5vw, 4rem);
-  align-items: start;
-}
-@media (max-width: 52rem) {
-  .figure-split { grid-template-columns: 1fr; gap: 1.5rem; }
-}
-.figure-block { margin: 0; }
-.figure-n {
-  display: block; font-family: var(--serif);
-  font-size: clamp(3.6rem, 2.4rem + 5.4vw, 6.4rem); line-height: .9;
-  letter-spacing: -.04em; color: var(--spot);
-  font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-.figure-k {
-  display: block; margin-top: .9rem;
-  font-size: .88rem; line-height: 1.55; color: var(--ink-2); max-width: 19rem;
-}
 .figure-prose .lede { margin-bottom: 1rem; }
 .figure-prose p { max-width: 36rem; }
 
@@ -752,7 +728,7 @@ code, .mono { overflow-wrap: anywhere; }
  * Only transform and opacity animate. .reveal alone moves the block itself;
  * .stagger moves its children in sequence instead; .wipe scales the bars in
  * from the left, which is the one animation here that carries meaning rather
- * than polish: it makes six identical amber blocks read as a repetition. */
+ * than polish: it makes six identical dark blocks read as a repetition. */
 [data-motion="on"] .reveal:not(.stagger):not(.wipe),
 [data-motion="on"] .reveal.stagger > * {
   opacity: 0; transform: translateY(12px);

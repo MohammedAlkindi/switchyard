@@ -10,7 +10,8 @@ import { cookies } from 'next/headers';
 export async function createClient() {
   const url =
     process.env['NEXT_PUBLIC_SUPABASE_URL'] ||
-    'https://xwcspsmvuelpoiauspvc.supabase.co';
+    // A build without settings must not call anyone's real project.
+    'http://localhost:54321';
   const key =
     process.env['NEXT_PUBLIC_SUPABASE_ANON_KEY'] ||
     'sb_publishable_dummy_key_for_build';

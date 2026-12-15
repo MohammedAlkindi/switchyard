@@ -162,8 +162,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           To delete the account itself along with every report under it, open an issue on{' '}
-          <a href="https://github.com/MohammedAlkindi/switchyard/issues">GitHub</a> and
-          say which account it concerns. If you would rather not have an account at all, the
+          <a href="https://github.com/MohammedAlkindi/switchyard/issues">GitHub</a> asking
+          for account deletion. Issues are public, so do not post your email address there. If you would rather not have an account at all, the
           command line tool runs the same analysis with no network access and no sign in.
         </p>
 
@@ -183,9 +183,9 @@ export default function PrivacyPage() {
         <h2>Contact</h2>
         <p>
           Open an issue on{' '}
-          <a href="https://github.com/MohammedAlkindi/switchyard/issues">GitHub</a>. For
-          anything you would rather not discuss in public, mark it as such in the issue and
-          we will find another channel.
+          <a href="https://github.com/MohammedAlkindi/switchyard/issues">GitHub</a>. Issues
+          are public, so leave your email address and any private details out; say that the
+          matter is private and we will reply with another way to reach us.
         </p>
 
         <p className="legal-nav">

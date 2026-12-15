@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
-import { BASIS, num, pct, usd, when } from '@/lib/format';
+import { BASIS, count, num, pct, usd, when } from '@/lib/format';
 
 interface ReportRow {
   id: string;
@@ -45,7 +45,7 @@ export default async function DashboardPage() {
             <h1 className="page-title">Something went wrong</h1>
           </div>
         </div>
-        <div className="notice err">Could not load reports: {error.message}</div>
+        <div className="notice err" role="alert">Could not load reports: {error.message}</div>
       </>
     );
   }
@@ -87,7 +87,7 @@ export default async function DashboardPage() {
         <div className="stat">
           <div className="v">{usd(n(latest.total_usd))}</div>
           <div className="k">
-            at API rates, across {num(latest.turns)} turns in {num(latest.session_count)} sessions
+            at API rates, across {count(latest.turns, 'turn')} in {count(latest.session_count, 'session')}
           </div>
         </div>
         <div className="stat">
@@ -106,7 +106,7 @@ export default async function DashboardPage() {
       <p className="hint">{BASIS}</p>
 
       <div className="card">
-        <h3 className="gap-head">All reports</h3>
+        <h2 className="gap-head">All reports</h2>
         <div className="scroll">
           <table>
             <thead>

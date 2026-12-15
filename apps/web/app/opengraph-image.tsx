@@ -27,9 +27,8 @@ import { ImageResponse } from 'next/og';
  * disappeared — while looking fine on the monitor it was picked on.
  *
  * The pair here is the landing page's, chosen for luminance separation rather
- * than hue: --spot at 0.1597 and --ink at 0.0074, a 21.5x gap, which is
- * **3.65:1** between the two series and 5.01:1 / 18.29:1 against the --panel
- * they are drawn on. Both clear the 3:1 that WCAG 1.4.11 asks of a graphic
+ * than hue: --ink and --hair-2, which is **5.3:1** between the two series and
+ * 18.29:1 / 3.43:1 against the --panel they are drawn on. Both clear the 3:1 that WCAG 1.4.11 asks of a graphic
  * carrying meaning, and they stay separated with hue removed entirely.
  *
  * Luminance is still not the only channel: each series is named in the legend,
@@ -52,7 +51,8 @@ const HAIR = '#E6E4E0'; // --hair
 const INK = '#16150F'; // --ink
 const INK_2 = '#5A574E'; // --ink-2
 const INK_3 = '#6E6A61'; // --ink-3
-const SPOT = '#B4531B'; // --spot
+const SPOT = '#16150F'; // --spot
+const REST = '#8F8A81'; // --hair-2
 
 const WORK = [46, 21, 9, 33, 14, 25];
 const FIXED = 34;
@@ -142,7 +142,7 @@ export default function Image() {
             {WORK.map((w, i) => (
               <div key={i} style={{ display: 'flex', gap: 4, height: 20 }}>
                 <div style={{ width: FIXED * SCALE, background: SPOT, borderRadius: 3 }} />
-                <div style={{ width: w * SCALE, background: INK, borderRadius: 3 }} />
+                <div style={{ width: w * SCALE, background: REST, borderRadius: 3 }} />
               </div>
             ))}
           </div>
@@ -157,7 +157,7 @@ export default function Image() {
             }}
           >
             <Legend color={SPOT} label="context you never typed" />
-            <Legend color={INK} label="the work you asked for" />
+            <Legend color={REST} label="the work you asked for" />
           </div>
         </div>
       </div>

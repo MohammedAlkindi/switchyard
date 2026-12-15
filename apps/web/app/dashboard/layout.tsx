@@ -30,7 +30,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <Link href="/dashboard" className="brand">
             contextbill
           </Link>
-          <nav className="topnav">
+          <nav className="topnav" aria-label="Dashboard">
             <Link href="/dashboard">Reports</Link>
             <Link href="/dashboard/new">New report</Link>
             <span className="muted xsmall">

@@ -8,10 +8,10 @@ import priceTable from '@prices';
 import { aggregate } from '@core/aggregate';
 import { cacheWriteMultiplier } from '@core/cost';
 import { homeSlug } from '@core/privacy';
-import type { CacheTtl, PriceTable, Report } from '@core/types';
+import type { CacheTtl, PriceTable, Report, SessionStat } from '@core/types';
 import { scanFiles, type UnreadableFile } from '@/lib/browser-scan';
 import { createClient } from '@/lib/supabase/client';
-import { BASIS, num, pct, usd } from '@/lib/format';
+import { BASIS, count, num, pct, usd } from '@/lib/format';
 
 const TABLE = priceTable as unknown as PriceTable;
 
@@ -31,6 +31,16 @@ declare module 'react' {
   }
 }
 
+/** Price what was read. Separate from reading, so a new cache rate needs no new scan. */
+function price(stats: SessionStat[], ttl: CacheTtl): Report {
+  return aggregate(stats, {
+    table: TABLE,
+    ttl,
+    cacheWriteMult: cacheWriteMultiplier(TABLE, ttl),
+    topN: 25,
+  });
+}
+
 type Stage = 'idle' | 'reading' | 'ready' | 'saving';
 
 export default function NewReportPage() {
@@ -47,6 +57,7 @@ export default function NewReportPage() {
   const [label, setLabel] = useState('');
   const [ttl, setTtl] = useState<CacheTtl>('5m');
   const [hot, setHot] = useState(false);
+  const statsRef = useRef<SessionStat[]>([]);
 
   const handleFiles = useCallback(
     async (files: File[], currentTtl: CacheTtl) => {
@@ -86,12 +97,7 @@ export default function NewReportPage() {
           return;
         }
 
-        const built = aggregate(stats, {
-          table: TABLE,
-          ttl: currentTtl,
-          cacheWriteMult: cacheWriteMultiplier(TABLE, currentTtl),
-          topN: 25,
-        });
+        const built = price(stats, currentTtl);
 
         if (built.turns === 0) {
           setError(
@@ -105,6 +111,7 @@ export default function NewReportPage() {
         setEmptyFiles(empties);
         setUnreadable(skipped);
         setFileCount(stats.length);
+        statsRef.current = stats;
         setReport(built);
         setStage('ready');
       } catch (err) {
@@ -175,6 +182,11 @@ export default function NewReportPage() {
     }
   }
 
+  // Cache writes whose transcript records no lifetime. Only these depend on the assumed rate.
+  const unsplit = report
+    ? report.usage.cacheWrite - (report.usage.cacheWrite5m ?? 0) - (report.usage.cacheWrite1h ?? 0)
+    : 0;
+
   const prefixShare =
     report && report.cost.total > 0
       ? (100 * report.findings.startupPrefixUsd) / report.cost.total
@@ -192,11 +204,11 @@ export default function NewReportPage() {
         </Link>
       </div>
 
-      {error && <div className="notice err">{error}</div>}
+      {error && <div className="notice err" role="alert">{error}</div>}
 
-      <div className="notice warn">
-        Your transcripts are read in this browser tab and never uploaded. Only the
-        totals below are saved to your account.
+      <div className="notice">
+        Your transcripts are read in this browser tab and never uploaded. Saving keeps the
+        totals, shortened session ids and redacted project names.
       </div>
 
       {stage !== 'ready' && stage !== 'saving' && (
@@ -213,7 +225,7 @@ export default function NewReportPage() {
             void handleFiles(Array.from(e.dataTransfer.files), ttl);
           }}
         >
-          <h3>Select your transcript folder</h3>
+          <h2>Select your transcript folder</h2>
           <p className="center-col gap-top">
             On most machines that is <code className="mono">~/.claude/projects</code>. You can
             also drop <code className="mono">.jsonl</code> files here directly.
@@ -296,8 +308,8 @@ export default function NewReportPage() {
             <div className="stat">
               <div className="v">{usd(report.cost.total)}</div>
               <div className="k">
-                at API rates, across {num(report.turns)} turns in {num(report.sessionCount)}{' '}
-                sessions
+                at API rates, across {count(report.turns, 'turn')} in{' '}
+                {count(report.sessionCount, 'session')}
               </div>
             </div>
             <div className="stat">
@@ -309,12 +321,12 @@ export default function NewReportPage() {
             </div>
             <div className="stat">
               <div className="v">{num(report.findings.medianStartupPrefix)}</div>
-              <div className="k">median pre-input tokens</div>
+              <div className="k">median tokens loaded before your first keystroke</div>
             </div>
           </div>
 
           <div className="card">
-            <h3 className="gap-head">Where it went</h3>
+            <h2 className="gap-head">Where it went</h2>
             <div className="scroll">
               <table>
                 <thead>
@@ -322,7 +334,7 @@ export default function NewReportPage() {
                     <th>Category</th>
                     <th className="n">Cost</th>
                     <th className="n">Share</th>
-                    <th className="col-share" />
+                    <th className="col-share"><span className="sr-only">Share, as a bar</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -363,10 +375,13 @@ export default function NewReportPage() {
             <p className="hint gap-head">{BASIS}</p>
 
             <p className="hint">
-              {num(fileCount)} transcripts read
+              {count(fileCount, 'transcript')} read
               {unreadable.length > 0 && ` · ${num(unreadable.length)} could not be read`}
               {emptyFiles > 0 && ` · ${num(emptyFiles)} contained no usage data`} · prices dated{' '}
-              {report.priceTableDate} · cache writes billed at the {report.cacheTtlAssumed} rate
+              {report.priceTableDate}
+              {unsplit > 0
+                ? ` · ${num(unsplit)} cache-write tokens record no lifetime, priced at the ${report.cacheTtlAssumed} rate`
+                : ' · cache writes priced at the lifetime each transcript records'}
               {report.unpricedModelsSeen.length > 0 &&
                 ` · unpriced and excluded: ${report.unpricedModelsSeen.join(', ')}`}
             </p>
@@ -375,19 +390,18 @@ export default function NewReportPage() {
               <button className="btn" type="button" onClick={save} disabled={stage === 'saving'}>
                 {stage === 'saving' ? 'Saving…' : 'Save report'}
               </button>
-              <button
+              {unsplit > 0 && <button
                 className="btn secondary"
                 type="button"
                 disabled={stage === 'saving'}
                 onClick={() => {
                   const nextTtl: CacheTtl = ttl === '5m' ? '1h' : '5m';
                   setTtl(nextTtl);
-                  setReport(null);
-                  setStage('idle');
+                  setReport(price(statsRef.current, nextTtl));
                 }}
               >
                 Recalculate at {ttl === '5m' ? '1h' : '5m'} cache rate
-              </button>
+              </button>}
             </div>
           </div>
         </div>

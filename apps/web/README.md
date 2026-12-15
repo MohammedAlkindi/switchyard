@@ -13,7 +13,7 @@ security on every table.
 ## How it uses the core package
 
 The parser and pricing code are the same ones the CLI runs. `tsconfig.json` maps
-`@core/*` to `../dist/*` and `@prices` to `../prices.json`, and `lib/browser-scan.ts`
+`@core/*` and `@prices` to `packages/contextbill`, and `lib/browser-scan.ts`
 feeds picked files into the core `parseTranscript` and `aggregate`. A test in
 `lib/__tests__/browser-scan.test.ts` checks that the browser reader and the CLI reader
 produce identical aggregates for the same corpus.
@@ -33,7 +33,7 @@ From the repository root:
 
 ```bash
 npm install                    # installs the core and this workspace
-cp web/.env.example web/.env.local
+cp apps/web/.env.example apps/web/.env.local
 npm run dev --workspace=web    # builds the core first, then starts Next on port 3000
 ```
 
@@ -43,20 +43,17 @@ key is the publishable key. The service-role key is not used anywhere in this ap
 ## Checks
 
 ```bash
-npm test                       # from the root, includes the browser-scan tests
+npm test --workspace=web       # includes the browser-scan tests
 npm run lint --workspace=web
 npm run build --workspace=web
 ```
 
 ## Deployment
 
-Vercel builds this folder on every push to `main`. The project settings that make the
-build work:
+Nothing deploys this folder today. These Vercel settings make the build work:
 
 | Setting | Value |
 | ------- | ----- |
-| Root Directory | `web` |
+| Root Directory | `apps/web` |
 | Include source files outside the Root Directory | enabled |
-| Install Command | `npm --prefix .. install` |
-
-There is no `vercel.json` at the repository root, and there should not be one.
+| Install Command | `npm --prefix ../.. install` (set in `vercel.json`) |

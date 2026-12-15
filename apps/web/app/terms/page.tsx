@@ -40,9 +40,9 @@ export default function TermsPage() {
             first. Figures are priced at Anthropic&apos;s published first-party API rates,
             so if you work on a subscription you paid a flat fee and these dollars value
             the usage rather than restate what you were charged; Bedrock and Vertex are
-            priced separately again and are not modelled. A transcript records how many
-            tokens were written to cache but not which cache lifetime was charged, so
-            contextbill assumes the cheaper one and therefore tends to understate. And
+            priced separately again and are not modelled. Cache writes are priced at the lifetime the transcript records; where an
+            older transcript records none, contextbill assumes the cheaper one and may
+            understate. And
             the startup-prefix figure is a model of how a session&apos;s fixed overhead is
             apportioned, not a line item anyone billed you. Do not use these numbers as
             the sole basis for a financial decision, a chargeback or a dispute.

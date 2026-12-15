@@ -29,6 +29,11 @@ export function num(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
 
+/** "1 session", "2 sessions". */
+export function count(n: number, noun: string): string {
+  return `${num(n)} ${noun}${Math.round(n) === 1 ? '' : 's'}`;
+}
+
 export function pct(n: number): string {
   if (!Number.isFinite(n)) return '—';
   return `${n.toFixed(1)}%`;

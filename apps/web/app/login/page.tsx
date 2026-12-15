@@ -126,8 +126,8 @@ function AuthForm() {
           : 'Welcome back.'}
       </p>
 
-      {error && <div className="notice err">{error}</div>}
-      {info && <div className="notice ok">{info}</div>}
+      {error && <div className="notice err" role="alert">{error}</div>}
+      {info && <div className="notice ok" role="status">{info}</div>}
 
       <form onSubmit={onSubmit}>
         <div className="field">

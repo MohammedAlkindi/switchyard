@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { DeleteReport } from './delete-report';
-import { BASIS, num, pct, usd, when } from '@/lib/format';
+import { BASIS, count, num, pct, usd, when } from '@/lib/format';
 
 function n(v: string | number | null | undefined): number {
   if (typeof v === 'number') return v;
@@ -52,7 +52,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         <div className="stat">
           <div className="v">{usd(total)}</div>
           <div className="k">
-            at API rates, across {num(report.turns)} turns in {num(report.session_count)} sessions
+            at API rates, across {count(report.turns, 'turn')} in {count(report.session_count, 'session')}
           </div>
         </div>
         <div className="stat">
@@ -63,7 +63,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         </div>
         <div className="stat">
           <div className="v">{num(report.median_startup_prefix)}</div>
-          <div className="k">median pre-input tokens, re-read every turn</div>
+          <div className="k">median tokens loaded before your first keystroke, re-read every turn</div>
         </div>
       </div>
 
@@ -71,7 +71,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
 
       <div className="stack">
         <div className="card">
-          <h3 className="gap-head">Where it went</h3>
+          <h2 className="gap-head">Where it went</h2>
           <div className="scroll">
             <table>
               <thead>
@@ -79,7 +79,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                   <th>Category</th>
                   <th className="n">Cost</th>
                   <th className="n">Share</th>
-                  <th className="col-share" />
+                  <th className="col-share"><span className="sr-only">Share, as a bar</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -104,7 +104,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         </div>
 
         <div className="card">
-          <h3 className="gap-head">By model</h3>
+          <h2 className="gap-head">By model</h2>
           <div className="scroll">
             <table>
               <thead>
@@ -130,7 +130,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
         </div>
 
         <div className="card">
-          <h3 className="gap-sm">Most expensive sessions</h3>
+          <h2 className="gap-sm">Most expensive sessions</h2>
           <p className="hint gap-head">
             &ldquo;No file written&rdquo; asks you to look rather than passing judgement. Read-only
             research is real work.
@@ -169,15 +169,15 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
 
         <p className="hint">
           Prices from the table dated <strong>{report.price_table_date}</strong>. Cache writes
-          billed at the <strong>{report.cache_ttl}</strong> TTL rate. Transcripts do not record
-          which was used, so that is an assumption, not a measurement.
+          are priced at the lifetime each transcript records. Any that record none are priced at
+          the <strong>{report.cache_ttl}</strong> rate, which is an assumption.
           {Array.isArray(report.unpriced_models) && report.unpriced_models.length > 0 && (
             <> Unpriced and excluded from the total: {report.unpriced_models.join(', ')}.</>
           )}
         </p>
 
         <div className="card">
-          <h3 className="gap-head">Delete this report</h3>
+          <h2 className="gap-head">Delete this report</h2>
           <p className="hint gap-block">
             Removes the saved totals and their per-category, per-model and per-session rows.
             Your transcripts stay on your own machine either way; only what you saved here
