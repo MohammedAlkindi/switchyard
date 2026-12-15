@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { FleetError } from '../lib/errors.js';
 import { dim, fail, ok, plural } from '../lib/format.js';
-import { aheadBehind, getMainRepoRoot, gitAt, verifyBranch } from '../lib/git.js';
+import { aheadBehind, getMainRepoRoot, gitAt, revParseOid, verifyBranch } from '../lib/git.js';
+import { offAgentBranch, readWorktreeHead } from '../lib/head.js';
 import { withLock } from '../lib/lock.js';
 import { getAgent, readState, worktreeAbsPath } from '../lib/state.js';
 
@@ -97,6 +98,20 @@ async function syncLocked(
     throw new FleetError(
       `Agent "${name}" has no worktree on disk (${abs}).\n` +
         'Run `fleet doctor --fix` to reconcile state, or `fleet remove` the agent.',
+    );
+  }
+
+  // The merge below runs in the worktree, so it lands on whatever is checked
+  // out there. Refuse unless that is the agent's branch.
+  const moved = offAgentBranch(
+    await readWorktreeHead(abs),
+    record.branch,
+    await revParseOid(git, record.branch),
+    abs,
+  );
+  if (moved) {
+    throw new FleetError(
+      `Not syncing "${name}": ${moved}\nSwitch back to ${record.branch}, then re-run \`fleet sync\`.`,
     );
   }
 

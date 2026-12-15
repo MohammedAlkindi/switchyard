@@ -12,6 +12,7 @@ import {
   removeWorktree,
   uncommittedFiles,
 } from '../lib/git.js';
+import { lossOnRemove, offAgentBranch, readWorktreeHead } from '../lib/head.js';
 import { withLock } from '../lib/lock.js';
 import { readState, worktreeAbsPath, writeState } from '../lib/state.js';
 
@@ -82,6 +83,17 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
         await pruneWorktrees(git);
         delete state.agents[record.name];
       }
+      continue;
+    }
+
+    // An agent that moved its worktree off its branch is still working, and a
+    // detached HEAD may hold the only copy of its commits: never clean it.
+    const head = await readWorktreeHead(abs);
+    const offBranch =
+      lossOnRemove(head, abs) ??
+      (head?.branch ? offAgentBranch(head, record.branch, null, abs) : null);
+    if (offBranch) {
+      kept.push({ name: record.name, reason: offBranch.split('\n')[0] as string });
       continue;
     }
 

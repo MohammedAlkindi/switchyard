@@ -11,6 +11,7 @@ import {
   removeWorktree,
   uncommittedFiles,
 } from '../lib/git.js';
+import { lossOnRemove, readWorktreeHead } from '../lib/head.js';
 import { withLock } from '../lib/lock.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
 
@@ -53,6 +54,13 @@ async function removeLocked(
         `Agent "${name}" has ${plural(dirty.length, 'uncommitted change')} in ${abs}.\n` +
           'Commit them in the worktree first, or pass --force to discard them.',
       );
+    }
+  }
+
+  if (!force) {
+    const loss = lossOnRemove(await readWorktreeHead(abs), abs);
+    if (loss) {
+      throw new FleetError(`Not removing agent "${name}": ${loss}\nOr pass --force to discard them.`);
     }
   }
 

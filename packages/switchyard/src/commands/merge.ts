@@ -16,6 +16,7 @@ import {
   updateRef,
   verifyBranch,
 } from '../lib/git.js';
+import { offAgentBranch, readWorktreeHead } from '../lib/head.js';
 import { withLock } from '../lib/lock.js';
 import { runShell } from '../lib/proc.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
@@ -78,6 +79,23 @@ async function mergeLocked(
   // operator has approved its commands.
   if (config.validate) assertHooksTrusted(repoRoot, config, 'validate');
   else if (config.preMerge) assertHooksTrusted(repoRoot, config, 'preMerge');
+
+  // Every gate below judges record.branch, and validate runs in the worktree.
+  // If the worktree has moved off that branch, the gates would certify one
+  // thing while the merge took another, and cleanup would drop the real work.
+  const agentDir = worktreeAbsPath(repoRoot, record);
+  const moved = offAgentBranch(
+    await readWorktreeHead(agentDir),
+    record.branch,
+    await revParseOid(git, record.branch),
+    agentDir,
+  );
+  if (moved) {
+    throw new FleetError(
+      `Refusing to merge "${name}": ${moved}\n` +
+        `Put the work on ${record.branch} (or switch back to it), then re-run.`,
+    );
+  }
 
   const doClean = options.clean ?? true;
   if (options.deleteBranch && !doClean) {
