@@ -33,6 +33,10 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
 - The startup-prefix figure uses the rate in force on the session's date, as the total does.
 - A Codex request whose prompt is over 272K tokens is priced at OpenAI's long-context rates,
   2x input and 1.5x output. Until this change it was priced at the standard rates.
+- A continued Codex thread is counted once. Its rollout starts at the earlier rollout's
+  running total, and those tokens were billed from both files. If the earlier rollout is not
+  on disk, that spend stays in the total and the report states the amount.
+- The `--source` breakdown adds up to the total when copied or continued sessions were merged.
 
 ### Added
 
