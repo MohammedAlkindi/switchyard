@@ -14,6 +14,7 @@ import {
   ensureFleetExcluded,
   getMainRepoRoot,
   gitAt,
+  revParseOid,
   verifyBranch,
 } from '../lib/git.js';
 import { withLock } from '../lib/lock.js';
@@ -112,6 +113,12 @@ async function spawnLocked(
   if (config.postSpawn) assertHooksTrusted(repoRoot, config, 'postSpawn');
   // Precedence: --from flag > .fleetrc.json defaultBase > current branch.
   let base = options.from ?? config.defaultBase;
+  if (!(await revParseOid(git, 'HEAD')) && !(base && (await branchExists(git, base)))) {
+    throw new FleetError(
+      'This repository has no commits yet, so there is nothing to base an agent on.\n' +
+        'Make a first commit, then re-run `fleet spawn`.',
+    );
+  }
   if (base) {
     await verifyBranch(git, base, 'Base');
   } else {

@@ -137,3 +137,16 @@ describe('fleet spawn provisioning (.fleetrc.json)', () => {
     expect(readState(repo.root).agents['alice']).toBeDefined();
   });
 });
+
+describe('fleet spawn in a repository with no commits', () => {
+  it('says to make a first commit instead of surfacing a raw git error', async () => {
+    const dir = tmp.dirSync({ unsafeCleanup: true, prefix: 'fleet-empty-' });
+    try {
+      await gitAt(dir.name).raw(['init', '-q', '-b', 'main']);
+
+      await expect(spawn('alice', { cwd: dir.name })).rejects.toThrow(/no commits yet/);
+    } finally {
+      dir.removeCallback();
+    }
+  });
+});
