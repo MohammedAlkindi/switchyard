@@ -326,7 +326,7 @@ describe('--help describes the price table that ships, not the one that used to'
   });
 
   it('still says a model with no rate is counted rather than guessed at', () => {
-    // gpt-5.5 is deliberately unpriced, so the honest half of the old text is
+    // codex-auto-review is deliberately unpriced, so the honest half of the old text is
     // still load-bearing and must survive the correction.
     const r = run(['--help']);
     expect(r.out).toMatch(/never guessed/);

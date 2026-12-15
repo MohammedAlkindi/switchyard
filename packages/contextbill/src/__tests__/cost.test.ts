@@ -134,9 +134,8 @@ describe('usd', () => {
  * each model's own page. Cache behaviour from
  * https://developers.openai.com/api/docs/guides/prompt-caching: on GPT-5.6 and
  * later a cache write costs 1.25x the uncached input rate and a cache read 0.1x
- * — numerically the same two multipliers the table already carries for
- * Anthropic's 5-minute TTL, which is why these entries are safe under a single
- * global multiplier and gpt-5.5 (no cache-write premium at all) is not.
+ * through GPT-6. GPT-5.5 has no cache-write charge, so each entry carries its own
+ * `cacheWriteMultiplier`. codex-fast.test.ts checks every published rate.
  */
 describe('OpenAI rates', () => {
   it('prices gpt-5.6-sol input, cache and output at the published rates', () => {
@@ -190,27 +189,34 @@ describe('OpenAI rates', () => {
     expect(priced?.output).not.toBeCloseTo(((900 + 270) / 1e6) * 30, 12);
   });
 
-  it('counts gpt-5.5 separately rather than folding it in as free', () => {
-    // gpt-5.5 appears in real rollouts and is DELIBERATELY absent — see
-    // $comment-missing-gpt-5-5 in prices.json. The requirement is that an
+  it('counts codex-auto-review separately rather than folding it in as free', () => {
+    // It appears in real rollouts and is DELIBERATELY absent — see
+    // $comment-codex-auto-review in prices.json. The requirement is that an
     // unpriced model is loud: null from the pricer, and named in `unpriced`.
-    expect(priceModelUsage(entry('gpt-5.5', { input: 1_000_000 }), table, '5m')).toBeNull();
+    expect(priceModelUsage(entry('codex-auto-review', { input: 1_000_000 }), table, '5m')).toBeNull();
     const totals = priceAll(
-      [entry('gpt-5.5', { input: 1_000_000, output: 1_000_000 }), entry('gpt-5.6-sol', { input: 1_000_000 })],
+      [
+        entry('codex-auto-review', { input: 1_000_000, output: 1_000_000 }),
+        entry('gpt-5.6-sol', { input: 1_000_000 }),
+      ],
       table,
       '5m',
     );
-    expect(totals.unpriced).toEqual(['gpt-5.5']);
-    // Only sol's dollars are in the total. gpt-5.5's two million tokens
+    expect(totals.unpriced).toEqual(['codex-auto-review']);
+    // Only sol's dollars are in the total. The other two million tokens
     // contribute nothing, which is why the caller has to print `unpriced`.
     expect(totals.cost.total).toBeCloseTo(5, 10);
   });
 
-  it('prices GPT-6 entries at one flat rate, with no invented history', () => {
+  it('prices GPT-5.5 and GPT-6 entries at one flat rate, with no invented history', () => {
     // No price change is evidenced for these, so every timestamp resolves to
     // the flat rate and nothing is flagged as assumed. The GPT-5.6 models did
     // move; era-pricing.test.ts covers their dated periods.
     for (const [id, input, output] of [
+      ['gpt-5.5', 5, 30],
+      ['gpt-6-sol', 2, 10],
+      ['gpt-6-luna', 0.1, 0.5],
+      ['gpt-6-astra', 10, 50],
       ['gpt-6.1-sol', 2, 10],
       ['gpt-6.2-sol', 2, 10],
       ['gpt-6.2-astra', 8, 40],
@@ -227,16 +233,5 @@ describe('OpenAI rates', () => {
         expect(rate.assumedEarliest).toBe(false);
       }
     }
-  });
-
-  it('gives OpenAI models no fast tier, because Codex records no speed', () => {
-    // A fast rate the transcript never claimed would price standard turns at a
-    // premium. Codex has no equivalent of usage.speed, so asking for `fast`
-    // must fall back to the standard rate rather than to a second set of
-    // numbers nobody published.
-    const standard = priceModelUsage(entry('gpt-5.6-sol', { input: 1_000_000 }), table, '5m');
-    const fast = priceModelUsage(entry('gpt-5.6-sol', { input: 1_000_000 }, 'fast'), table, '5m');
-    expect(table.models['gpt-5.6-sol']?.fastInput).toBeUndefined();
-    expect(fast?.total).toBeCloseTo(standard?.total ?? 0, 12);
   });
 });

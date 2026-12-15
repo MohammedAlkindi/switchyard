@@ -17,9 +17,13 @@ import type { RawUsage } from './types.js';
  */
 export const LONG_PROMPT_ABOVE: Readonly<Record<string, number>> = Object.freeze({
   'claude-haiku-5-5': 100_000,
+  'gpt-5.5': 272_000,
   'gpt-5.6-sol': 272_000,
   'gpt-5.6-terra': 272_000,
   'gpt-5.6-luna': 272_000,
+  'gpt-6-sol': 272_000,
+  'gpt-6-luna': 272_000,
+  'gpt-6-astra': 272_000,
   'gpt-6.1-sol': 272_000,
   'gpt-6.2-sol': 272_000,
   'gpt-6.2-astra': 272_000,

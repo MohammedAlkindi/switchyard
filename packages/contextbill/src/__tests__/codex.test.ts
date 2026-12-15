@@ -221,7 +221,7 @@ describe('model attribution', () => {
     expect(six?.usage).toEqual({ input: 6000, cacheWrite: 0, cacheRead: 10000, output: 300 });
   });
 
-  it('marks every turn standard, because Codex records no fast tier', () => {
+  it('marks every turn standard, because no fixture session asked for a tier', () => {
     for (const stat of stats) {
       for (const entry of stat.byModel) expect(entry.speed).toBe('standard');
     }
@@ -328,6 +328,12 @@ describe('malformed and partial rollouts', () => {
   });
 });
 
+/** The fixture corpus with its gpt-5.5 turn moved onto a model OpenAI prices nowhere. */
+const partlyUnpriced: SessionStat[] = stats.map((stat) => ({
+  ...stat,
+  byModel: stat.byModel.map((row) => (row.model === 'gpt-5.5' ? { ...row, model: 'codex-auto-review' } : row)),
+}));
+
 describe('pricing: what carries a rate, and what is reported instead', () => {
   const report = aggregate(stats, {
     table,
@@ -335,17 +341,19 @@ describe('pricing: what carries a rate, and what is reported instead', () => {
     cacheWriteMult: cacheWriteMultiplier(table, '5m'),
   });
 
-  it('names the model that still has no rate, and only that one', () => {
-    // gpt-5.6-sol and gpt-5.6-terra are priced from OpenAI's published table.
-    // gpt-5.5 is deliberately absent — OpenAI charges no cache-write premium
-    // before GPT-5.6 and `cacheWriteMultiplier` is a single global, so pricing
-    // it would assert a premium OpenAI does not charge. See
-    // $comment-missing-gpt-5-5 in prices.json.
-    //
-    // This corpus is therefore PARTLY priced, which is the case worth pinning:
-    // the unpriced path has to stay loud even when most of the total is real
-    // money, or a reader takes a partial figure for a whole one.
-    expect(report.unpricedModelsSeen).toEqual(['gpt-5.5']);
+  it('names a model with no rate even when the rest of the corpus is priced', () => {
+    // A PARTLY priced corpus is the case worth pinning: the unpriced path has to
+    // stay loud when most of the total is real money, or a reader takes a partial
+    // figure for a whole one. codex-auto-review is the real model with no
+    // published rate, so it stands in for session B's gpt-5.5 turn.
+    expect(report.unpricedModelsSeen).toEqual([]);
+    const partly = aggregate(partlyUnpriced, {
+      table,
+      ttl: '5m',
+      cacheWriteMult: cacheWriteMultiplier(table, '5m'),
+    });
+    expect(partly.unpricedModelsSeen).toEqual(['codex-auto-review']);
+    expect(partly.cost.total).toBeCloseTo(0.124, 12);
   });
 
   it('prices the Codex corpus at the published OpenAI rates', () => {
@@ -355,10 +363,9 @@ describe('pricing: what carries a rate, and what is reported instead', () => {
     expect(report.usage.output).toBe(1300);
 
     // Worked from prices.json, the way the anchor in pipeline.test.ts is.
-    // Priced usage is gpt-5.6-sol only: session A (16,000 fresh input, 20,000
+    // gpt-5.6-sol: session A (16,000 fresh input, 20,000
     // cached, 900 output) plus session B's two sol turns (6,000 / 10,000 /
-    // 300). Session B's single gpt-5.5 turn (5,000 input, 100 output) is NOT
-    // in this figure and is what unpricedModelsSeen above is naming.
+    // 300). gpt-5.5: session B's single turn (5,000 input, 100 output).
     //
     // The fixtures are dated 2026-09-01 and 2026-09-02, inside sol's promotional
     // period, so they price at $4/$20 and not at today's $5/$30.
@@ -366,9 +373,10 @@ describe('pricing: what carries a rate, and what is reported instead', () => {
     //   input       22,000 x $4/M            = 0.088
     //   cache read  30,000 x $4/M x 0.1      = 0.012
     //   output       1,200 x $20/M           = 0.024
+    //   gpt-5.5     5,000 x $5/M + 100 x $30/M = 0.028
     //                                          -----
-    //                                          0.124
-    expect(report.cost.total).toBeCloseTo(0.124, 12);
+    //                                          0.152
+    expect(report.cost.total).toBeCloseTo(0.152, 12);
   });
 
   it('now charges a startup prefix, bounded by what the session could have paid', () => {
@@ -383,7 +391,7 @@ describe('pricing: what carries a rate, and what is reported instead', () => {
 });
 
 describe('the per-source summary', () => {
-  const rows = summariseSources(stats, table, '5m');
+  const rows = summariseSources(partlyUnpriced, table, '5m');
 
   it('reports Codex dollars and still flags the turns it could not price', () => {
     expect(rows).toHaveLength(1);
@@ -392,12 +400,12 @@ describe('the per-source summary', () => {
     expect(codex?.label).toBe('OpenAI Codex CLI');
     expect(codex?.turns).toBe(6);
     expect(codex?.usd).toBeCloseTo(0.124, 12);
-    // Five of the six turns price; session B's single gpt-5.5 turn does not.
+    // Five of the six turns price; the codex-auto-review one does not.
     // `fullyPriced` staying false on a row that now shows real money is the
     // whole point — the CLI prints "(partly unpriced)" beside it.
     expect(codex?.fullyPriced).toBe(false);
     expect(codex?.unpricedTurns).toBe(1);
-    expect(codex?.unpricedModels).toEqual(['gpt-5.5']);
+    expect(codex?.unpricedModels).toEqual(['codex-auto-review']);
   });
 
   it('splits a mixed corpus by the agent that wrote each transcript', () => {
@@ -430,7 +438,7 @@ describe('the per-source summary', () => {
       messageIds: [],
     };
 
-    const mixed = summariseSources([claude, ...stats], table, '5m');
+    const mixed = summariseSources([claude, ...partlyUnpriced], table, '5m');
     expect(mixed.map((r) => r.source)).toEqual(['claude-code', 'codex']);
     // An untagged stat is a Claude Code stat — which is what every stat was
     // before Codex was read at all.

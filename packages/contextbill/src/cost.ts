@@ -1,6 +1,7 @@
 import type {
   CacheTtl,
   CostBreakdown,
+  LongPromptRates,
   ModelPrice,
   ModelUsage,
   PriceEraAssumption,
@@ -132,7 +133,7 @@ export interface RateInForce {
   fastInput: number | undefined;
   fastOutput: number | undefined;
   /** Rates for a long-prompt row, or undefined for a model with no such tier. */
-  longPrompt: { input: number; output: number } | undefined;
+  longPrompt: LongPromptRates | undefined;
   from: string | null;
   assumedEarliest: boolean;
 }
@@ -240,34 +241,32 @@ function priceEntry(
   // A row of long-prompt requests (the readers decide the tier per request) bills at
   // the model's long-prompt base rates; the cache multipliers below apply to them as
   // they do to the standard rate. A model with no `longPrompt` entry ignores the tag.
-  const long = entry.tier === 'long' ? rate.longPrompt : undefined;
-  const inRate =
-    long !== undefined ? long.input : fast && rate.fastInput !== undefined ? rate.fastInput : rate.input;
-  const outRate =
-    long !== undefined ? long.output : fast && rate.fastOutput !== undefined ? rate.fastOutput : rate.output;
+  // Fast mode applies within the tier; a tier with no published fast rate uses its
+  // own standard one.
+  const base = (entry.tier === 'long' ? rate.longPrompt : undefined) ?? rate;
+  const inRate = fast && base.fastInput !== undefined ? base.fastInput : base.input;
+  const outRate = fast && base.fastOutput !== undefined ? base.fastOutput : base.output;
 
-  // The cache-write multipliers are GLOBAL: one number per TTL for every model,
-  // whichever vendor published it. That is what keeps OpenAI's gpt-5.5 (no
-  // cache-write premium at all) out of `prices.json`, because the alternative is
-  // pricing it at a rate nobody charges. A model whose cache-write rates do not
-  // match the globals must be LEFT OUT rather than approximated: an unpriced
-  // model is reported loudly, a mispriced one is not reported at all.
+  // Cache writes: a model may carry its own multiplier (`ModelPrice.cacheWriteMultiplier`),
+  // and that one covers every write whatever the TTL. Otherwise the table's two apply:
+  // tokens the transcript recorded as 5m or 1h are priced at that TTL's rate, and only
+  // the remainder, which is every cache-write token in a transcript that carries no
+  // split, is priced at the `--cache-ttl` assumption. A model whose cache billing cannot
+  // be evidenced is LEFT OUT of the table: an unpriced model is reported loudly, a
+  // mispriced one is not reported at all.
   //
-  // The cache-read multiplier is the exception: a model may carry its own
-  // (`ModelPrice.cacheReadMultiplier`), and that one wins over the global.
-  //
-  // Cache writes: tokens the transcript recorded as 5m or 1h are priced at that
-  // TTL's rate. Only the remainder, which is every cache-write token in a
-  // transcript that carries no split, is priced at the `--cache-ttl` assumption.
+  // Cache reads work the same way, through `ModelPrice.cacheReadMultiplier`.
   const cr = price.cacheReadMultiplier ?? table.cacheReadMultiplier;
   const u = entry.usage;
   const w5 = u.cacheWrite5m ?? 0;
   const w1 = u.cacheWrite1h ?? 0;
   const unsplit = u.cacheWrite - w5 - w1;
   const writeWeight =
-    w5 * cacheWriteMultiplier(table, '5m') +
-    w1 * cacheWriteMultiplier(table, '1h') +
-    unsplit * cacheWriteMultiplier(table, ttl);
+    price.cacheWriteMultiplier !== undefined
+      ? u.cacheWrite * price.cacheWriteMultiplier
+      : w5 * cacheWriteMultiplier(table, '5m') +
+        w1 * cacheWriteMultiplier(table, '1h') +
+        unsplit * cacheWriteMultiplier(table, ttl);
 
   const input = (u.input / PER_MILLION) * inRate;
   const cacheWrite = (writeWeight / PER_MILLION) * inRate;

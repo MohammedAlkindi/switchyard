@@ -142,20 +142,20 @@ import type { CodexInherited, ModelUsage, RawUsage, SessionStat, ToolCategory } 
  *    GPT-6.1 and later. `prices.test.ts` pins each against the published rate
  *    rather than trusting it to hold.
  *  - `cache_write_input_tokens` maps to `cacheWrite`, which prices at
- *    `cacheWriteMultiplier['5m']` = 1.25x input. That is exactly what OpenAI
- *    charges to write the cache on GPT-5.6 and later at its default 30m lifetime.
- *    It is NOT what `--cache-ttl=1h` would charge: OpenAI has no 1h tier (its
- *    other lifetime is 12h, at 2.5x), so that flag would apply Anthropic's 2x to
- *    an OpenAI write. Cost so far is exactly zero — the field read 0 on every
- *    local event, 732 on 2026-09-07 and 1,194 on 2026-12-14 — and the real fix is
- *    a per-model multiplier the table cannot express yet.
+ *    the model's own `cacheWriteMultiplier`: 1 on GPT-5.5, where a write bills as
+ *    ordinary input, and 1.25 from GPT-5.6 on, OpenAI's default 30m lifetime.
+ *    `--cache-ttl` never applies to it. OpenAI's 12h lifetime costs 2.5x and a
+ *    rollout does not say which was used. Effect so far is zero: the field read 0
+ *    on every local event, 10,935 of them on 2026-12-15.
+ *  - Fast mode bills above standard, and a rollout names it: `thread_settings_applied`
+ *    carries `service_tier`. That is the tier the session ASKED for. OpenAI may serve
+ *    a request at standard speed and price, and a rollout does not record it, so the
+ *    report states what Fast mode added. A rollout with no such record is standard.
  *
- * Not every Codex model is priced, and that is deliberate rather than an
- * oversight: `gpt-5.5` is held out because OpenAI charges no cache-write premium
- * before GPT-5.6 and a single global multiplier cannot say so. It lands in
- * `unpricedModelsSeen`, is counted, and is named above the total. Inventing a
- * rate to close that gap would make the product confidently wrong with nothing
- * failing, which is the one outcome worse than a blank column.
+ * `codex-auto-review` is not priced, deliberately. OpenAI publishes no token rate for
+ * it, so it lands in `unpricedModelsSeen`, is counted, and is named above the total.
+ * Inventing a rate would make the product confidently wrong with nothing failing,
+ * which is the one outcome worse than a blank column.
  */
 
 /** Raw counter shape as it appears under `payload.info`. */
@@ -181,7 +181,15 @@ interface CodexInvocation {
 
 interface CodexThreadSettings {
   model?: string;
+  service_tier?: string | null;
 }
+
+/**
+ * Service tiers billed above standard. `priority` is the older name for `fast`; OpenAI
+ * accepts both. `ultrafast` costs more than fast and the price table has no rate for
+ * it, so it prices at the fast one, which understates it.
+ */
+const FAST_TIERS = new Set(['priority', 'fast', 'ultrafast']);
 
 /**
  * The union of every payload shape read below.
@@ -236,6 +244,8 @@ interface Counter {
 interface CodexRecord {
   usage: RawUsage;
   model: string | null;
+  /** `'fast'` when the session had asked for a tier in `FAST_TIERS`. */
+  speed: 'standard' | 'fast';
   /** `'long'` when this one request crossed its model's long-prompt threshold. */
   tier: 'long' | undefined;
   /**
@@ -374,11 +384,10 @@ function resultSize(value: unknown): number {
  * Keyed on the UTC day as well as the model so that a row never spans a rate
  * change: rate periods start on a `YYYY-MM-DD` boundary in UTC, so a row
  * confined to one day sits wholly inside one period whatever the table says.
- * The speed segment is fixed because Codex records no fast tier. The prompt tier is
- * part of the key because a long request bills at its own rates (`tiers.ts`).
+ * Speed and prompt tier are part of the key because each bills at its own rates.
  */
-function usageKey(model: string, day: string, tier: 'long' | undefined): string {
-  return `${model}${KEY_SEP}standard${KEY_SEP}${day}${KEY_SEP}${tier ?? ''}`;
+function usageKey(model: string, speed: string, day: string, tier: 'long' | undefined): string {
+  return `${model}${KEY_SEP}${speed}${KEY_SEP}${day}${KEY_SEP}${tier ?? ''}`;
 }
 
 export interface CodexParseOptions {
@@ -436,6 +445,7 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
   const records: CodexRecord[] = [];
 
   let currentModel: string | null = null;
+  let currentSpeed: 'standard' | 'fast' = 'standard';
   let projectSet = false;
   let idSet = false;
   const readings: string[] = [];
@@ -505,6 +515,10 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
       case 'thread_settings_applied': {
         const model = payload.thread_settings?.model;
         if (typeof model === 'string' && model !== '') currentModel = model;
+        const tier = payload.thread_settings?.service_tier;
+        if (tier !== undefined) {
+          currentSpeed = typeof tier === 'string' && FAST_TIERS.has(tier) ? 'fast' : 'standard';
+        }
         continue;
       }
 
@@ -595,10 +609,16 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
     // own record says which part is new; the rest is kept apart so `codex-merge.ts` can
     // drop it when the parent rollout is in the corpus too. It moves only the baseline:
     // a later event is never re-based.
+    //
+    // The new part is sized from the record's own input and output, never from its
+    // `total_tokens`: a rollout that opens by restating its parent's final counter
+    // carries a malformed record, 0 in and 0 out against a non-zero total. All of that
+    // event is inherited, and it is no request of this rollout.
     const last = counter(info.last_token_usage);
     if (readings.length === 0 && last !== null && last.total > 0) {
-      const base = counterMinus(cumulative, last);
-      if (base !== null && base.total > 0) {
+      const own = last.input + last.output;
+      const base = counterMinus(cumulative, { ...last, total: own });
+      if (base !== null && base.input + base.output > 0) {
         accepted = base;
         inherited = {
           counter: counterKey(base),
@@ -614,6 +634,7 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
       }
     }
     readings.push(counterKey(cumulative));
+    if (inherited !== undefined && cumulative.total === accepted.total) continue;
 
     // Deltas of the cumulative counter, not `last_token_usage`. The two agreed
     // on every well-formed record in the corpus, and the delta additionally
@@ -639,7 +660,7 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
     // wrongly applied.
     const tier = last?.input === inputTokens ? promptTier(currentModel, usage) : undefined;
 
-    records.push({ usage, model: currentModel, tier, at: lineAt });
+    records.push({ usage, model: currentModel, speed: currentSpeed, tier, at: lineAt });
 
     accepted = cumulative;
   }
@@ -649,7 +670,7 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
   const billed: { record: CodexRecord; turns: number }[] = records.map((record) => ({ record, turns: 1 }));
   if (inherited !== undefined) {
     const { usage, model, at } = inherited;
-    billed.unshift({ record: { usage, model, at, tier: undefined }, turns: 0 });
+    billed.unshift({ record: { usage, model, at, speed: 'standard', tier: undefined }, turns: 0 });
   }
 
   for (const { record, turns } of billed) {
@@ -659,14 +680,12 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
     stat.usage.output += record.usage.output;
 
     if (record.model === null) continue;
-    const key = usageKey(record.model, utcDayKey(record.at), record.tier);
+    const key = usageKey(record.model, record.speed, utcDayKey(record.at), record.tier);
     let entry = models.get(key);
     if (!entry) {
-      // Codex records no fast/standard tier, so every turn is standard. Marking
-      // them otherwise would price them at a rate the transcript never claimed.
       entry = {
         model: record.model,
-        speed: 'standard',
+        speed: record.speed,
         usage: zeroUsage(),
         turns: 0,
         at: record.at,

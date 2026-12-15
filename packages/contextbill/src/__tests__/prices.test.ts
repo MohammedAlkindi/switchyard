@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import type { ModelPrice, PriceTable } from '../types.js';
+import type { PriceTable } from '../types.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const table = JSON.parse(fs.readFileSync(path.join(root, 'prices.json'), 'utf8')) as PriceTable;
@@ -115,7 +115,14 @@ describe('prices.json', () => {
       expect(last.output, `${id}: last period output != flat output`).toBe(price.output);
       const long = price.longPrompt;
       expect(last.longPrompt, `${id}: last period longPrompt != flat longPrompt`).toEqual(
-        long === undefined ? undefined : { input: long.input, output: long.output },
+        long === undefined
+          ? undefined
+          : {
+              input: long.input,
+              output: long.output,
+              ...(long.fastInput !== undefined ? { fastInput: long.fastInput } : {}),
+              ...(long.fastOutput !== undefined ? { fastOutput: long.fastOutput } : {}),
+            },
       );
       expect(last.fastInput, `${id}: last period fastInput != flat fastInput`).toBe(price.fastInput);
       expect(last.fastOutput, `${id}: last period fastOutput != flat fastOutput`).toBe(
@@ -236,7 +243,7 @@ function openaiIds(t: PriceTable): string[] {
  * Cached-input rates exactly as OpenAI prints them, read 2026-12-14 from
  * https://developers.openai.com/api/docs/pricing.
  *
- * GPT-5.6 reads are a tenth of input, which the global `cacheReadMultiplier`
+ * Reads are a tenth of input through GPT-6, which the global `cacheReadMultiplier`
  * covers; GPT-6.1 and later are a twentieth and carry their own multiplier.
  * Written down and checked rather than assumed, so a model added without its
  * multiplier fails here and is named instead of quietly mispricing every cache
@@ -246,6 +253,10 @@ const OPENAI_PUBLISHED_CACHED_INPUT: Record<string, number> = {
   'gpt-5.6-sol': 0.5,
   'gpt-5.6-terra': 0.2,
   'gpt-5.6-luna': 0.02,
+  'gpt-5.5': 0.5,
+  'gpt-6-sol': 0.2,
+  'gpt-6-luna': 0.01,
+  'gpt-6-astra': 1,
   'gpt-6.1-sol': 0.1,
   'gpt-6.2-sol': 0.1,
   'gpt-6.2-astra': 0.4,
@@ -256,7 +267,7 @@ describe('prices.json: the OpenAI rates', () => {
   it('prices at least the Codex models the corpus actually contains', () => {
     // Not the whole OpenAI catalogue. A rate nobody's transcripts reference is
     // an unverifiable claim carried forever; these are the models Codex
-    // rollouts on this machine actually name (re-read 2026-12-14).
+    // rollouts on this machine actually name (re-read 2026-12-15).
     expect(openaiIds(table).sort()).toEqual(Object.keys(OPENAI_PUBLISHED_CACHED_INPUT).sort());
   });
 
@@ -328,23 +339,18 @@ describe('prices.json: the OpenAI rates', () => {
     }
   });
 
-  it('leaves gpt-5.5 unpriced until the table can express its cache-write rate', () => {
-    // gpt-5.5 DOES appear in real rollouts, so this is not an oversight — it is
-    // recorded in the $comment-missing-gpt-5-5 block. OpenAI charges a 1.25x
-    // cache-write premium on GPT-5.6 and later and NO premium before it, while
-    // `cacheWriteMultiplier` is a single global with no per-model override.
-    // Adding gpt-5.5 under that global would assert a premium OpenAI does not
-    // charge. Unpriced, it is counted and reported loudly instead.
-    //
-    // Written as a conditional rather than a flat absence so it does not block
-    // the correct fix: give a model entry its own cache multipliers, teach
-    // cost.ts to prefer them, and this passes the moment gpt-5.5 carries one.
-    const five = table.models['gpt-5.5'] as (ModelPrice & { cacheWriteMultiplier?: number }) | undefined;
-    if (five === undefined) return;
-    expect(
-      typeof five.cacheWriteMultiplier,
-      'gpt-5.5 is priced but carries no per-model cacheWriteMultiplier — its cache writes are billing at a premium OpenAI does not charge',
-    ).toBe('number');
+  it('gives every OpenAI model its own cache-write multiplier', () => {
+    // Without one a write falls back to Anthropic's TTL tiers: 1.25x on gpt-5.5, whose
+    // writes cost nothing extra, and 2x on every model under --cache-ttl=1h.
+    for (const id of openaiIds(table)) {
+      expect(table.models[id]?.cacheWriteMultiplier, id).toBe(id === 'gpt-5.5' ? 1 : 1.25);
+    }
+  });
+
+  it('leaves codex-auto-review unpriced, with the reason recorded', () => {
+    // OpenAI publishes no token rate for it. A price here needs a published source.
+    expect(table.models['codex-auto-review']).toBeUndefined();
+    expect(fs.readFileSync(path.join(root, 'prices.json'), 'utf8')).toContain('$comment-codex-auto-review');
   });
 
   it('backs every dated period with a dated source', () => {

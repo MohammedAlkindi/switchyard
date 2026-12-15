@@ -120,9 +120,11 @@
     "entry repeats its own URL and reading date in its `note`, and prices.test.ts fails if",
     "one does not. No rate here was written from memory.",
     "",
-    "ONLY THE MODELS CODEX ROLLOUTS ACTUALLY NAME are priced: every gpt- id found under",
-    "~/.codex/sessions on 2026-09-07 or 2026-12-14, except gpt-5.5 (below). Adding the rest of",
-    "the catalogue would carry unverifiable claims forever for usage nobody has.",
+    "ONLY THE MODELS CODEX ROLLOUTS ACTUALLY NAME are priced: every gpt- id found in",
+    "~/.codex/sessions and ~/.codex/archived_sessions, compressed files included, on",
+    "2026-12-15, and the GPT-5.6 models read earlier. Adding the rest of the catalogue would",
+    "carry unverifiable claims forever for usage nobody has. `codex-auto-review` has no",
+    "published rate; see its own note below.",
     "",
     "HOW THE TWO CODEX-SPECIFIC TOKEN FIELDS BILL, and both were checked rather than",
     "assumed, because getting either backwards changes every number:",
@@ -139,19 +141,24 @@
     "  none. So reasoning tokens are never added and this table needs no separate rate;",
     "  adding them would inflate output by 8-50%.",
     "",
-    "  cached_input_tokens -- discounted: 0.1x input on GPT-5.6, which the global",
+    "  cached_input_tokens -- discounted: 0.1x input through GPT-6, which the global",
     "  `cacheReadMultiplier` covers, and 0.05x on GPT-6.1 and later, which carry their own.",
     "  prices.test.ts pins each published cached rate and fails if one stops matching.",
     "",
-    "CACHE WRITES agree with the 5m default and disagree with the 1h override. OpenAI charges",
-    "1.25x the uncached input rate to write the cache on GPT-5.6 and later, which is exactly",
-    "`cacheWriteMultiplier['5m']`. OpenAI's tiers are 30 minutes (1.25x) and, as of",
-    "2026-12-14, 12 hours (2.5x), so `--cache-ttl=1h` would apply Anthropic's 2x to an OpenAI",
-    "cache write, which nobody charges. The dollar effect",
-    "today is exactly zero: cache_write_input_tokens was present on 700 of 732 local",
-    "token_count events and read 0 on every one of them. It is recorded rather than fixed",
-    "because the fix is a per-model cache multiplier, which this table cannot express -- the",
-    "same missing mechanism that keeps gpt-5.5 out, below.",
+    "CACHE WRITES follow the model, not `--cache-ttl`. Every OpenAI entry carries its own",
+    "`cacheWriteMultiplier`: 1.25 on GPT-5.6 and later, for the default 30-minute lifetime, and",
+    "1 on gpt-5.5, where OpenAI charges nothing extra and a written token bills as ordinary",
+    "input. OpenAI also sells a 12-hour lifetime at 2.5x since 2026-10-20, and a rollout does",
+    "not say which was used. The dollar effect so far is zero: cache_write_input_tokens read 0",
+    "on all 10,935 requests in the local rollouts on 2026-12-15.",
+    "",
+    "FAST MODE is `fastInput` and `fastOutput`: 2x standard on every model here except gpt-5.5,",
+    "which is 2.5x. Archived copies of the pricing page show the same multiples since each",
+    "model's release; before 2026-07-30 the tier was called Priority processing. Fast",
+    "long-context requests are 2x the long rates. GPT-5.6 gained them on 2026-08-05, so the",
+    "periods that start at its release carry no fast long rate, and gpt-5.6-sol is understated",
+    "for such a request from 2026-08-05 to 2026-08-20. A rollout records the tier a session",
+    "asked for in `thread_settings_applied`, not the tier each request was served at.",
     "",
     "THE LONG-CONTEXT TIER is in `longPrompt` on every OpenAI entry: a request whose prompt,",
     "cached input included, is over 272K tokens bills whole at 2x input and 1.5x output. The",
@@ -169,23 +176,18 @@
     "cut on 2026-07-30. Periods start on UTC days, so usage in the hours of a change day before",
     "the switch is priced at the new rate."
   ],
-  "$comment-missing-gpt-5-5": [
-    "gpt-5.5 appears in real Codex rollouts and is DELIBERATELY ABSENT, exactly as Fable 5.1",
-    "is above and for the same structural reason. OpenAI charges a 1.25x cache-write premium",
-    "on GPT-5.6 and later and NO cache-write premium on models before it, while",
-    "`cacheWriteMultiplier` is a single global with no per-model override. Adding gpt-5.5",
-    "would assert a premium OpenAI does not charge, silently, with nothing failing. Its",
-    "cached-input rate ($0.50 against $5.00 input) is a clean 0.1x, so reads would be fine;",
-    "it is writes alone that cannot be expressed.",
+  "$comment-codex-auto-review": [
+    "`codex-auto-review` appears in Codex rollouts and has NO PRICE HERE, because OpenAI",
+    "publishes no token rate for it. It is the hidden model that reviews approval requests.",
+    "Checked 2026-12-15: it has no model page (404) and is on neither the API pricing page nor",
+    "the Codex credit table. The Codex rate card",
+    "(https://help.openai.com/en/articles/20001106-codex-rate-card) says auto-review safety",
+    "checks are free when signed in with a ChatGPT account; it gives no rate for API-key use.",
+    "Resellers list input prices from $0.04 to $5 per million, which is not evidence.",
     "",
-    "Left out, its tokens land in `unpricedModelsSeen` and the report says so above the",
-    "total -- loud and understated, rather than quiet and overstated. codex.test.ts pins",
-    "that the fixture corpus stays partly unpriced because of it.",
-    "",
-    "Adding it correctly means giving a model entry its own optional cacheWriteMultiplier",
-    "and teaching cost.ts to prefer it -- the same fix Fable 5.1 needs for cacheReadMultiplier,",
-    "so one change unblocks three models. prices.test.ts already fails if gpt-5.5 is priced",
-    "without one."
+    "Its tokens land in `unpricedModelsSeen`, so they are counted, named and left out of the",
+    "total. Do not price them at zero: that is true of one way of signing in, and a rollout",
+    "does not say which was used."
   ],
   "models": {
     "claude-fable-5": {
@@ -307,92 +309,185 @@
       "input": 0.8,
       "output": 4
     },
-    "gpt-5.6-sol": {
+    "gpt-5.5": {
       "input": 5,
       "output": 30,
+      "fastInput": 12.5,
+      "fastOutput": 75,
+      "cacheWriteMultiplier": 1,
       "longPrompt": {
         "above": 272000,
         "input": 10,
         "output": 45
       },
+      "note": "$5/M input, $30/M output, cached input $0.50/M (0.1x input). No additional cache-write charge, so a write bills as input. Fast mode is 2.5x and has no published long-context rate, so a long Fast request prices at the standard long rate. No price change: the same rates on every archived copy of the pricing page checked from 2026-04-24 to 2026-12-14. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-15."
+    },
+    "gpt-5.6-sol": {
+      "input": 5,
+      "output": 30,
+      "fastInput": 10,
+      "fastOutput": 60,
+      "cacheWriteMultiplier": 1.25,
+      "longPrompt": {
+        "above": 272000,
+        "input": 10,
+        "output": 45,
+        "fastInput": 20,
+        "fastOutput": 90
+      },
       "periods": [
-        { "from": "2026-07-09", "input": 5, "output": 30, "longPrompt": { "input": 10, "output": 45 }, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
-        { "from": "2026-08-21", "input": 4, "output": 20, "longPrompt": { "input": 8, "output": 30 }, "note": "Promotional price, dated August 21 in https://developers.openai.com/api/docs/changelog ('at least through November 21, 2026'); archived at https://web.archive.org/web/20260822103053/https://developers.openai.com/api/docs/pricing" },
-        { "from": "2026-12-01", "input": 5, "output": 30, "longPrompt": { "input": 10, "output": 45 }, "note": "Promotion ended during this UTC day: https://web.archive.org/web/20261201093454/https://developers.openai.com/api/docs/pricing still shows $4/$20, https://web.archive.org/web/20261201113312/https://developers.openai.com/api/docs/pricing shows $5/$30." }
+        { "from": "2026-07-09", "input": 5, "output": 30, "fastInput": 10, "fastOutput": 60, "longPrompt": { "input": 10, "output": 45 }, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-08-21", "input": 4, "output": 20, "fastInput": 8, "fastOutput": 40, "longPrompt": { "input": 8, "output": 30, "fastInput": 16, "fastOutput": 60 }, "note": "Promotional price, dated August 21 in https://developers.openai.com/api/docs/changelog ('at least through November 21, 2026'); archived at https://web.archive.org/web/20260822103053/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-12-01", "input": 5, "output": 30, "fastInput": 10, "fastOutput": 60, "longPrompt": { "input": 10, "output": 45, "fastInput": 20, "fastOutput": 90 }, "note": "Promotion ended during this UTC day: https://web.archive.org/web/20261201093454/https://developers.openai.com/api/docs/pricing still shows $4/$20, https://web.archive.org/web/20261201113312/https://developers.openai.com/api/docs/pricing shows $5/$30." }
       ],
       "note": "$5/M input, $30/M output, cached input $0.50/M (0.1x input, the global cacheReadMultiplier). Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14. A promotional $4/$20 ran from 2026-08-21 to 2026-12-01; see periods."
     },
     "gpt-5.6-terra": {
       "input": 2,
       "output": 12,
+      "fastInput": 4,
+      "fastOutput": 24,
+      "cacheWriteMultiplier": 1.25,
       "longPrompt": {
         "above": 272000,
         "input": 4,
-        "output": 18
+        "output": 18,
+        "fastInput": 8,
+        "fastOutput": 36
       },
       "periods": [
-        { "from": "2026-07-09", "input": 2.5, "output": 15, "longPrompt": { "input": 5, "output": 22.5 }, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
-        { "from": "2026-07-30", "input": 2, "output": 12, "longPrompt": { "input": 4, "output": 18 }, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
+        { "from": "2026-07-09", "input": 2.5, "output": 15, "fastInput": 5, "fastOutput": 30, "longPrompt": { "input": 5, "output": 22.5 }, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-07-30", "input": 2, "output": 12, "fastInput": 4, "fastOutput": 24, "longPrompt": { "input": 4, "output": 18, "fastInput": 8, "fastOutput": 36 }, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
       ],
       "note": "$2/M input, $12/M output, cached input $0.20/M (0.1x input). Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     },
     "gpt-5.6-luna": {
       "input": 0.2,
       "output": 1.2,
+      "fastInput": 0.4,
+      "fastOutput": 2.4,
+      "cacheWriteMultiplier": 1.25,
       "longPrompt": {
         "above": 272000,
         "input": 0.4,
-        "output": 1.8
+        "output": 1.8,
+        "fastInput": 0.8,
+        "fastOutput": 3.6
       },
       "periods": [
-        { "from": "2026-07-09", "input": 1, "output": 6, "longPrompt": { "input": 2, "output": 9 }, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
-        { "from": "2026-07-30", "input": 0.2, "output": 1.2, "longPrompt": { "input": 0.4, "output": 1.8 }, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
+        { "from": "2026-07-09", "input": 1, "output": 6, "fastInput": 2, "fastOutput": 12, "longPrompt": { "input": 2, "output": 9 }, "note": "First archived copy listing the model: https://web.archive.org/web/20260709175029/https://developers.openai.com/api/docs/pricing" },
+        { "from": "2026-07-30", "input": 0.2, "output": 1.2, "fastInput": 0.4, "fastOutput": 2.4, "longPrompt": { "input": 0.4, "output": 1.8, "fastInput": 0.8, "fastOutput": 3.6 }, "note": "https://web.archive.org/web/20260729103109/https://developers.openai.com/api/docs/pricing still shows the old rate; https://web.archive.org/web/20260730195107/https://developers.openai.com/api/docs/pricing shows this one." }
       ],
       "note": "$0.20/M input, $1.20/M output, cached input $0.02/M (0.1x input). Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+    },
+    "gpt-6-sol": {
+      "input": 2,
+      "output": 10,
+      "fastInput": 4,
+      "fastOutput": 20,
+      "cacheWriteMultiplier": 1.25,
+      "longPrompt": {
+        "above": 272000,
+        "input": 4,
+        "output": 15,
+        "fastInput": 8,
+        "fastOutput": 30
+      },
+      "note": "$2/M input, $10/M output, cached input $0.20/M (0.1x input). Cache writes 1.25x input at the 30-minute lifetime. No price change: the same rates on every archived copy of the pricing page checked from its release to 2026-12-14. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-15."
+    },
+    "gpt-6-luna": {
+      "input": 0.1,
+      "output": 0.5,
+      "fastInput": 0.2,
+      "fastOutput": 1,
+      "cacheWriteMultiplier": 1.25,
+      "longPrompt": {
+        "above": 272000,
+        "input": 0.2,
+        "output": 0.75,
+        "fastInput": 0.4,
+        "fastOutput": 1.5
+      },
+      "note": "$0.10/M input, $0.50/M output, cached input $0.01/M (0.1x input). Cache writes 1.25x input at the 30-minute lifetime. No price change: the same rates on every archived copy of the pricing page checked from its release to 2026-12-14. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-15."
+    },
+    "gpt-6-astra": {
+      "input": 10,
+      "output": 50,
+      "fastInput": 20,
+      "fastOutput": 100,
+      "cacheWriteMultiplier": 1.25,
+      "longPrompt": {
+        "above": 272000,
+        "input": 20,
+        "output": 75,
+        "fastInput": 40,
+        "fastOutput": 150
+      },
+      "note": "$10/M input, $50/M output, cached input $1/M (0.1x input). Cache writes 1.25x input at the 30-minute lifetime. No price change: the same rates on every archived copy of the pricing page checked from its release to 2026-12-14. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-15."
     },
     "gpt-6.1-sol": {
       "input": 2,
       "output": 10,
+      "fastInput": 4,
+      "fastOutput": 20,
+      "cacheReadMultiplier": 0.05,
+      "cacheWriteMultiplier": 1.25,
       "longPrompt": {
         "above": 272000,
         "input": 4,
-        "output": 15
+        "output": 15,
+        "fastInput": 8,
+        "fastOutput": 30
       },
-      "cacheReadMultiplier": 0.05,
-      "note": "$2/M input, $10/M output, cached input $0.10/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+      "note": "$2/M input, $10/M output, cached input $0.10/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     },
     "gpt-6.2-sol": {
       "input": 2,
       "output": 10,
+      "fastInput": 4,
+      "fastOutput": 20,
+      "cacheReadMultiplier": 0.05,
+      "cacheWriteMultiplier": 1.25,
       "longPrompt": {
         "above": 272000,
         "input": 4,
-        "output": 15
+        "output": 15,
+        "fastInput": 8,
+        "fastOutput": 30
       },
-      "cacheReadMultiplier": 0.05,
-      "note": "$2/M input, $10/M output, cached input $0.10/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+      "note": "$2/M input, $10/M output, cached input $0.10/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     },
     "gpt-6.2-astra": {
       "input": 8,
       "output": 40,
+      "fastInput": 16,
+      "fastOutput": 80,
+      "cacheReadMultiplier": 0.05,
+      "cacheWriteMultiplier": 1.25,
       "longPrompt": {
         "above": 272000,
         "input": 16,
-        "output": 60
+        "output": 60,
+        "fastInput": 32,
+        "fastOutput": 120
       },
-      "cacheReadMultiplier": 0.05,
-      "note": "$8/M input, $40/M output, cached input $0.40/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+      "note": "$8/M input, $40/M output, cached input $0.40/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     },
     "gpt-6.3-astra": {
       "input": 8,
       "output": 40,
+      "fastInput": 16,
+      "fastOutput": 80,
+      "cacheReadMultiplier": 0.05,
+      "cacheWriteMultiplier": 1.25,
       "longPrompt": {
         "above": 272000,
         "input": 16,
-        "output": 60
+        "output": 60,
+        "fastInput": 32,
+        "fastOutput": 120
       },
-      "cacheReadMultiplier": 0.05,
-      "note": "$8/M input, $40/M output, cached input $0.40/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes, the same as the global 5m multiplier. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
+      "note": "$8/M input, $40/M output, cached input $0.40/M, which is 0.05x input, so the model carries its own cacheReadMultiplier. Cache writes 1.25x input for 30 minutes. Source: https://developers.openai.com/api/docs/pricing, read 2026-12-14."
     }
   },
   "unpricedModels": {

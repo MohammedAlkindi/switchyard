@@ -92,6 +92,50 @@ describe('a continued Codex thread', () => {
     expect(r.cost.total).toBeCloseTo(price(sum([A, B, C])), 12);
   });
 
+  it('matches a rollout that opens by restating its parent\'s final counter', () => {
+    // Seen in a real rollout: the first event repeats the parent's counter, and its
+    // own record reads 0 in and 0 out against a non-zero total. Trusting that total
+    // moved the baseline, so nothing matched and $18.41 was counted twice.
+    const base = sum([A, B]);
+    const at = '2026-12-13T10:00:00Z';
+    const info = (total: Req, last: Record<string, number>): string =>
+      JSON.stringify({
+        timestamp: at,
+        type: 'event_msg',
+        payload: { type: 'token_count', info: { total_token_usage: counter(total), last_token_usage: last } },
+      });
+    const child = parseCodexRollout(
+      [
+        JSON.stringify({ timestamp: at, type: 'session_meta', payload: { session_id: 'thread-1' } }),
+        JSON.stringify({ timestamp: at, type: 'turn_context', payload: { model: 'gpt-6.2-sol' } }),
+        info(base, { ...counter(ZERO), total_tokens: 47_732 }),
+        info(plus(base, C), counter(C)),
+      ].join('\n'),
+      { id: 'c', bytes: 0 },
+    );
+    expect(child.turns).toBe(1);
+    const r = report([rollout('p', [A, B]), child]);
+    expect(r.cost.total).toBeCloseTo(price(sum([A, B, C])), 12);
+    expect(r.turns).toBe(3);
+    expect(r.deduplication.inheritedUnmatched).toBeUndefined();
+  });
+
+  it('does not call an empty rollout a continued one', () => {
+    // 15 real rollouts hold one event: 0 in and 0 out against a non-zero total.
+    const empty = { ...counter(ZERO), total_tokens: 6_807 };
+    const stat = parseCodexRollout(
+      JSON.stringify({
+        timestamp: '2026-05-23T10:00:00Z',
+        type: 'event_msg',
+        payload: { type: 'token_count', info: { total_token_usage: empty, last_token_usage: empty } },
+      }),
+      { id: 'e', bytes: 0 },
+    );
+    expect(stat.turns).toBe(1);
+    expect(stat.codexThread?.inherited).toBeUndefined();
+    expect(report([stat]).deduplication).not.toHaveProperty('inheritedUnmatched');
+  });
+
   it('keeps an inherited total whose parent is missing, and says so', () => {
     // The tokens were spent and no other file holds them. Dropping them loses real spend.
     const r = report([rollout('c', [C], { base: sum([A, B]) })]);

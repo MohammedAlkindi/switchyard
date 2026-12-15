@@ -550,6 +550,16 @@ export function renderReport(r: Report): string {
   }
 </div>`
       : '';
+  const fastNote =
+    r.codexFastMode !== undefined
+      ? `<div class="note">
+  <strong>Codex Fast mode is priced at OpenAI's Fast rates.</strong>
+  ${num(r.codexFastMode.turns)} turn(s) ran in sessions that asked for it, which adds
+  <strong>${esc(usd(r.codexFastMode.premiumUsd))}</strong> over the standard rates. A rollout records the tier
+  that was requested. OpenAI can serve a request at standard speed and price, and the
+  rollout would not show it, so this part of the total can be too high.
+</div>`
+      : '';
   const dedupNote =
     d.rewritesCollapsed > 0 || d.sharedMessageIds > 0
       ? `<div class="note">
@@ -735,6 +745,7 @@ ${
 
 ${mergedNote}
 ${continuedNote}
+${fastNote}
 ${dedupNote}
 
 <footer>

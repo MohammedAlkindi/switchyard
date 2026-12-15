@@ -48,7 +48,10 @@ export function withoutInherited(stat: SessionStat): SessionStat {
     usage: subUsage(stat.usage, inherited.usage),
     byModel: stat.byModel
       .map((row) =>
-        row.model === inherited.model && row.tier === undefined && utcDayKey(row.at ?? null) === day
+        row.model === inherited.model &&
+        row.speed === 'standard' &&
+        row.tier === undefined &&
+        utcDayKey(row.at ?? null) === day
           ? { ...row, usage: subUsage(row.usage, inherited.usage) }
           : row,
       )

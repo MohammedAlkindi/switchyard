@@ -37,6 +37,18 @@ export type ToolCategory =
  */
 export type CacheTtl = '5m' | '1h';
 
+/** USD per million tokens for a request over its model's long-prompt threshold. */
+export interface LongPromptRates {
+  input: number;
+  output: number;
+  /**
+   * Fast-mode rates for such a request. Absent when the vendor publishes none, and the
+   * row then prices at the two above, which understates it.
+   */
+  fastInput?: number;
+  fastOutput?: number;
+}
+
 /**
  * One dated rate period for a model.
  *
@@ -64,7 +76,7 @@ export interface RatePeriod {
    * Long-prompt rates during this period. Required on every period of a model that
    * has `ModelPrice.longPrompt`; the threshold stays on the model.
    */
-  longPrompt?: { input: number; output: number };
+  longPrompt?: LongPromptRates;
   /** Where this rate came from, and when it changed. */
   note?: string;
 }
@@ -86,6 +98,13 @@ export interface ModelPrice {
    */
   cacheReadMultiplier?: number;
   /**
+   * Cache-write multiplier for this model, preferred over the table-wide
+   * `cacheWriteMultiplier` at every TTL. Every OpenAI model carries one, because
+   * Anthropic's two TTL tiers are not OpenAI's: 1 on GPT-5.5, whose writes bill as
+   * ordinary input, and 1.25 from GPT-5.6 on.
+   */
+  cacheWriteMultiplier?: number;
+  /**
    * Higher rates for a request whose prompt (input + cache reads + cache writes)
    * exceeds `above` tokens; Claude Haiku 5.5 prices the whole request this way
    * above 100,000, and OpenAI's models above 272,000. The cache multipliers apply
@@ -93,7 +112,7 @@ export interface ModelPrice {
    * `parse.ts` and `codex-parse.ts`, which read the threshold from `tiers.ts`;
    * `tiers.test.ts` holds the two equal.
    */
-  longPrompt?: { above: number; input: number; output: number };
+  longPrompt?: LongPromptRates & { above: number };
   /**
    * Dated rate periods, earliest first. Optional, and present only on models whose
    * rate changed on a date this repo can evidence (`$comment-rate-periods`).
@@ -770,6 +789,12 @@ export interface Report {
   spanDays: number;
   /** What the streamed-rewrite correction removed, and what it deliberately did not. */
   deduplication: DeduplicationStats;
+  /**
+   * Codex turns whose session asked for Fast mode, and how much more they cost here
+   * than at the standard rates. Absent when there are none. A rollout records the
+   * tier that was requested, not the one that served each request.
+   */
+  codexFastMode?: { turns: number; premiumUsd: number };
   /** Cost per calendar month, oldest first, each carrying its own coverage. */
   byMonth: MonthCost[];
   /**

@@ -1259,6 +1259,12 @@ function main(): number {
       `  ${usd(dedup.crossFileUsdMerged)} that would otherwise be counted twice`,
     );
   }
+  if (report.codexFastMode !== undefined) {
+    lines.push(
+      `  ${count(report.codexFastMode.turns)} Codex turn(s) asked for Fast mode, priced at OpenAI's Fast rates —`,
+      `  ${usd(report.codexFastMode.premiumUsd)} more than standard; the log records the tier requested, not served`,
+    );
+  }
   if (dedup.continuedThreadsMerged !== undefined) {
     lines.push(
       `  ${count(dedup.continuedThreadsMerged)} continued Codex thread(s) repeated an earlier rollout's total —`,

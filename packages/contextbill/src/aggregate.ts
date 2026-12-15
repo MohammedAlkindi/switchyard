@@ -67,8 +67,9 @@ const KEY_SEP = '\u0000';
 function dominantInputRate(
   stat: SessionStat,
   table: PriceTable,
-): { rate: number; cacheRead: number } | null {
-  const perModel = new Map<string, { turns: number; rate: number; cacheRead: number }>();
+): { rate: number; cacheRead: number; cacheWrite: number | undefined } | null {
+  interface Vote { turns: number; rate: number; cacheRead: number; cacheWrite: number | undefined }
+  const perModel = new Map<string, Vote>();
   for (const entry of stat.byModel) {
     const id = normalizeModelId(entry.model);
     const price = table.models[id];
@@ -78,12 +79,12 @@ function dominantInputRate(
     const rate = fast && dated.fastInput !== undefined ? dated.fastInput : dated.input;
     const key = `${id}${fast ? ' (fast)' : ''}`;
     const cacheRead = price.cacheReadMultiplier ?? table.cacheReadMultiplier;
-    const acc = perModel.get(key) ?? { turns: 0, rate, cacheRead };
+    const acc = perModel.get(key) ?? { turns: 0, rate, cacheRead, cacheWrite: price.cacheWriteMultiplier };
     acc.turns += entry.turns;
     perModel.set(key, acc);
   }
 
-  let best: { turns: number; rate: number; cacheRead: number } | null = null;
+  let best: Vote | null = null;
   for (const acc of perModel.values()) {
     if (!best || acc.turns > best.turns) best = acc;
   }
@@ -114,7 +115,7 @@ export function startupPrefixCost(
   if (dominant === null) return 0;
   const { rate, cacheRead } = dominant;
   const perMillion = stat.startupPrefix / PER_MILLION;
-  const write = perMillion * rate * cacheWriteMult;
+  const write = perMillion * rate * (dominant.cacheWrite ?? cacheWriteMult);
   const rereads = perMillion * rate * cacheRead * Math.max(0, stat.turns - 1);
   return write + rereads;
 }
@@ -433,6 +434,25 @@ export function correctCorpus(raw: readonly SessionStat[]): {
   const resumed = mergeResumedCopies(raw);
   const continued = mergeContinuedThreads(resumed.stats);
   return { stats: continued.stats, resumed, continued };
+}
+
+/** What Codex Fast mode added over the standard rates, or no key when nothing used it. */
+function codexFastMode(
+  stats: readonly SessionStat[],
+  table: PriceTable,
+  ttl: CacheTtl,
+): Pick<Report, 'codexFastMode'> {
+  const fast = stats
+    .filter((s) => s.source === 'codex')
+    .flatMap((s) => s.byModel.filter((row) => row.speed === 'fast'));
+  if (fast.length === 0) return {};
+  const standard = fast.map((row) => ({ ...row, speed: 'standard' as const }));
+  return {
+    codexFastMode: {
+      turns: fast.reduce((n, row) => n + row.turns, 0),
+      premiumUsd: priceAll(fast, table, ttl).cost.total - priceAll(standard, table, ttl).cost.total,
+    },
+  };
 }
 
 /** The continued-thread disclosure, with no keys at all when there is nothing to say. */
@@ -1017,6 +1037,7 @@ export function aggregate(rawStats: readonly SessionStat[], opts: AggregateOptio
       ...deduplicationStats(stats, usdPerTurn, merge, crossFileUsdMerged),
       ...continuedStats(continued, table, ttl),
     },
+    ...codexFastMode(stats, table, ttl),
     byMonth: monthlyCosts(dated, earliest, latest),
     undatedUsd,
   };
