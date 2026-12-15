@@ -20,6 +20,8 @@ import { assertDirNotRedirected } from '../lib/safefs.js';
 import { readState, worktreeAbsPath, worktreesDir, writeState } from '../lib/state.js';
 import type { AgentRecord, FleetState } from '../lib/state.js';
 import { readUndoRecord } from '../lib/undo.js';
+import { listGitWorktrees } from '../lib/worktrees.js';
+import type { GitWorktree } from '../lib/worktrees.js';
 
 /** Minimum git version Switchyard needs (`--path-format=absolute` support). */
 export const MIN_GIT = { major: 2, minor: 31 };
@@ -363,32 +365,6 @@ async function checkGitVersion(): Promise<DoctorCheck> {
       : `git ${version.major}.${version.minor} is older than the required ${MIN_GIT.major}.${MIN_GIT.minor} — upgrade git`,
     fixed: false,
   };
-}
-
-interface GitWorktree {
-  path: string;
-  branch: string | null;
-}
-
-/** Parse `git worktree list --porcelain` into path/branch pairs. */
-async function listGitWorktrees(git: SimpleGit): Promise<GitWorktree[]> {
-  const out = await git.raw(['worktree', 'list', '--porcelain']);
-  const result: GitWorktree[] = [];
-  let current: GitWorktree | null = null;
-  for (const line of out.split('\n')) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith('worktree ')) {
-      if (current) result.push(current);
-      current = { path: path.resolve(trimmed.slice('worktree '.length)), branch: null };
-    } else if (trimmed.startsWith('branch refs/heads/') && current) {
-      current.branch = trimmed.slice('branch refs/heads/'.length);
-    } else if (trimmed === '' && current) {
-      result.push(current);
-      current = null;
-    }
-  }
-  if (current) result.push(current);
-  return result;
 }
 
 /** Build a state record for an existing worktree found via `git worktree list`. */

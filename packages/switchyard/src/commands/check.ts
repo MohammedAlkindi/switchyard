@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import type { SimpleGit } from 'simple-git';
-import { dim, fail, ok, plural, table } from '../lib/format.js';
+import { dim, fail, ok, plural, table, warn } from '../lib/format.js';
 import {
   branchExists,
   changedFilesVsBase,
@@ -11,6 +11,7 @@ import {
   uncommittedFiles,
 } from '../lib/git.js';
 import { readWorktreeHead } from '../lib/head.js';
+import { unmanagedWorktrees } from '../lib/worktrees.js';
 import { formatRanges, parseUnifiedDiff, rangesOverlap } from '../lib/lines.js';
 import type { FileRanges } from '../lib/lines.js';
 import { predictMergeConflicts } from '../lib/mergetree.js';
@@ -66,6 +67,12 @@ export interface CheckResult {
    * for any fleet size, including a single agent with nothing to collide with.
    */
   agentFiles: Record<string, number>;
+  /**
+   * Linked worktrees fleet did not create (by hand, another agent tool). They
+   * are not in .fleet/state.json, so nothing here compared them. Present only
+   * when there are some.
+   */
+  uncheckedWorktrees?: string[];
 }
 
 /**
@@ -141,6 +148,8 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
     }
   }
 
+  const unchecked = await unmanagedWorktrees(repoRoot, state);
+
   if (agents.length < 2) {
     const result: CheckResult = {
       collisions: [],
@@ -149,6 +158,7 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
       agentFiles,
     };
     if (options.lines) result.disjoint = [];
+    if (unchecked.length > 0) result.uncheckedWorktrees = unchecked;
     return result;
   }
 
@@ -259,6 +269,7 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
   if (disjoint !== undefined) result.disjoint = disjoint;
   if (cleanMerges !== undefined) result.cleanMerges = cleanMerges;
   if (semanticHazards !== undefined) result.semanticHazards = semanticHazards;
+  if (unchecked.length > 0) result.uncheckedWorktrees = unchecked;
   return result;
 }
 
@@ -274,11 +285,23 @@ export function buildCheckReport(
   const { collisions, disjoint, cleanMerges, semanticHazards, prediction, agentsChecked } = result;
   const useMergeTree = prediction === 'merge-tree';
 
+  const unchecked = result.uncheckedWorktrees ?? [];
+  const uncheckedNote = (): string[] =>
+    unchecked.length === 0
+      ? []
+      : [
+          warn(
+            `${plural(unchecked.length, 'worktree fleet did not create was', 'worktrees fleet did not create were')} not checked:`,
+          ),
+          ...unchecked.map((p) => warn(`  ${p}`)),
+        ];
+
   if (agentsChecked < 2) {
-    return (
+    return [
       `Nothing to check: ${plural(agentsChecked, 'active agent')} ` +
-      '(collisions need at least 2).'
-    );
+        '(collisions need at least 2).',
+      ...uncheckedNote(),
+    ].join('\n');
   }
 
   const out: string[] = [];
@@ -352,6 +375,7 @@ export function buildCheckReport(
     }
   }
 
+  out.push(...uncheckedNote());
   return out.join('\n');
 }
 

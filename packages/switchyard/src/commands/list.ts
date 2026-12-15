@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { readConfig } from '../lib/config.js';
-import { dim, fail, ok, relativeTime, table, warn } from '../lib/format.js';
+import { dim, fail, ok, plural, relativeTime, table, warn } from '../lib/format.js';
 import {
   aheadBehind,
   branchExists,
@@ -13,6 +13,7 @@ import {
 } from '../lib/git.js';
 import { readState, worktreeAbsPath } from '../lib/state.js';
 import type { AgentRecord } from '../lib/state.js';
+import { unmanagedWorktrees } from '../lib/worktrees.js';
 
 export interface ListOptions {
   /** Print machine-readable JSON instead of the table. */
@@ -93,10 +94,21 @@ export async function list(options: ListOptions = {}): Promise<AgentListing[]> {
 
   if (listings.length === 0) {
     console.log('No active agents. Run `fleet spawn <name>` to create one.');
-    return [];
+  } else {
+    console.log(buildListTable(listings));
   }
 
-  console.log(buildListTable(listings));
+  // list reads only .fleet/state.json; say so when other worktrees exist.
+  const repoRoot = await getMainRepoRoot(options.cwd ?? process.cwd());
+  const others = await unmanagedWorktrees(repoRoot, readState(repoRoot));
+  if (others.length > 0) {
+    console.log(
+      warn(
+        `${plural(others.length, 'other worktree exists', 'other worktrees exist')}, not created by fleet and not tracked or checked by it:`,
+      ),
+    );
+    for (const p of others) console.log(warn(`  ${p}`));
+  }
   return listings;
 }
 
