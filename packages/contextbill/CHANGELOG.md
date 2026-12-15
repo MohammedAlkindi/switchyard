@@ -27,8 +27,22 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
   number becomes 0, fractions are floored, and a huge value is clamped to 1e12 per session
   counter, so two enormous counters can no longer sum to `Infinity`.
 
+- `gpt-5.6-sol` is priced at $5/$30 from 2026-12-01, when OpenAI's $4/$20 promotion ended.
+  Usage during the promotion keeps the promotional rate. `gpt-5.6-terra` usage before its
+  2026-07-30 price cut is priced at the earlier $2.50/$15.
+- The startup-prefix figure uses the rate in force on the session's date, as the total does.
+
+### Known limits
+
+- OpenAI requests over 272K input tokens are priced at the short-context rate, which
+  understates them. OpenAI bills them at 2x input and 1.5x output.
+
 ### Added
 
+- Prices for `gpt-5.6-luna`, `gpt-6.1-sol`, `gpt-6.2-sol`, `gpt-6.2-astra` and
+  `gpt-6.3-astra`, read from https://developers.openai.com/api/docs/pricing on 2026-12-14.
+- `--plan ultra`, at $200 a month. Anthropic renamed Max 20x to Ultra; `--plan max20` still
+  works.
 - Prices for `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5`, read from
   https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-12.
 - Haiku 5.5's long-prompt tier: a request whose prompt (input + cache reads + cache writes) is

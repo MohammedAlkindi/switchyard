@@ -472,11 +472,9 @@ because getting any of them backwards changes the bill silently:
 
 - **`reasoning_output_tokens` is billed as output and is already a subset of
   `output_tokens`.** Adding it would inflate output by 8-50%.
-- **`cached_input_tokens` is discounted by exactly a tenth**, which is the same figure
-  `cacheReadMultiplier` already applies to Anthropic models. That agreement between two
-  vendors is a coincidence, not a law, so `prices.test.ts` pins each published cached
-  rate against `input x cacheReadMultiplier` and fails if OpenAI ever prints one that is
-  not a tenth.
+- **`cached_input_tokens` is billed at a discount**: 0.1x input on GPT-5.6, which the
+  global `cacheReadMultiplier` covers, and 0.05x on GPT-6.1 and later, which carry their
+  own. `prices.test.ts` pins each published cached rate and fails if one stops matching.
 - **`cached_input_tokens` is a subset of `input_tokens`**, not a bucket beside it.
 
 Two known understatements, recorded rather than fixed:
@@ -487,9 +485,10 @@ Two known understatements, recorded rather than fixed:
   read 0 on every one.
 - **The long-context tier is not modelled.** Prompts over 272K input tokens bill at 2x
   input and 1.5x output for the whole request. Usage is aggregated per model per UTC day
-  before pricing, so per-request prompt size is gone by then. A corpus that crosses that
-  threshold is under-reported. It did not fire locally: the largest single-turn input was
-  228,238 tokens.
+  before pricing, and the Codex reader does not tag long requests first, so a corpus that
+  crosses the threshold is under-reported. The gap can be large. On 2026-12-14, 117 of the
+  157 `gpt-6.2-sol` requests in one machine's archived rollouts were over it, and the table
+  prices that set at $21.65 against $41.00 at the published rates.
 
 Passing `--source` makes the CLI print a per-source table, so the split between vendors
 is visible at the point the total is read. Adding Codex never changes what the Claude
