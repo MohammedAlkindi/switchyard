@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agent HQ</title>
+<title>AgentHQ</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='3' y='3' width='10' height='11' rx='5' fill='%232a78d6'/><circle cx='6.5' cy='7.5' r='1.3' fill='white'/><circle cx='9.5' cy='7.5' r='1.3' fill='white'/></svg>">
 <style>
 /* ---------------------------------------------------------------- tokens
@@ -333,6 +333,11 @@ body.night .hq,body.night .room{box-shadow:0 6px 28px rgba(0,0,0,.45),inset 0 1p
 .park .bot{width:76px;height:84px}
 .plank{height:10px;margin:0 6px 18px;background:var(--bench);border-radius:5px;box-shadow:0 8px 0 -3px var(--bench)}
 .empty-note{color:var(--muted);font-size:12.5px;padding:8px 2px}
+.first-run{max-width:60ch;padding:20px 22px;border:1px solid var(--grid);border-radius:12px;background:var(--surface)}
+.first-run h2{margin:0 0 6px;font-size:17px}
+.first-run p{margin:0 0 10px;color:var(--ink2)}
+.first-run ul{margin:0;padding-left:18px;color:var(--ink2);font-size:13px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
 /* ---------------------------------------------------------------- drawer */
 #drawer{position:fixed;top:0;right:0;bottom:0;width:440px;max-width:100vw;z-index:40;background:var(--surface);border-left:1px solid var(--grid);box-shadow:-10px 0 30px rgba(0,0,0,.12);overflow:auto;padding:16px 20px 160px;transform:translateX(102%);transition:transform .22s ease}
@@ -733,11 +738,12 @@ header{flex-wrap:wrap;row-gap:8px}
 .desk-loop-alert{border:2px solid #f59e0b!important;box-shadow:0 0 14px rgba(245,158,11,.65),inset 0 0 6px rgba(245,158,11,.35)!important;animation:amberPulse 1.2s infinite ease-in-out!important}
 @keyframes amberPulse{0%{box-shadow:0 0 6px rgba(245,158,11,.3);border-color:rgba(245,158,11,.6)}50%{box-shadow:0 0 16px rgba(245,158,11,.9);border-color:#f59e0b}100%{box-shadow:0 0 6px rgba(245,158,11,.3);border-color:rgba(245,158,11,.6)}}
 
+@media (max-width:620px){.popwrap{position:static}.pop.legend,.pop.menu-pop{left:12px;right:12px;width:auto}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head>
 <body class="day">
 <header>
-  <div class="brand"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="11" rx="5" fill="var(--accent)"/><circle cx="6.5" cy="7.5" r="1.3" fill="#fff"/><circle cx="9.5" cy="7.5" r="1.3" fill="#fff"/></svg>Agent HQ</div>
+  <div class="brand"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="3" width="10" height="11" rx="5" fill="var(--accent)"/><circle cx="6.5" cy="7.5" r="1.3" fill="#fff"/><circle cx="9.5" cy="7.5" r="1.3" fill="#fff"/></svg>AgentHQ</div>
   <nav class="tabs" role="tablist" aria-label="Views">
     <button class="tab" role="tab" data-view="office" aria-selected="true">Office</button>
     <button class="tab" role="tab" data-view="perf" aria-selected="false">Performance</button>
@@ -762,7 +768,7 @@ header{flex-wrap:wrap;row-gap:8px}
     </div>
   </div>
 </header>
-<div class="banner" id="banner" hidden>The dashboard server stopped. Reopen Agents from the Desktop shortcut.</div>
+<div class="banner" id="banner" role="alert" hidden></div>
 
 <section id="perf" class="view page" hidden aria-label="Performance">
   <div class="filters" id="perf-filters"></div>
@@ -781,13 +787,14 @@ header{flex-wrap:wrap;row-gap:8px}
   <div class="pgrid" style="grid-template-columns:1fr">
     <div class="chart"><h3>Error records: failed tool calls, newest first</h3><div id="pc-errors"></div></div>
   </div>
-  <div class="note">Computed from the transcripts on this PC, one row per API call. Cost is what the same tokens would cost on the API at list prices (cache writes at the 1-hour rate); your Max plan bills differently. Response time runs from the request's prompt or tool result to the reply's first block landing in the transcript. Commits and PRs count successful <code>git commit</code> and <code>gh pr create</code> calls; lines count Edit and Write calls.</div>
+  <div class="note">Computed from the transcripts on this PC, one row per API call. Cost is what the same tokens would cost on the API at list prices (cache writes at the rate each one recorded); a subscription bills differently. Response time runs from the request's prompt or tool result to the reply's first block landing in the transcript. Commits and PRs count successful <code>git commit</code> and <code>gh pr create</code> calls; lines count Edit and Write calls.</div>
 </section>
 
 <section id="timeline" class="view page" hidden aria-label="Timeline"><div id="tl"></div></section>
 
 
 <main id="world" class="view">
+  <h1 class="sr-only">AgentHQ: your agent sessions</h1>
   <svg id="wires" aria-hidden="true"></svg>
   <section class="hq" aria-label="Your office">
     <div class="sign">Your office</div>
@@ -804,7 +811,7 @@ header{flex-wrap:wrap;row-gap:8px}
   <div class="rooms" id="rooms"></div>
   <div class="annex">
     <section class="bldg tower" aria-label="Night shift"><div class="sign">Night shift: scheduled jobs</div><div id="tower"></div></section>
-    <section class="bldg" aria-label="Storage"><div class="sign" id="storage-sign">Storage: worktrees in ~/wt</div><div class="boxes" id="storage"></div></section>
+    <section class="bldg" aria-label="Fleet worktrees"><div class="sign" id="storage-sign">Fleet worktrees</div><div class="boxes" id="storage"></div></section>
   </div>
   <section class="bench" aria-label="Went home today"><div class="sign">Went home today</div><div class="park" id="park"></div><div class="plank"></div></section>
 </main>
@@ -1362,7 +1369,7 @@ function render(d) {
   const hr = new Date(now).getHours();
   document.body.classList.remove("day", "dawn", "dusk", "night");
   document.body.classList.add(hr >= 7 && hr < 17 ? "day" : hr >= 5 && hr < 7 ? "dawn" : hr >= 17 && hr < 20 ? "dusk" : "night");
-  $("#upd").textContent = (LIVE ? "Live · " : "Updated ") + clock(now) + (d.roster && d.roster.ok ? "" : d.roster && d.roster.at ? " · roster refreshing" : " · roster unavailable");
+  $("#upd").textContent = (LIVE ? "Live · " : "Updated ") + clock(now) + ({ measured: "", stale: " · background agents out of date" }[d.sources.roster.status] ?? " · background agents not available");
   $("#live").classList.toggle("on", LIVE);
 
   const S = d.sessions;
@@ -1440,7 +1447,7 @@ function render(d) {
   for (const [r, el] of roomEls) if (!keep.has(r)) { el.remove(); roomEls.delete(r); }
   const ordered = roomNames.map((r) => roomEls.get(r));
   if (ordered.some((el, i) => roomsBox.children[i] !== el) || roomsBox.children.length !== ordered.length) put(roomsBox, ...ordered);
-  if (!roomNames.length) put(roomsBox, h("div", { class: "empty-note", text: "No agent is at work. Start one from the box below." }));
+  if (!roomNames.length) put(roomsBox, S.length ? h("div", { class: "empty-note", text: "No agent is working right now." }) : firstRun(d));
 
   // night shift
   const tw = $("#tower");
@@ -1461,12 +1468,13 @@ function render(d) {
   }
   put(tw, ...(rowsT.length ? rowsT : [h("div", { class: "empty-note", text: "No scheduled jobs ran this week." })]));
 
-  // storage
-  $("#storage-sign").textContent = `Storage: ${d.worktrees.length} worktree${d.worktrees.length === 1 ? "" : "s"} in ~/wt`;
-  put($("#storage"), ...(d.worktrees.length ? d.worktrees.slice(0, 18).map((w) =>
-    h("div", { class: "box" + (w.age > 7 * 864e5 ? " dusty" : ""), title: `${w.name} · untouched ${ago(w.age)}${w.git ? "" : " · not a git checkout"}` },
-      w.age > 7 * 864e5 ? h("span", { class: "web", "aria-hidden": "true", text: "🕸" }) : null, h("span", { class: "bn", text: w.name }), ago(w.age))) :
-    [h("div", { class: "empty-note", text: "Empty. Nothing left over in ~/wt." })]));
+  // Fleet worktrees, for repositories that have a session here
+  const trees = d.fleet.flatMap((r) => r.agents.map((a) => ({ ...a, repo: r.root })));
+  $("#storage-sign").textContent = `Fleet worktrees (${trees.length})`;
+  put($("#storage"), ...(trees.length ? trees.slice(0, 18).map((a) =>
+    h("div", { class: "box", title: `${a.repo} · ${a.branch}` }, h("span", { class: "bn", text: a.name }),
+      a.worktreeMissing ? "folder missing" : a.uncommitted == null ? "not measured" : a.uncommitted ? `${a.uncommitted} uncommitted` : "clean")) :
+    [h("div", { class: "empty-note", text: "No session is working in a repository that uses Fleet." })]));
 
   // bench
   const park = $("#park");
@@ -1483,6 +1491,16 @@ function render(d) {
   refreshTargets();
   if (OPEN) fillDrawer(OPEN);
   requestAnimationFrame(drawWires);
+}
+
+// Nothing to show yet: say what will appear here, and whether each source could be read.
+function firstRun(d) {
+  const STATUS = { measured: "ready", estimated: "ready", stale: "out of date", unavailable: "not found" };
+  const NAME = { registry: "Claude Code sessions", roster: "Claude Code background agents", cost: "Cost estimates (ContextBill)", fleet: "Fleet worktrees" };
+  return h("div", { class: "first-run" },
+    h("h2", { text: "No agent sessions yet" }),
+    h("p", { text: "AgentHQ shows Claude Code, Codex and Antigravity sessions from the last 24 hours. Start one the way you normally do, and it appears here within a few seconds." }),
+    h("ul", {}, ...Object.entries(d.sources || {}).map(([k, v]) => h("li", { title: v.what }, (NAME[k] || k) + ": " + (STATUS[v.status] || v.status)))));
 }
 
 function scrollToState(st) {
@@ -2097,9 +2115,19 @@ async function tick() {
   try {
     const r = await fetch("/api/state", { cache: "no-store" });
     if (!r.ok) throw 0;
-    render(await r.json());
-    fails = 0; $("#banner").hidden = true;
-  } catch { if (++fails >= 2) $("#banner").hidden = false; }
+    show(await r.json());
+  } catch {
+    if (++fails >= 2) banner("AgentHQ has stopped, so this page is out of date. To start it again, run: node packages/agenthq/agent-dashboard.js --open");
+  }
+}
+function banner(text) { $("#banner").textContent = text; $("#banner").hidden = !text; }
+// Draw one update. A drawing error is shown and logged: swallowing it once hid the tray.
+function show(d) {
+  fails = 0;
+  try { render(d); banner(""); } catch (e) {
+    console.error("AgentHQ could not draw an update", e);
+    banner("Part of this page could not be drawn, so something may be missing. Reload the page. If it happens again, please report it with the error in your browser console.");
+  }
 }
 function applyTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); $("#theme").lastChild.textContent = t === "dark" ? " Light theme" : " Dark theme"; requestAnimationFrame(drawWires); }
 $("#theme").addEventListener("click", () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
@@ -2133,7 +2161,9 @@ function connect() {
   eventSource = es;
   if (typeof window !== "undefined") window.eventSource = es;
   es.addEventListener("state", (e) => {
-    try { const d = JSON.parse(e.data); LIVE = true; lastState = Date.now(); render(d); fails = 0; $("#banner").hidden = true; } catch {}
+    let d;
+    try { d = JSON.parse(e.data); } catch { return; }
+    LIVE = true; lastState = Date.now(); show(d);
   });
   es.addEventListener("log_line", (e) => {
     try { handleTermSSE(JSON.parse(e.data)); } catch {}
@@ -2147,7 +2177,7 @@ function connect() {
       if (d.type === "log_line" || d.type === "term_chunk") handleTermSSE(d);
     } catch {}
   });
-  es.onerror = () => { LIVE = false; $("#live").classList.remove("on"); };
+  es.onerror = () => { LIVE = false; $("#live").classList.remove("on"); $("#upd").textContent = "Reconnecting"; };
 }
 if (typeof window !== "undefined") {
   window.activeTermSid = activeTermSid;

@@ -586,7 +586,7 @@ function snapshot() {
     // measurement older than its refresh period; "unavailable" means the source could not be read.
     sources: {
       registry: { status: reg.ok ? "measured" : "unavailable", at: reg.at || 0, what: "Claude Code process registry (live pid and status)" },
-      roster: { status: rosterFresh() ? "measured" : roster.at ? "stale" : "unavailable", at: roster.at, what: "claude agents --json (background sessions)" },
+      roster: { status: rosterFresh() ? "measured" : claudeAdapter.roster.ok ? "stale" : "unavailable", at: roster.at, what: "claude agents --json (background sessions)" },
       cost: { status: adapters.costAvailable() ? "estimated" : "unavailable", what: adapters.costAvailable() ? "ContextBill list prices applied to recorded token usage" : adapters.costLoadError() },
       fleet: { status: fleetList.length ? "measured" : "unavailable", what: fleetList.length ? "Fleet .fleet/state.json plus fleet list" : "no session is inside a Fleet-managed repository" },
     },
@@ -796,7 +796,7 @@ td.m{color:var(--muted);white-space:nowrap} td.t{max-width:420px;overflow:hidden
   The turns bar uses your measured cost thresholds (300 / 800). Not shown, because nothing on this PC records them:
   cloud routines, plan quota. Closed sessions still show until 6 h after their last turn.</p>
 </main>
-<div class="off" id="off">Dashboard server stopped. Reopen it from the Desktop shortcut.</div>
+<div class="off" id="off">AgentHQ has stopped, so this page is out of date. To start it again, run: node packages/agenthq/agent-dashboard.js --open</div>
 <script>
 const $=(s)=>document.querySelector(s);
 function h(tag,attrs,...kids){const e=document.createElement(tag);

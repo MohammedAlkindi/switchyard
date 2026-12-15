@@ -255,7 +255,7 @@ function pop(id, text) {
 
 function alertsDiff(d) {
   const waiting = needsYou(d).filter((n) => !n.seen).length; // agents you marked seen do not count
-  document.title = (waiting ? `(${waiting}) ` : "") + "Agent HQ";
+  document.title = (waiting ? `(${waiting}) ` : "") + "AgentHQ";
   const prev = AL.prev;
   AL.prev = new Map(d.sessions.map((s) => [s.id, { look: look(s), commits: s.metrics.commits, prs: s.metrics.prs, stuck: !!s.stuck }]));
   const files = new Set(d.conflicts.map((c) => c.file));
