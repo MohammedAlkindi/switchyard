@@ -498,3 +498,36 @@ describe('conflicts a filename match misses (merge-tree mode)', () => {
     ]);
   });
 });
+
+describe('fleet check --lines --files-only: diff parsing', () => {
+  const TWENTY = Array.from({ length: 20 }, (_, i) => `${i + 1}`).join('\n') + '\n';
+  const edit = (pairs: Record<number, string>): string =>
+    TWENTY.split('\n')
+      .map((l, i) => pairs[i + 1] ?? l)
+      .join('\n');
+
+  async function both(file: string, a: string, b: string): Promise<void> {
+    await commitFile(repo.root, file, TWENTY, 'chore: seed');
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), file, a, 'feat: a');
+    await commitFile(worktreePath(repo.root, 'bob'), file, b, 'feat: b');
+  }
+
+  it('ignores diff.mnemonicPrefix in the user config', async () => {
+    await both('a.txt', edit({ 5: 'A5' }), edit({ 5: 'B5' }));
+    await repo.git.addConfig('diff.mnemonicPrefix', 'true');
+
+    const result = await collectCheck({ cwd: repo.root, lines: true, filesOnly: true });
+
+    expect(result.collisions.map((c) => c.file)).toEqual(['a.txt']);
+  });
+
+  it('does not read an added line starting with "++" as a file header', async () => {
+    await both('a.txt', edit({ 2: '++ counter', 15: 'A15' }), edit({ 15: 'B15' }));
+
+    const result = await collectCheck({ cwd: repo.root, lines: true, filesOnly: true });
+
+    expect(result.collisions.map((c) => c.file)).toEqual(['a.txt']);
+  });
+});

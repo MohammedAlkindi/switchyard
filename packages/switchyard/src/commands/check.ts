@@ -420,9 +420,12 @@ async function collectAgentRanges(
   }
 
   const mergeBase = (await git.raw(['merge-base', record.baseBranch, ref])).trim();
+  // Pin the a/ b/ prefixes the parser expects: diff.mnemonicPrefix or
+  // diff.noprefix in the user's config would otherwise change them.
+  const diffArgs = ['diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/'];
   const diffText = worktreeExists
-    ? await gitAt(abs).raw(['diff', '-U0', '--no-color', mergeBase])
-    : await git.raw(['diff', '-U0', '--no-color', mergeBase, ref]);
+    ? await gitAt(abs).raw([...diffArgs, mergeBase])
+    : await git.raw([...diffArgs, mergeBase, ref]);
   const ranges = parseUnifiedDiff(diffText);
 
   if (worktreeExists) {

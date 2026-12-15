@@ -27,6 +27,9 @@ export function parseUnifiedDiff(text: string): Map<string, FileRanges> {
   let current: string | null = null;
   let aPath: string | null = null;
   let headerPath: string | null = null;
+  // `---`/`+++` are file headers only between `diff --git` and the first hunk;
+  // inside a hunk they are removed/added lines that happen to start with "--"/"++".
+  let inHeader = false;
 
   const pathFrom = (raw: string): string | null => {
     const trimmed = raw.trim();
@@ -40,13 +43,14 @@ export function parseUnifiedDiff(text: string): Map<string, FileRanges> {
       current = null;
       aPath = null;
       headerPath = header[1] ?? null;
+      inHeader = true;
       continue;
     }
-    if (line.startsWith('--- ')) {
+    if (inHeader && line.startsWith('--- ')) {
       aPath = pathFrom(line.slice(4));
       continue;
     }
-    if (line.startsWith('+++ ')) {
+    if (inHeader && line.startsWith('+++ ')) {
       current = pathFrom(line.slice(4)) ?? aPath;
       if (current && !result.has(current)) result.set(current, []);
       continue;
@@ -57,6 +61,7 @@ export function parseUnifiedDiff(text: string): Map<string, FileRanges> {
       continue;
     }
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+/.exec(line);
+    if (hunk) inHeader = false;
     if (hunk && current) {
       const entry = result.get(current);
       if (!entry || entry === 'whole') continue;
