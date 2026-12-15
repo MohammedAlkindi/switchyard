@@ -57,6 +57,7 @@ describe('documentation', () => {
   });
 
   it.each([
+    'README.md',
     'CONTRIBUTING.md',
     'SECURITY.md',
     'docs/architecture.md',
