@@ -34,7 +34,7 @@ graph TD
 File-level overlap stays the default signal, but `--lines` refines it: for each agent, one `git diff -U0 <merge-base>` inside the worktree yields the edited line ranges of committed *and* uncommitted work at once, in old-side (merge-base) coordinates — the only coordinate system two agents' diffs share. Ranges are intersected per file across agents; files whose edits are disjoint are reported informationally instead of counting as collisions (and don't affect the exit code). Untracked and binary files have no line info and stay whole-file collisions. Caveat: when two agents were spawned from different bases their merge bases differ, so cross-agent line numbers are a heuristic, not a guarantee — which is why `--lines` is opt-in.
 
 On git >= 2.38 `fleet check` adds a stronger layer by default: for every pair
-of agents sharing a file it runs `git merge-tree --write-tree` — a real
+of agents, whether or not they share a file, it runs `git merge-tree --write-tree` — a real
 in-memory three-way merge over the shared object database, touching no
 worktree or index. Shared files then carry a verdict: **will conflict**
 (simulation found conflict markers), **uncommitted edits** (a sharer has
@@ -161,8 +161,8 @@ does not trust:
   carries a hash of the included file. `fleet merge` repeats the check after
   `validate` and `preMerge` have run, because those run agent-written code.
   `fleet doctor` (`git-config` check) and `fleet trust` skip the check so the
-  operator can see and settle it. Shell completion and the gateway's path
-  lookup skip it too and run no other git command.
+  operator can see and settle it. Shell completion skips it too and runs no
+  other git command.
 - Fleet runs `git status`, `git diff` and `git merge` inside agent worktrees.
   Git finds its repository through `<worktree>/.git`, a file the agent owns,
   so `worktreeAbsPath` (`src/lib/state.ts`) accepts a worktree only when that
@@ -229,8 +229,9 @@ branch, and post-merge HEAD. Cleanup finalizes its historical flags, but undo
 inspects live branch/worktree state so even the provisional record recovers an
 interrupted cleanup. A failed or aborted Git merge deletes the refs and writes
 no record, so `fleet undo` can never act on a failed merge. Undo refuses unless
-the current branch, HEAD, and refs all match the record and the main worktree
-has no tracked changes; then it hard-resets the target branch, recreates any
+the current branch, HEAD, and refs all match the record, the main worktree
+has no tracked changes, no recreated file would be overwritten, and the agent
+name is not in use again; then it hard-resets the target branch, recreates any
 missing agent branch/worktree, restores the state entry, and clears the record.
 Single-level by design: any new merge overwrites the slot. `fleet doctor`
 reports a pending record.

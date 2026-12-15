@@ -75,4 +75,4 @@ The Fleet test builds a real temporary git repository. No test starts the real `
 ## History
 
 AgentHQ began as a separate repository and was merged here with its code history. Its research
-notes stay in the original repository.
+notes are not part of this repository.

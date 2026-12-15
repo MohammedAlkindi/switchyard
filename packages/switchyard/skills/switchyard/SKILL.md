@@ -39,8 +39,9 @@ Call `fleet_check` **before you start on a file**, and again **before asking for
 a merge**. Checking only at merge time finds the collision after both agents
 have already done the work.
 
-By default each shared file is run through a merge simulation, so a file two
-agents touched is only reported as a collision when it genuinely is one. Read
+By default every pair of agents is run through a merge simulation, so a file two
+agents touched is only reported as a collision when their changes conflict. It
+can also name a file only one of them changed, for example after a rename. Read
 the `verdict` on each entry:
 
 | Verdict | Meaning | What to do |
@@ -50,6 +51,8 @@ the `verdict` on each entry:
 
 Other fields worth reading:
 
+- `uncheckedWorktrees` — worktrees Switchyard did not create. Nothing in them was
+  checked, so a clean result says nothing about them.
 - `cleanMerges` — shared files whose committed changes merge cleanly. Awareness,
   not a blocker.
 - `disjoint` (with `lines: true`) — same file, non-overlapping line ranges.

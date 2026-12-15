@@ -27,7 +27,7 @@ npm run build
 npm test
 ```
 
-Add an entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for anything a
+Add an entry under `Unreleased` in [CHANGELOG.md](packages/switchyard/CHANGELOG.md) for anything a
 user of the CLI would notice.
 
 ## Testing rules

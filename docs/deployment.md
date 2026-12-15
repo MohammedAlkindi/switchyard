@@ -61,4 +61,4 @@ Semver conventions for this package:
 - **minor** — new commands or new flags on existing commands, backwards-compatible.
 - **major** — anything that breaks existing usage: renamed/removed commands or flags, changed exit-code semantics, or a `state.json` schema change without a migration path (`version` field in the schema exists for this).
 
-Only `dist/`, `schema/`, and `skills/` ship to npm (`files` in `package.json`). `prepare` rebuilds `dist/` on publish, so there is no manual build step to forget.
+Only `dist/`, `schema/`, `skills/`, the README and the LICENSE ship to npm (`files` in `package.json`). `prepare` rebuilds `dist/` on publish, so there is no manual build step to forget.

@@ -1,6 +1,6 @@
 # CortexAI
 
-> **Monorepo Notice:** CortexAI is maintained as part of the [Switchyard](https://github.com/MohammedAlkindi/switchyard) multi-agent workspace. It provides the desktop chat workspace and local model gateway (`/v1/completions`) for Switchyard agents, with pricing synchronized from `packages/contextbill`.
+> **Experimental, not released.** The gateway answers with made-up text when no model provider is set up, and it ignores tool definitions, so do not point a coding agent at it. It is part of the [Switchyard](https://github.com/MohammedAlkindi/switchyard) repository, and the `fleet` command does not start it.
 
 A modular AI chat desktop application built with PyQt5, supporting Claude (Anthropic) and OpenAI models with a built-in REST API, analytics dashboard, and optional local model inference.
 
