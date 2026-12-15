@@ -514,26 +514,30 @@ export async function changedFilesVsBase(
   base: string,
   branch: string,
 ): Promise<string[]> {
-  const out = await git.raw(['diff', '--name-only', `${base}...${branch}`]);
-  return out
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+  // -z: without it core.quotePath octal-quotes non-ASCII names ("caf\303\251.txt"),
+  // which then never match the raw names from status and merge-tree.
+  // --no-renames: a rename lists both the old and the new path, so a rename
+  // still collides with another agent's edit of the old name.
+  const out = await git.raw(['diff', '--name-only', '--no-renames', '-z', `${base}...${branch}`]);
+  return out.split('\0').filter(Boolean);
 }
 
 export interface UncommittedFile {
   path: string;
   /** Two-character porcelain status, trimmed (e.g. "M", "??", "A"). */
   status: string;
+  /** For a rename or copy, the path it came from. */
+  from?: string;
 }
 
 /** Modified, staged, and untracked files in a worktree. */
 export async function uncommittedFiles(worktreeDir: string): Promise<UncommittedFile[]> {
   const status = await gitAt(worktreeDir).status();
-  return status.files.map((f) => ({
-    path: f.path,
-    status: `${f.index}${f.working_dir}`.trim(),
-  }));
+  return status.files.map((f) => {
+    const entry: UncommittedFile = { path: f.path, status: `${f.index}${f.working_dir}`.trim() };
+    if (f.from && f.from !== f.path) entry.from = f.from;
+    return entry;
+  });
 }
 
 /** ISO timestamp of the last commit on `ref`, or null if the ref has no commits. */

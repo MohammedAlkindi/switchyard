@@ -559,3 +559,61 @@ describe('names that differ only in case', () => {
     expect(result.collisions).toEqual([]);
   });
 });
+
+describe('changed-file names git would quote or split', () => {
+  const TWENTY = Array.from({ length: 20 }, (_, i) => `${i + 1}`).join('\n') + '\n';
+  const edit = (pairs: Record<number, string>): string =>
+    TWENTY.split('\n')
+      .map((l, i) => pairs[i + 1] ?? l)
+      .join('\n');
+
+  async function both(file: string, a: string, b: string): Promise<void> {
+    await commitFile(repo.root, file, TWENTY, 'chore: seed');
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), file, a, 'feat: a');
+    await commitFile(worktreePath(repo.root, 'bob'), file, b, 'feat: b');
+  }
+
+  it('flags a non-ASCII file committed by one agent and edited, uncommitted, by another', async () => {
+    await commitFile(repo.root, 'café.txt', 'base\n', 'chore: seed');
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'café.txt', 'from-a\n', 'feat: a');
+    writeFileSync(path.join(worktreePath(repo.root, 'bob'), 'café.txt'), 'from-b\n');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([
+      { file: 'café.txt', agents: ['alice', 'bob'], verdict: 'uncommitted' },
+    ]);
+  });
+
+  it('--files-only names a shared non-ASCII file as git wrote it, unquoted', async () => {
+    await both('café.txt', 'from-a\n', 'from-b\n');
+
+    const result = await collectCheck({ cwd: repo.root, filesOnly: true });
+
+    expect(result.collisions).toEqual([{ file: 'café.txt', agents: ['alice', 'bob'] }]);
+  });
+
+  it('flags an uncommitted rename against a committed edit of the old name', async () => {
+    await commitFile(repo.root, 'a.txt', TWENTY, 'chore: seed');
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    await gitAt(worktreePath(repo.root, 'alice')).raw(['mv', 'a.txt', 'renamed.txt']);
+    await commitFile(worktreePath(repo.root, 'bob'), 'a.txt', edit({ 5: 'B5' }), 'feat: b');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions.map((c) => c.file)).toContain('a.txt');
+  });
+
+  it('matches same-line edits in a non-ASCII filename', async () => {
+    await both('café.txt', edit({ 5: 'A5' }), edit({ 5: 'B5' }));
+
+    const result = await collectCheck({ cwd: repo.root, lines: true, filesOnly: true });
+
+    expect(result.collisions.map((c) => c.file)).toEqual(['café.txt']);
+  });
+});

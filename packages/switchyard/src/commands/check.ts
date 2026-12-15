@@ -127,8 +127,10 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
     }
     if (existsSync(abs)) {
       for (const f of await uncommittedFiles(abs)) {
-        files.add(f.path);
-        uncommitted.add(f.path);
+        for (const p of f.from ? [f.path, f.from] : [f.path]) {
+          files.add(p);
+          uncommitted.add(p);
+        }
       }
     }
     agentFiles[record.name] = files.size;
@@ -430,7 +432,8 @@ async function collectAgentRanges(
   const mergeBase = (await git.raw(['merge-base', record.baseBranch, ref])).trim();
   // Pin the a/ b/ prefixes the parser expects: diff.mnemonicPrefix or
   // diff.noprefix in the user's config would otherwise change them.
-  const diffArgs = ['diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/'];
+  // core.quotePath=false keeps non-ASCII names in the headers as written.
+  const diffArgs = ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/'];
   const diffText = worktreeExists
     ? await gitAt(abs).raw([...diffArgs, mergeBase])
     : await git.raw([...diffArgs, mergeBase, ref]);
