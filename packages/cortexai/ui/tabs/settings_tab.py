@@ -735,7 +735,7 @@ class _AboutPanel(QWidget):
         check = _primary_btn("Check for Updates", 180)
         check.clicked.connect(
             lambda: QDesktopServices.openUrl(
-                QUrl("https://github.com/MohammedAlkindi/CortexAI/releases")
+                QUrl("https://github.com/MohammedAlkindi/switchyard/releases")
             )
         )
         v.addWidget(check)

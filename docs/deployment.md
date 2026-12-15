@@ -31,16 +31,19 @@ Walk the full command loop in the scratch repo, not just `--help` — the failur
 
 ## Publishing a new version
 
-First, move the `Unreleased` entries in [CHANGELOG.md](../CHANGELOG.md) under a
+First, move the `Unreleased` entries in [CHANGELOG.md](../packages/switchyard/CHANGELOG.md) under a
 new version heading (dated, matching the version you're about to publish) and
 commit that — the tag `npm version` creates should include the changelog.
 
 ```sh
-npm version patch        # or: minor | major
+npm version patch --workspace=packages/switchyard --no-git-tag-version   # or: minor | major
+git commit -m "chore(release): 0.5.1" packages/switchyard package-lock.json
+git tag -a v0.5.1 -m "0.5.1"
 git push origin main --follow-tags
 ```
 
-`npm version` bumps `package.json`, commits, and tags in one step — don't edit the version by hand.
+The version lives in `packages/switchyard/package.json`. The root `package.json` has none, and
+`npm version` does not commit or tag from a workspace, so the last two steps are by hand.
 
 > [!IMPORTANT]
 > If you bypass `npm version`'s git step — e.g. `npm version <type> --no-git-tag-version`
@@ -50,7 +53,7 @@ git push origin main --follow-tags
 > the release workflow never fires, and nothing publishes — with no error to tell you.
 > Either tag annotated, or push it explicitly with `git push origin v0.2.0`.
 
-Pushing the `v*` tag triggers the release workflow (`.github/workflows/release.yml`): it re-runs lint, typecheck, and the test suite, verifies the tag matches `package.json`, and publishes to npm with [provenance](https://docs.npmjs.com/generating-provenance-statements). It authenticates through npm trusted publishing: npmjs.com trusts this repository's `release.yml`, so no token is stored. If trusted publishing is not configured, it falls back to the `NPM_TOKEN` repository secret, a granular npm token with publish rights on `@switchyardhq/switchyard`. Those tokens expire, so rotate it from npmjs.com → Access Tokens when a publish fails with E404. A manual `npm publish` from a clean checkout still works as a fallback (`prepublishOnly` runs the same checks), but the workflow is the normal path — it can't publish uncommitted work.
+Pushing the `v*` tag triggers the release workflow (`.github/workflows/release-switchyard.yml`): it re-runs lint, typecheck, and the test suite, verifies the tag matches `package.json`, and publishes to npm with [provenance](https://docs.npmjs.com/generating-provenance-statements). It authenticates through npm trusted publishing: npmjs.com must name `release-switchyard.yml` as the trusted workflow (it was `release.yml` before the rename; check this before the next release), so no token is stored. If trusted publishing is not configured, it falls back to the `NPM_TOKEN` repository secret, a granular npm token with publish rights on `@switchyardhq/switchyard`. Those tokens expire, so rotate it from npmjs.com → Access Tokens when a publish fails with E404. A manual `npm publish` from a clean checkout still works as a fallback (`prepublishOnly` runs the same checks), but the workflow is the normal path — it can't publish uncommitted work.
 
 Semver conventions for this package:
 

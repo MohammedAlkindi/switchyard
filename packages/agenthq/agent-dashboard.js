@@ -1194,7 +1194,6 @@ function printHelp() {
   console.log(`Agent HQ - Visual control plane & animated office simulator for AI agents
 
 Usage:
-  npx agent-hq [options]
   node agent-dashboard.js [options]
 
 Options:
