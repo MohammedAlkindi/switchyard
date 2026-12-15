@@ -50,7 +50,7 @@
             <circle cx="15" cy="17" r="2" />
           </svg>
           Switchyard
-          <span class="version-chip" id="version-chip">v0.5.0</span>
+          <span class="version-chip" id="version-chip">v0.6.0</span>
         </a>
         <nav aria-label="Primary">
           <a href="docs.html">Documentation</a>
@@ -62,19 +62,19 @@
       <main class="legal-shell" id="main" tabindex="-1">
         <h1>Privacy Policy</h1>
         <div class="legal-meta">
-          <span>Last updated: December 14, 2026</span> · 
-          <span>Version: 1.1.0</span>
+          <span>Last updated: December 15, 2026</span> · 
+          <span>Version: 1.2.0</span>
         </div>
 
         <article class="legal-content">
           <h2>1. In short</h2>
           <p>
-            Switchyard's tools run on your computer. They have no accounts, send no usage data or crash reports, and do not send your code or session logs to us. This page covers <code>@switchyardhq/switchyard</code> 0.5.0 (Fleet), <code>contextbill</code> 0.4.1, AgentHQ when you run it from source, and this website.
+            Switchyard's tools run on your computer. They have no accounts, send no usage data or crash reports, and do not send your code or session logs to us. This page covers <code>@switchyardhq/switchyard</code> 0.6.0 (Fleet), <code>contextbill</code> 0.5.0, AgentHQ when you run it from source, and this website.
           </p>
 
           <h2>2. What the tools read and write</h2>
           <ul>
-            <li><strong>Fleet</strong> reads your Git repository by running <code>git</code>. It keeps its records and each agent's files in a <code>.fleet/</code> folder inside the repository. <code>fleet init</code> also adds <code>.fleetrc.json</code>, a Claude Code skill and a section in <code>AGENTS.md</code>.</li>
+            <li><strong>Fleet</strong> reads your Git repository by running <code>git</code>. It keeps its records and each agent's files in a <code>.fleet/</code> folder inside the repository. <code>fleet init</code> also adds <code>.fleetrc.json</code>, a Claude Code skill and a section in <code>AGENTS.md</code>. <code>fleet trust</code> saves a fingerprint of what you approved in a <code>.switchyard</code> folder in your home folder.</li>
             <li><strong>ContextBill</strong> reads the session logs that Claude Code and Codex keep in your home folder. It writes <code>contextbill-report.html</code> in the folder you run it from. The report has project names, dates, token counts and costs, so check it before you share or commit it.</li>
             <li><strong>AgentHQ</strong> reads the same kind of session logs and shows parts of them, including message text, on a page that only your computer can open. Messages you queue for an agent are saved in your Claude settings folder until they are sent.</li>
             <li>The <strong>review viewer</strong> on this site reads the report files you choose inside your browser. It does not upload or save them.</li>

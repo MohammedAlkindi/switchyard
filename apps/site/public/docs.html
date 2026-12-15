@@ -51,7 +51,7 @@
             <circle cx="15" cy="17" r="2" />
           </svg>
           Switchyard
-          <span class="version-chip" id="version-chip">v0.5.0</span>
+          <span class="version-chip" id="version-chip">v0.6.0</span>
         </a>
         <nav aria-label="Primary">
           <a href="docs.html" aria-current="page">Documentation</a>
@@ -122,7 +122,7 @@
                 Switchyard is a set of local tools for running more than one coding agent on a Git repository. <strong>Fleet</strong> gives each agent its own folder and branch and reports conflicts before you merge. <strong>ContextBill</strong> reads your agents' session logs and works out what they would cost at API prices. <strong>AgentHQ</strong> is a local page that shows what each session is doing.
               </p>
               <p>
-                This page describes the versions on npm: <code>@switchyardhq/switchyard</code> 0.5.0 and <code>contextbill</code> 0.4.1. Anything not released yet is marked.
+                This page describes the versions on npm: <code>@switchyardhq/switchyard</code> 0.6.0 and <code>contextbill</code> 0.5.0. Anything not released yet is marked.
               </p>
 
               <h2 id="status">What is released</h2>
@@ -132,11 +132,10 @@
                     <tr><th scope="col">Part</th><th scope="col">Status</th><th scope="col">How to get it</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td>Fleet (<code>fleet</code>)</td><td>Released, before 1.0</td><td>npm, version 0.5.0</td></tr>
-                    <tr><td>ContextBill (<code>contextbill</code>)</td><td>Released, before 1.0</td><td>npm, version 0.4.1</td></tr>
+                    <tr><td>Fleet (<code>fleet</code>)</td><td>Released, before 1.0</td><td>npm, version 0.6.0</td></tr>
+                    <tr><td>ContextBill (<code>contextbill</code>)</td><td>Released, before 1.0</td><td>npm, version 0.5.0</td></tr>
                     <tr><td><a href="review.html">Review viewer</a></td><td>Available</td><td>Runs in your browser on this site</td></tr>
                     <tr><td>AgentHQ</td><td>Not released</td><td>Run from source</td></tr>
-                    <tr><td><code>fleet trust</code>, <code>fleet check --semantic</code></td><td>Not released</td><td>In the source only. Not in 0.5.0</td></tr>
                     <tr><td>ContextBill web app</td><td>Not deployed</td><td>Source only</td></tr>
                   </tbody>
                 </table>
@@ -153,6 +152,12 @@ fleet --version
 contextbill --version</code></pre>
               </div>
               <p>The commands are the same in PowerShell, macOS Terminal and Linux shells.</p>
+              <div class="callout callout-warning">
+                <div class="callout-title">Upgrade Fleet from 0.5.0 or earlier</div>
+                <p>
+                  Those versions can delete files outside an agent's folder, drop commits, and report no conflicts when there are some. Run <code>npm install -g @switchyardhq/switchyard@latest</code>. Some commands now ask for approval or refuse where they used to go ahead. The <a href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/switchyard/CHANGELOG.md" target="_blank" rel="noopener noreferrer">changelog ↗</a> lists them.
+                </p>
+              </div>
 
               <h2 id="quickstart">First run</h2>
               <p>Run these inside a Git repository that has at least one commit.</p>
@@ -204,12 +209,12 @@ fleet merge claude</code></pre>
               <p>
                 A clear check means Git found no text conflict. It does not mean the code works together: one agent can rename a function that another still calls. Run your tests before merging.
               </p>
-              <div class="callout callout-warning">
-                <div class="callout-title">Known problem in 0.5.0</div>
-                <p>
-                  <code>fleet check</code> can miss a conflict in a file whose name has non-English characters, such as <code>café.txt</code>. Compare those files yourself.
-                </p>
-              </div>
+              <p>
+                <code>fleet check --semantic</code> also looks for a function or class that one agent deleted or changed while another agent still uses it. It reads TypeScript, JavaScript and Python. TypeScript and JavaScript need the <code>typescript</code> package in your repository or next to Switchyard. It can miss a problem or report a harmless one, so it does not replace your tests.
+              </p>
+              <p>
+                Three agents can be clear in pairs and still conflict when you merge them one after another. Run <code>fleet check</code> again after each merge.
+              </p>
 
               <h2 id="fleet-cli">Commands</h2>
               <p>Run <code>fleet &lt;command&gt; --help</code> for details. Commands work from the main folder or from inside an agent's folder.</p>
@@ -223,19 +228,20 @@ fleet merge claude</code></pre>
                     <tr><td><code>fleet spawn &lt;agent&gt;</code></td><td>Creates a folder and branch for an agent.</td><td><code>--from &lt;branch&gt;</code></td></tr>
                     <tr><td><code>fleet list</code></td><td>Shows every agent: branch, commits ahead and behind, changes, last activity.</td><td><code>--json</code></td></tr>
                     <tr><td><code>fleet status &lt;agent&gt;</code></td><td>Shows one agent in detail.</td><td><code>--json</code></td></tr>
-                    <tr><td><code>fleet check</code></td><td>Finds files changed by more than one agent.</td><td><code>--lines</code> <code>--files-only</code> <code>--json</code></td></tr>
+                    <tr><td><code>fleet check</code></td><td>Finds files changed by more than one agent.</td><td><code>--lines</code> <code>--semantic</code> <code>--files-only</code> <code>--json</code></td></tr>
                     <tr><td><code>fleet diff &lt;agent&gt;</code></td><td>Shows the agent's changes against its base branch.</td><td><code>--base &lt;branch&gt;</code></td></tr>
                     <tr><td><code>fleet sync &lt;agent&gt;</code></td><td>Merges the base branch into the agent's branch. Stops cleanly on a conflict.</td><td><code>--all</code></td></tr>
                     <tr><td><code>fleet validate &lt;agent&gt;</code></td><td>Runs your test command in the agent's folder and records the result.</td><td><code>--all</code> <code>--json</code></td></tr>
                     <tr><td><code>fleet exec &lt;agent&gt; -- &lt;cmd&gt;</code></td><td>Runs a command in the agent's folder.</td><td><code>--all</code></td></tr>
-                    <tr><td><code>fleet merge &lt;agent&gt;</code></td><td>Checks for conflicts, runs your test command if needed, merges, then removes the agent's folder and branch.</td><td><code>--no-clean</code> keeps them</td></tr>
+                    <tr><td><code>fleet merge &lt;agent&gt;</code></td><td>Checks for conflicts, runs your test command, merges, then removes the agent's folder and branch.</td><td><code>--no-clean</code> keeps them <code>--semantic</code></td></tr>
                     <tr><td><code>fleet undo</code></td><td><strong>Rolls back the last merge</strong> and restores the agent. One level only. It takes no agent name.</td><td></td></tr>
                     <tr><td><code>fleet pr &lt;agent&gt;</code></td><td>Pushes the branch and opens a pull request with the GitHub CLI.</td><td><code>--title</code> <code>--base</code> <code>--draft</code></td></tr>
-                    <tr><td><code>fleet remove &lt;agent&gt;</code></td><td>Removes the agent's folder. Refuses if there are uncommitted changes. Keeps the branch.</td><td><code>--force</code> <code>--delete-branch</code></td></tr>
+                    <tr><td><code>fleet remove &lt;agent&gt;</code></td><td>Removes the agent's folder. Refuses if there are uncommitted changes or commits on no branch. Keeps the branch.</td><td><code>--force</code> <code>--delete-branch</code></td></tr>
                     <tr><td><code>fleet clean</code></td><td>Removes agents whose work is already merged.</td><td><code>--dry-run</code> <code>--stale &lt;days&gt;</code></td></tr>
                     <tr><td><code>fleet watch</code></td><td>Shows <code>fleet list</code> in the terminal and keeps it updated.</td><td><code>--interval &lt;seconds&gt;</code></td></tr>
                     <tr><td><code>fleet dashboard</code></td><td>Shows agents, test results and conflicts together in the terminal.</td><td><code>--once</code> <code>--interval &lt;seconds&gt;</code></td></tr>
                     <tr><td><code>fleet doctor</code></td><td>Looks for problems with Git, Fleet's records and leftover folders.</td><td><code>--fix</code> <code>--json</code></td></tr>
+                    <tr><td><code>fleet trust</code></td><td>Shows the commands this repository asks Fleet to run, and approves exactly those.</td><td><code>--check</code></td></tr>
                     <tr><td><code>fleet completion &lt;shell&gt;</code></td><td>Prints tab completion for <code>bash</code>, <code>zsh</code> or <code>fish</code>.</td><td></td></tr>
                     <tr><td><code>fleet mcp</code></td><td>Lets an agent read Fleet's state. Your agent starts it, not you.</td><td></td></tr>
                   </tbody>
@@ -258,15 +264,15 @@ fleet merge claude</code></pre>
                 <li><code>defaultBase</code>: the branch new agents start from. Without it, the branch you have checked out.</li>
                 <li><code>copyOnSpawn</code>: files to copy into each new folder. Git does not carry ignored files such as <code>.env</code> across.</li>
                 <li><code>postSpawn</code>: a command to run in each new folder, such as installing packages.</li>
-                <li><code>validate</code>: your test command. <code>fleet merge</code> needs it to pass for the agent's latest commit.</li>
+                <li><code>validate</code>: your test command. <code>fleet merge</code> runs it every time and stops if it fails.</li>
                 <li><code>preMerge</code>: a command to run before every merge. If it fails, the merge stops.</li>
                 <li><code>autoClean</code>: when <code>true</code>, each merge also removes other agents that are fully merged.</li>
                 <li><code>watchInterval</code>: seconds between updates for <code>fleet watch</code>.</li>
               </ul>
               <div class="callout callout-warning">
-                <div class="callout-title">Read this file in other people's repositories</div>
+                <div class="callout-title">Approve commands before they run</div>
                 <p>
-                  Version 0.5.0 runs <code>postSpawn</code>, <code>preMerge</code> and <code>validate</code> without asking first. Read <code>.fleetrc.json</code> before you run Fleet in a repository you did not write.
+                  <code>postSpawn</code>, <code>preMerge</code> and <code>validate</code> run commands on your computer. Fleet runs them only after you approve them with <code>fleet trust</code>, once per repository and again after a change. Read them first in a repository you did not write. Approval covers the command, not the code it runs.
                 </p>
               </div>
 
@@ -320,8 +326,9 @@ contextbill --json</code></pre>
               <h2 id="contextbill-limits">What the figures mean</h2>
               <ul>
                 <li>Token counts come from your logs. Dollar amounts are estimates: what that usage would cost at published API prices. On a subscription you pay a flat fee, so this is not your bill.</li>
-                <li>Version 0.4.1 has prices for Anthropic and OpenAI models, read on 2026-11-04. It names any model it has no price for and leaves it out of the total, so a total can be too low. Claude 5.5 models are not priced in this version.</li>
-                <li>Version 0.4.1 prices all cache writes at the 5-minute rate. If your sessions use the 1-hour cache, run it with <code>--cache-ttl 1h</code>.</li>
+                <li>ContextBill 0.5.0 has prices for Anthropic and OpenAI models, last read in full on 2026-12-14. It names any model it has no price for and leaves it out of the total, so a total can be too low.</li>
+                <li>Cache writes are priced at the 5-minute or 1-hour rate your log records. Older logs do not record it, and those use the 5-minute rate unless you pass <code>--cache-ttl 1h</code>.</li>
+                <li>Codex Fast mode is priced from the tier the session asked for, because the log does not record the tier it got. The report says how much this added.</li>
               </ul>
               <p>
                 The full method is in <a href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/contextbill/METHODOLOGY.md" target="_blank" rel="noopener noreferrer">METHODOLOGY.md ↗</a>, which describes the current source and may be ahead of the released version.
@@ -358,9 +365,10 @@ node packages/agenthq/agent-dashboard.js --open</code></pre>
                     <tr><th scope="col">What you see</th><th scope="col">What to do</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td><code>unknown command 'trust'</code></td><td>It is not in 0.5.0. See <a href="#status">What is released</a>.</td></tr>
-                    <tr><td><code>fleet list</code> shows no agents, but you have worktrees</td><td>Fleet only tracks folders made with <code>fleet spawn</code>. It does not see ones made by <code>git worktree add</code> or by an agent itself.</td></tr>
-                    <tr><td><code>Refusing to merge</code></td><td>Another agent changed the same file. Merge or remove that agent first, or resolve the overlap, then try again.</td></tr>
+                    <tr><td><code>unknown command 'trust'</code></td><td>You have version 0.5.0 or earlier. Run <code>npm install -g @switchyardhq/switchyard@latest</code>.</td></tr>
+                    <tr><td>Fleet says commands or Git settings are not approved</td><td>Read what it lists, then run <code>fleet trust</code>.</td></tr>
+                    <tr><td><code>fleet list</code> shows no agents, but you have worktrees</td><td>Fleet only tracks folders made with <code>fleet spawn</code>. It names ones made by <code>git worktree add</code> or by an agent itself, but does not check them.</td></tr>
+                    <tr><td><code>Refusing to merge</code></td><td>The message gives the reason. Usually another agent changed the same file: merge or remove that agent first, or resolve the overlap, then try again.</td></tr>
                     <tr><td><code>No "validate" command configured</code></td><td>Add <code>"validate"</code> to <code>.fleetrc.json</code>. See <a href="#configuration">Configuration</a>.</td></tr>
                     <tr><td><code>fleet list</code> and your folders disagree</td><td>Run <code>fleet doctor</code> to see what is wrong. <code>fleet doctor --fix</code> can remove folders, so commit your work first.</td></tr>
                     <tr><td><code>contextbill: no transcripts at</code></td><td>Claude Code keeps its logs in <code>~/.claude/projects</code>. If yours are elsewhere, pass the folder with <code>--root</code>.</td></tr>
