@@ -295,6 +295,18 @@ describe('the shipped table', () => {
     expect(prefixUsd('2026-12-05T10:00:00Z')).toBeCloseTo(5 * 1.25, 9);
   });
 
+  it.each([
+    ['claude-opus-5-5', 4, 0.05],
+    ['claude-fable-5-1', 10, 0.025],
+    ['claude-opus-5', 5, 0.1],
+  ])('re-reads the startup prefix at %s\'s own cache-hit rate', (model, rate, cacheRead) => {
+    // Three requests: the prefix is written once and re-read twice. The table-wide
+    // 0.1x would charge Opus 5.5 twice what its cache hits cost.
+    const usage = { input: 0, cacheWrite: 1_000_000, cacheRead: 0, output: 0 };
+    const stat = { ...codexStat([]), turns: 3, startupPrefix: 1_000_000, byModel: [{ ...entry(model, usage), turns: 3 }] };
+    expect(startupPrefixCost(stat, shipped, 1.25)).toBeCloseTo(rate * 1.25 + rate * cacheRead * 2, 9);
+  });
+
   it('prices a model with no periods identically dated and undated', () => {
     // The backwards-compatibility guarantee, stated over the real table rather
     // than a fixture: without a period, a timestamp cannot change a figure.

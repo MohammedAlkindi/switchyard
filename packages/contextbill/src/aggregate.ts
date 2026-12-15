@@ -49,7 +49,7 @@ const DAY_MS = 86_400_000;
 const KEY_SEP = '\u0000';
 
 /**
- * The input rate to charge a session's startup prefix at.
+ * The input rate, and cache-read multiplier, to charge a session's startup prefix at.
  *
  * A session can span several models, but the prefix is loaded once by whichever
  * model the session actually ran on. Using the model with the most turns is a
@@ -64,8 +64,11 @@ const KEY_SEP = '\u0000';
  * The rate is the one in force on the model's first day in the session, when the
  * prefix was loaded, so this figure and the session total price the same day alike.
  */
-function dominantInputRate(stat: SessionStat, table: PriceTable): number {
-  const perModel = new Map<string, { turns: number; rate: number }>();
+function dominantInputRate(
+  stat: SessionStat,
+  table: PriceTable,
+): { rate: number; cacheRead: number } | null {
+  const perModel = new Map<string, { turns: number; rate: number; cacheRead: number }>();
   for (const entry of stat.byModel) {
     const id = normalizeModelId(entry.model);
     const price = table.models[id];
@@ -74,16 +77,17 @@ function dominantInputRate(stat: SessionStat, table: PriceTable): number {
     const dated = rateInForce(price, entry.at ?? null);
     const rate = fast && dated.fastInput !== undefined ? dated.fastInput : dated.input;
     const key = `${id}${fast ? ' (fast)' : ''}`;
-    const acc = perModel.get(key) ?? { turns: 0, rate };
+    const cacheRead = price.cacheReadMultiplier ?? table.cacheReadMultiplier;
+    const acc = perModel.get(key) ?? { turns: 0, rate, cacheRead };
     acc.turns += entry.turns;
     perModel.set(key, acc);
   }
 
-  let best: { turns: number; rate: number } | null = null;
+  let best: { turns: number; rate: number; cacheRead: number } | null = null;
   for (const acc of perModel.values()) {
     if (!best || acc.turns > best.turns) best = acc;
   }
-  return best?.rate ?? 0;
+  return best;
 }
 
 /**
@@ -106,11 +110,12 @@ export function startupPrefixCost(
   cacheWriteMult: number,
 ): number {
   if (stat.isSubagent || stat.startupPrefix <= 0 || stat.turns <= 0) return 0;
-  const rate = dominantInputRate(stat, table);
-  if (rate === 0) return 0;
+  const dominant = dominantInputRate(stat, table);
+  if (dominant === null) return 0;
+  const { rate, cacheRead } = dominant;
   const perMillion = stat.startupPrefix / PER_MILLION;
   const write = perMillion * rate * cacheWriteMult;
-  const rereads = perMillion * rate * table.cacheReadMultiplier * Math.max(0, stat.turns - 1);
+  const rereads = perMillion * rate * cacheRead * Math.max(0, stat.turns - 1);
   return write + rereads;
 }
 
