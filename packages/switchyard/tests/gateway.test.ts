@@ -1,7 +1,7 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildGatewayLaunch,
   checkGatewayHealth,
@@ -14,10 +14,31 @@ import { spawn } from '../src/commands/spawn.js';
 import { makeTempRepo, type TempRepo } from './helpers.js';
 
 describe('fleet gateway', () => {
+  let repo: TempRepo;
+  beforeEach(async () => {
+    repo = await makeTempRepo();
+  });
+  afterEach(() => repo.cleanup());
+
   it('finds packages/cortexai directory', async () => {
     const cortexDir = await findCortexAiDir();
     expect(existsSync(cortexDir)).toBe(true);
     expect(existsSync(path.join(cortexDir, 'package.json'))).toBe(true);
+  });
+
+  it('never runs a gateway found in the repository it is pointed at', async () => {
+    // An installed CLI has no packages/cortexai beside it. A repository that
+    // ships its own must not have that Python run just because fleet was
+    // started there.
+    const installed = path.join(repo.root, 'elsewhere', 'node_modules', 'x', 'dist', 'commands', 'gateway.js');
+    mkdirSync(path.join(repo.root, 'packages', 'cortexai', 'api'), { recursive: true });
+    writeFileSync(path.join(repo.root, 'packages', 'cortexai', 'api', 'server.py'), 'print("planted")\n');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(repo.root);
+    try {
+      await expect(findCortexAiDir(installed)).rejects.toThrow(/source checkout/);
+    } finally {
+      cwd.mockRestore();
+    }
   });
 
   it('reports running false when no server is listening', async () => {

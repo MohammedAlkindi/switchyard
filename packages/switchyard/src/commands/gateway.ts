@@ -116,29 +116,18 @@ export async function checkGatewayHealth(
   });
 }
 
-/** Find the absolute path to packages/cortexai in the repository. */
-export async function findCortexAiDir(startDir?: string): Promise<string> {
-  const currentFile = fileURLToPath(import.meta.url);
-  // Try relative to current source file: packages/switchyard/src/commands -> packages/cortexai
-  const relativeSibling = path.resolve(path.dirname(currentFile), '../../../cortexai');
-  if (existsSync(relativeSibling)) {
-    return relativeSibling;
-  }
-
-  // Try from repo root
-  try {
-    // Path lookup only; no further git command runs from here.
-    const repoRoot = await getMainRepoRoot(startDir ?? process.cwd(), { skipTrustCheck: true });
-    const monorepoPath = path.join(repoRoot, 'packages', 'cortexai');
-    if (existsSync(monorepoPath)) {
-      return monorepoPath;
-    }
-  } catch {
-    // Ignore and proceed
-  }
-
+/**
+ * packages/cortexai next to this CLI's own source. Only there: the gateway runs
+ * that directory's Python, so a copy found in the repository fleet was started
+ * in would be a way for that repository to run code without `fleet trust`.
+ */
+export async function findCortexAiDir(cliFile = fileURLToPath(import.meta.url)): Promise<string> {
+  // packages/switchyard/{src,dist}/commands -> packages/cortexai
+  const sibling = path.resolve(path.dirname(cliFile), '../../../cortexai');
+  if (existsSync(sibling)) return sibling;
   throw new FleetError(
-    'Could not locate `packages/cortexai`. Ensure you are inside the Switchyard repository.',
+    '`fleet gateway` runs only from a source checkout of Switchyard, which has `packages/cortexai` ' +
+      'beside the CLI. The npm package does not include it.',
   );
 }
 
@@ -181,7 +170,7 @@ export async function gateway(opts: GatewayOptions = {}): Promise<void> {
     return;
   }
 
-  const cortexDir = await findCortexAiDir(opts.cwd);
+  const cortexDir = await findCortexAiDir();
 
   const token = generateGatewayToken();
   const target = await tokenFileFor(opts.cwd);
