@@ -34,7 +34,8 @@
     "2026-12-14: every Anthropic entry below was re-read against the Anthropic source. No",
     "listed rate had moved; Fable 5.2, Mythos 5.2, Fable 5.1 and Mythos 5.1 were added from",
     "the same reading. `claude-3-5-haiku` is retired and no longer listed on that page, so it",
-    "keeps its earlier reading. The OpenAI page was not re-read, so `dated` stays on its date."
+    "keeps its earlier reading. The OpenAI page and the plan pages were re-read the same day;",
+    "see `$comment-openai` and `plans`."
   ],
   "dated": "2026-12-14",
   "currency": "USD",
@@ -152,15 +153,21 @@
     "same missing mechanism that keeps gpt-5.5 out, below.",
     "",
     "THE LONG-CONTEXT TIER IS NOT MODELLED, and it understates. Prompts over 272K input",
-    "tokens bill at 2x input and 1.5x output for the whole request. contextbill aggregates",
-    "usage per model per UTC day before pricing, so per-request prompt size is gone by then",
-    "and there is nothing to test the threshold against. A corpus that crosses it is",
-    "under-reported, which is this file's standing bias. It did not fire locally: Codex",
-    "reported a 258,400-token context window on all 732 events and the largest single-turn",
-    "input was 228,238, both under 272,000.",
+    "tokens bill at 2x input (cached input and cache writes included) and 1.5x output for the",
+    "whole request, on every OpenAI model priced here. `longPrompt` can hold such a rate, and",
+    "parse.ts decides the tier per request for Claude transcripts, but codex-parse.ts does not",
+    "tag its rows, and `longPrompt` is one flat rate that would not follow the GPT-5.6 periods.",
+    "So no OpenAI entry carries it and a request over the threshold is priced at the",
+    "short-context rate. This is not hypothetical. In the rollouts Codex had moved to",
+    "~/.codex/archived_sessions by 2026-12-14, 117 of 157 gpt-6.2-sol requests were over 272K,",
+    "and this table prices that set at $21.65 against $41.00 at the published rates. No request",
+    "still under ~/.codex/sessions that day was over the threshold.",
     "",
     "THE GPT-5.6 RATES MOVED, and their entries carry dated periods. Sol: $5/$30, then a",
-    "promotional $4/$20 from 2026-08-21, then $5/$30 again from 2026-12-01. Terra and Luna were",
+    "promotional $4/$20 from 2026-08-21, then $5/$30 again from 2026-12-01. OpenAI first said",
+    "'at least through November 21, 2026'; by 2026-11-14 the model page said 'until November 30,",
+    "2026' (https://web.archive.org/web/20261114002338/https://developers.openai.com/api/docs/models/gpt-5.6-sol).",
+    "The hour of the change is not published. Terra and Luna were",
     "cut on 2026-07-30. Periods start on UTC days, so usage in the hours of a change day before",
     "the switch is priced at the new rate."
   ],
@@ -386,8 +393,8 @@
     "would be indistinguishable from a plan to anything that iterates it."
   ],
   "plans": {
-    "dated": "2026-11-04",
-    "source": "https://claude.com/pricing, re-read 2026-09-03. Max tier split from https://support.claude.com/en/articles/11049741-what-is-the-max-plan, re-read the same day, because the pricing page shows Max only as \"From $100\" and does not separate 5x from 20x.",
+    "dated": "2026-12-14",
+    "source": "https://claude.com/pricing, re-read 2026-12-14. Max and Ultra cross-checked the same day against https://support.claude.com/en/articles/11049741-what-is-the-max-plan and https://support.claude.com/en/articles/17728952-what-is-the-ultra-plan.",
     "currency": "USD",
     "entries": {
       "pro": {
@@ -395,19 +402,25 @@
         "billing": "flat",
         "usdPerMonth": 20,
         "usdPerMonthAnnual": 17,
-        "note": "claude.com/pricing: \"$17\" per month on an annual subscription, \"$20 if billed monthly\"."
+        "note": "claude.com/pricing, re-read 2026-12-14: \"$17\" per month on an annual subscription, \"$20 if billed monthly\"."
       },
       "max5": {
         "label": "Claude Max 5x",
         "billing": "flat",
         "usdPerMonth": 100,
-        "note": "Anthropic's help centre article on the Max plan gives Max 5x as $100/month and states Max is available as a monthly subscription only, so there is no annual rate to record."
+        "note": "claude.com/pricing, re-read 2026-12-14: Max is \"$100\" per month for 5x Pro usage. The help-centre article on the Max plan gives the same price and says Max is available as a monthly subscription only, so there is no annual rate to record. The page now calls this plan just Max, because the 20x tier was renamed Ultra."
       },
       "max20": {
-        "label": "Claude Max 20x",
+        "label": "Claude Max 20x (now Ultra)",
         "billing": "flat",
         "usdPerMonth": 200,
-        "note": "Same help-centre article: Max 20x is $200/month, monthly billing only. The public pricing page prints only \"From $100\" for Max and does not distinguish the tiers, which is why the article is cited instead."
+        "note": "The same plan as `ultra`, kept so existing --plan max20 commands work. The help-centre article on Ultra says the Max 20x plan is now called Ultra, with no price change. It gives no date for the rename. Re-read 2026-12-14."
+      },
+      "ultra": {
+        "label": "Claude Ultra",
+        "billing": "flat",
+        "usdPerMonth": 200,
+        "note": "claude.com/pricing, read 2026-12-14: \"$200\" per month. The help-centre article on the Ultra plan gives the same price, says it is available as a monthly subscription only, and says it is the renamed Max 20x plan."
       },
       "team": {
         "label": "Claude Team, standard seat",
@@ -415,7 +428,7 @@
         "perSeat": true,
         "usdPerMonth": 25,
         "usdPerMonthAnnual": 20,
-        "note": "claude.com/pricing, re-read 2026-09-03: the Team standard seat is \"$20\" per month billed annually and \"$25 if billed monthly\", for teams of 2 to 150. usdPerMonth is the $25 monthly-billed figure, which is the LARGER denominator and so yields the SMALLER break-even multiple. Priced per seat. contextbill measures one machine, so this compares one person's usage against one seat. Which seat type carries Claude Code depends on how the organisation is configured and contextbill cannot see that -- if you are on a premium seat use --plan team-premium, or the multiple below is five times too large."
+        "note": "claude.com/pricing, re-read 2026-12-14: the Team standard seat is \"$20\" per month billed annually and \"$25 if billed monthly\", for teams of 2 to 150. usdPerMonth is the $25 monthly-billed figure, which is the LARGER denominator and so yields the SMALLER break-even multiple. Priced per seat. contextbill measures one machine, so this compares one person's usage against one seat. Which seat type carries Claude Code depends on how the organisation is configured and contextbill cannot see that -- if you are on a premium seat use --plan team-premium, or the multiple below is five times too large."
       },
       "team-premium": {
         "label": "Claude Team, premium seat",
@@ -423,7 +436,7 @@
         "perSeat": true,
         "usdPerMonth": 125,
         "usdPerMonthAnnual": 100,
-        "note": "claude.com/pricing, re-read 2026-09-03: the Team premium seat is $100 per month billed annually and $125 if billed monthly. usdPerMonth is the $125 monthly-billed figure, for the same under-claiming reason as the standard seat. Priced per seat, same caveat as the standard seat."
+        "note": "claude.com/pricing, re-read 2026-12-14: the Team premium seat is $100 per month billed annually and $125 if billed monthly. usdPerMonth is the $125 monthly-billed figure, for the same under-claiming reason as the standard seat. Priced per seat, same caveat as the standard seat."
       },
       "api": {
         "label": "Claude API, pay as you go",

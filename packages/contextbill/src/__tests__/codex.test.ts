@@ -360,6 +360,9 @@ describe('pricing: what carries a rate, and what is reported instead', () => {
     // 300). Session B's single gpt-5.5 turn (5,000 input, 100 output) is NOT
     // in this figure and is what unpricedModelsSeen above is naming.
     //
+    // The fixtures are dated 2026-09-01 and 2026-09-02, inside sol's promotional
+    // period, so they price at $4/$20 and not at today's $5/$30.
+    //
     //   input       22,000 x $4/M            = 0.088
     //   cache read  30,000 x $4/M x 0.1      = 0.012
     //   output       1,200 x $20/M           = 0.024

@@ -89,8 +89,8 @@ export interface ModelPrice {
    */
   longPrompt?: { above: number; input: number; output: number };
   /**
-   * Dated rate periods, earliest first. Optional, and absent from every entry in
-   * `prices.json` today — no rate change this repo can evidence has happened.
+   * Dated rate periods, earliest first. Optional, and present only on models whose
+   * rate changed on a date this repo can evidence (`$comment-rate-periods`).
    *
    * When present, the LAST period must restate the flat `input`/`output` above:
    * those fields stay the current rate, so a consumer that knows nothing about

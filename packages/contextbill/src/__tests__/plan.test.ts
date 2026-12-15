@@ -294,6 +294,14 @@ describe('planUtilization', () => {
     expect(max20.ratio ?? 0).toBeLessThan(pro.ratio ?? 0);
   });
 
+  it('prices Ultra and its old name, Max 20x, the same', () => {
+    // Anthropic renamed the plan with no price change. If one entry is updated
+    // and the other is not, the same subscription gets two multiples.
+    const ultra = planUtilization(r, plans(), 'ultra');
+    expect(ultra.usdPerMonth).toBe(200);
+    expect(ultra.usdPerMonth).toBe(planUtilization(r, plans(), 'max20').usdPerMonth);
+  });
+
   it('carries the price date, the source and the per-seat flag through', () => {
     // A multiple with no date on its denominator cannot be audited later.
     const team = planUtilization(r, plans(), 'team');
@@ -304,7 +312,7 @@ describe('planUtilization', () => {
   });
 
   it('throws rather than guessing at an unknown plan', () => {
-    expect(() => planUtilization(r, plans(), 'ultra')).toThrow(/unknown plan/);
+    expect(() => planUtilization(r, plans(), 'no-such-plan')).toThrow(/unknown plan/);
   });
 });
 

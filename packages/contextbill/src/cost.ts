@@ -161,7 +161,7 @@ function fromPeriod(period: RatePeriod, assumedEarliest: boolean): RateInForce {
  * Three cases, and each is a deliberate choice rather than a fallthrough:
  *
  * - **No periods.** The flat rate is treated as having applied for all time.
- *   Every entry in `prices.json` is this case today, so behaviour is unchanged.
+ *   Most entries in `prices.json` are this case.
  * - **`at` is null.** The turn carries no timestamp, so the CURRENT rate applies
  *   — the latest period. That is what this tool did before periods existed, and
  *   moving undated usage onto some older rate would change numbers on the
@@ -304,8 +304,9 @@ export interface PricedTotals {
    * Usage priced at the earliest rate known for its model because its timestamp
    * predates every dated period in the table.
    *
-   * Empty unless the table carries dated periods AND the usage carries
-   * timestamps, so it is empty on every corpus today. It exists so the fallback
+   * Empty unless a model carries dated periods AND its usage is dated before the
+   * first of them. The shipped periods start at each model's release, so it is
+   * empty on any corpus with honest timestamps. It exists so the fallback
    * is stated the way the cache-TTL assumption is stated in the report footer,
    * rather than being a silent guess folded into a total. Wiring it into
    * `Report` and that footer is a change to `aggregate.ts` and `report.ts`.

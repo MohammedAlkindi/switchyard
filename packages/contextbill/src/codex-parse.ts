@@ -127,7 +127,7 @@ import type { ModelUsage, RawUsage, SessionStat, ToolCategory } from './types.js
  * Nothing here prices anything — this file produces tokens and `cost.ts` turns
  * them into dollars — but the mapping above is a pricing decision wearing a
  * parser's clothes, because each bucket it fills is charged at a different rate.
- * The three that matter, all read from OpenAI's own pages on 2026-09-07 and
+ * The three that matter, all read from OpenAI's own pages (last on 2026-12-14) and
  * recorded with their sources in `$comment-openai` in `prices.json`:
  *
  *  - `reasoning_output_tokens` is billed AS OUTPUT. The reasoning guide says so
@@ -137,18 +137,17 @@ import type { ModelUsage, RawUsage, SessionStat, ToolCategory } from './types.js
  *    dropped: it is priced, at the output rate, as part of `output`. Adding it
  *    would charge 8-50% of a session's reasoning twice.
  *  - `cached_input_tokens` maps to `cacheRead`, which prices at
- *    `cacheReadMultiplier` = 0.1x input. OpenAI publishes a cached-input rate
- *    that is exactly a tenth of input for every model priced here, so the
- *    global multiplier is right for them; `prices.test.ts` pins that agreement
+ *    `cacheReadMultiplier`: the global 0.1x on GPT-5.6, and a per-model 0.05x on
+ *    GPT-6.1 and later. `prices.test.ts` pins each against the published rate
  *    rather than trusting it to hold.
  *  - `cache_write_input_tokens` maps to `cacheWrite`, which prices at
  *    `cacheWriteMultiplier['5m']` = 1.25x input. That is exactly what OpenAI
- *    charges to write the cache on GPT-5.6 and later. It is NOT what `--cache-ttl=1h`
- *    would charge: OpenAI has no 1h tier (30m is the only supported TTL), so
- *    that flag would apply Anthropic's 2x to an OpenAI write. Cost today is
- *    exactly zero — the field was present on 700 of 732 local events and read 0
- *    on all 700 — and the real fix is a per-model multiplier the table cannot
- *    express yet.
+ *    charges to write the cache on GPT-5.6 and later at its default 30m lifetime.
+ *    It is NOT what `--cache-ttl=1h` would charge: OpenAI has no 1h tier (its
+ *    other lifetime is 12h, at 2.5x), so that flag would apply Anthropic's 2x to
+ *    an OpenAI write. Cost so far is exactly zero — the field read 0 on every
+ *    local event, 732 on 2026-09-07 and 1,194 on 2026-12-14 — and the real fix is
+ *    a per-model multiplier the table cannot express yet.
  *
  * Not every Codex model is priced, and that is deliberate rather than an
  * oversight: `gpt-5.5` is held out because OpenAI charges no cache-write premium
