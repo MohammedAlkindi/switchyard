@@ -238,6 +238,8 @@ export function parseTranscript(text: string, opts: ParseOptions): SessionStat {
     } catch {
       continue;
     }
+    // Valid JSON is not always an object (`null`, a number, an array).
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) continue;
 
     let lineAt: number | null = null;
     if (parsed.timestamp) {

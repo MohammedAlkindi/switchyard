@@ -436,6 +436,8 @@ export function parseCodexRollout(text: string, opts: CodexParseOptions): Sessio
       // routinely a partial write. Skipping beats throwing, as in parse.ts.
       continue;
     }
+    // Valid JSON is not always an object (`null`, a number, an array).
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) continue;
 
     let lineAt: number | null = null;
     if (typeof parsed.timestamp === 'string') {
