@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { startupPrefixCost } from '../aggregate.js';
 import { parseCodexRollout } from '../codex-parse.js';
 import { priceAll, priceModelUsage, rateInForce } from '../cost.js';
 import { parseTranscript } from '../parse.js';
@@ -277,6 +278,21 @@ describe('the shipped table', () => {
     const rate = rateInForce(price, Date.parse(`${day}T12:00:00Z`));
     expect([rate.input, rate.output]).toEqual([input, output]);
     expect(rate.assumedEarliest).toBe(false);
+  });
+
+  it('charges the startup prefix at the rate the session total used', () => {
+    // The prefix figure reads its own rate. Taking the flat one would price a
+    // promotion-era session's prefix at $5 while its total used $4.
+    const prefixUsd = (at: string): number => {
+      const stat = codexStat([
+        JSON.stringify({ timestamp: at, type: 'turn_context', payload: { model: 'gpt-5.6-sol' } }),
+        codexEvent(at, 1_000_000, 0),
+      ]);
+      expect(stat.startupPrefix).toBe(1_000_000);
+      return startupPrefixCost(stat, shipped, 1.25);
+    };
+    expect(prefixUsd('2026-11-15T10:00:00Z')).toBeCloseTo(4 * 1.25, 9);
+    expect(prefixUsd('2026-12-05T10:00:00Z')).toBeCloseTo(5 * 1.25, 9);
   });
 
   it('prices a model with no periods identically dated and undated', () => {

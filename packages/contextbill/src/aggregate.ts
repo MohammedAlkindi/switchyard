@@ -5,6 +5,7 @@ import {
   negateUsage,
   normalizeModelId,
   priceAll,
+  rateInForce,
   subUsage,
   zeroCost,
   zeroUsage,
@@ -57,6 +58,9 @@ const KEY_SEP = '\u0000';
  * `byModel` carries one row per model per UTC day. Comparing rows directly
  * would let a model that ran 35 turns in a single day outrank one that ran 90
  * across three, and hand the whole session's fixed context the wrong rate.
+ *
+ * The rate is the one in force on the model's first day in the session, when the
+ * prefix was loaded, so this figure and the session total price the same day alike.
  */
 function dominantInputRate(stat: SessionStat, table: PriceTable): number {
   const perModel = new Map<string, { turns: number; rate: number }>();
@@ -65,7 +69,8 @@ function dominantInputRate(stat: SessionStat, table: PriceTable): number {
     const price = table.models[id];
     if (!price) continue;
     const fast = entry.speed === 'fast';
-    const rate = fast && price.fastInput !== undefined ? price.fastInput : price.input;
+    const dated = rateInForce(price, entry.at ?? null);
+    const rate = fast && dated.fastInput !== undefined ? dated.fastInput : dated.input;
     const key = `${id}${fast ? ' (fast)' : ''}`;
     const acc = perModel.get(key) ?? { turns: 0, rate };
     acc.turns += entry.turns;
