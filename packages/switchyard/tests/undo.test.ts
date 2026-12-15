@@ -1,4 +1,4 @@
-import { existsSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { merge } from '../src/commands/merge.js';
@@ -154,5 +154,49 @@ describe('fleet undo', () => {
 
   it('refuses cleanly when there is nothing to undo', async () => {
     await expect(undo({ cwd: repo.root })).rejects.toThrow(/Nothing to undo/);
+  });
+});
+
+describe('fleet undo never loses work it was not asked about', () => {
+  it('refuses when the reset would overwrite a file now untracked in the main worktree', async () => {
+    await commitFile(repo.root, 'settings.env', 'old=1\n', 'chore: settings');
+    await spawn('alice', { cwd: repo.root });
+    await gitAt(worktreePath(repo.root, 'alice')).raw(['rm', '-q', 'settings.env']);
+    await gitAt(worktreePath(repo.root, 'alice')).raw(['commit', '-q', '-m', 'chore: drop settings']);
+    await merge('alice', { cwd: repo.root });
+    const headAfter = await revParseOid(repo.git, 'HEAD');
+    writeFileSync(path.join(repo.root, 'settings.env'), 'new=2\n');
+
+    await expect(undo({ cwd: repo.root })).rejects.toThrow(/settings\.env/);
+
+    expect(readFileSync(path.join(repo.root, 'settings.env'), 'utf8')).toBe('new=2\n');
+    expect(await revParseOid(repo.git, 'HEAD')).toBe(headAfter);
+  });
+
+  it('refuses when the agent name was spawned again, instead of orphaning the merged commits', async () => {
+    await repo.git.raw(['branch', 'old-base']);
+    const { branchTip } = await mergedAgent();
+    await spawn('alice', { cwd: repo.root, from: 'old-base' });
+    const headAfter = await revParseOid(repo.git, 'HEAD');
+
+    await expect(undo({ cwd: repo.root })).rejects.toThrow(/alice/);
+
+    expect(await revParseOid(repo.git, 'HEAD')).toBe(headAfter);
+    const holders = await repo.git.raw(['branch', '--contains', branchTip]);
+    expect(holders.trim()).not.toBe('');
+    expect(readUndoRecord(repo.root)).not.toBeNull();
+  });
+
+  it('restores a kept worktree that was deleted by hand', async () => {
+    await spawn('alice', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
+    await merge('alice', { clean: false, cwd: repo.root });
+    rmSync(worktreePath(repo.root, 'alice'), { recursive: true, force: true });
+
+    const result = await undo({ cwd: repo.root });
+
+    expect(result.restoredWorktree).toBe(true);
+    expect(existsSync(path.join(worktreePath(repo.root, 'alice'), 'feature.txt'))).toBe(true);
+    expect(readUndoRecord(repo.root)).toBeNull();
   });
 });

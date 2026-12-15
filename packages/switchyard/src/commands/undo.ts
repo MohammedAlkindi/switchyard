@@ -1,4 +1,5 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
+import path from 'node:path';
 import { FleetError } from '../lib/errors.js';
 import { dim, ok, plural } from '../lib/format.js';
 import {
@@ -10,6 +11,7 @@ import {
   getMainRepoRoot,
   gitAt,
   isMergedInto,
+  pruneWorktrees,
   resetHardTo,
   revParseOid,
   uncommittedFiles,
@@ -121,6 +123,54 @@ async function undoLocked(repoRoot: string): Promise<UndoResult> {
     );
   }
 
+  // reset --hard recreates every path the merge deleted, overwriting whatever
+  // file now sits there, untracked or ignored. The status check above cannot
+  // see those, so look for each one on disk.
+  const deleted = (
+    await git.raw([
+      'diff', '--name-only', '--no-renames', '-z', '--diff-filter=D', record.headBefore, record.headAfter,
+    ])
+  )
+    .split('\0')
+    .filter(Boolean);
+  const inTheWay = deleted.filter((p) => {
+    try {
+      lstatSync(path.join(repoRoot, p));
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  if (inTheWay.length > 0) {
+    throw new FleetError(
+      `Undo would overwrite ${plural(inTheWay.length, 'file')} the merge deleted and that exist again in the main worktree:\n` +
+        inTheWay.map((p) => `  ${p}`).join('\n') +
+        '\nMove them aside first, then re-run fleet undo.',
+    );
+  }
+
+  // The agent may have been spawned again under the same name since the merge.
+  // Restoring then would skip the existing branch, leave the merged commits on
+  // no branch, and overwrite the new agent's record.
+  const name = record.agent.name;
+  const current = readState(repoRoot).agents[name];
+  if (current && current.createdAt !== record.agent.createdAt) {
+    throw new FleetError(
+      `An agent named "${name}" exists again since the merge. Undo would replace it and leave the ` +
+        `merged commits on no branch.\nRemove or rename that agent first, then re-run fleet undo.`,
+    );
+  }
+  if (
+    (await branchExists(git, record.agent.branch)) &&
+    !(await isMergedInto(git, record.branchTip, record.agent.branch))
+  ) {
+    throw new FleetError(
+      `${record.agent.branch} now points somewhere that does not contain the merged commits ` +
+        `(${record.branchTip.slice(0, 12)}).\nUndo would leave them on no branch. ` +
+        `Rename or delete ${record.agent.branch} first, then re-run fleet undo.`,
+    );
+  }
+
   await resetHardTo(git, record.headBefore);
 
   // Cleanup may have been interrupted before its final flags were persisted.
@@ -133,6 +183,9 @@ async function undoLocked(repoRoot: string): Promise<UndoResult> {
 
   let restoredWorktree = false;
   if (!existsSync(abs)) {
+    // A worktree deleted by hand is still registered; git refuses to add it
+    // again until the stale record is pruned.
+    await pruneWorktrees(git);
     await addWorktreeForBranch(git, abs, record.agent.branch);
     restoredWorktree = true;
   }
