@@ -10,21 +10,15 @@ const AL = {
 };
 
 function alertsInit() {
-  const bell = $("#bell"), snd = $("#sound"), audioToggle = $("#audio-toggle");
+  const bell = $("#bell"), snd = $("#sound");
   const paint = () => {
     if (bell) {
-      bell.setAttribute("aria-pressed", String(AL.notify && "Notification" in window && Notification.permission === "granted"));
+      bell.setAttribute("aria-checked", String(AL.notify && "Notification" in window && Notification.permission === "granted"));
       bell.title = AL.notify ? "Desktop alerts are on" : "Turn on desktop alerts when an agent finishes, asks or gets stuck";
     }
     if (snd) {
-      snd.setAttribute("aria-pressed", String(AL.sound));
+      snd.setAttribute("aria-checked", String(AL.sound));
       snd.title = AL.sound ? "Chimes are on" : "Turn on chimes";
-    }
-    if (audioToggle) {
-      audioToggle.setAttribute("aria-pressed", String(AL.sound));
-      audioToggle.title = AL.sound ? "Audio on (8-bit chimes enabled) · Click to mute" : "Audio muted · Click to enable 8-bit chimes";
-      const ic = $("#audio-icon");
-      if (ic) ic.textContent = AL.sound ? "🔊" : "🔇";
     }
   };
   if (bell) {
@@ -34,7 +28,7 @@ function alertsInit() {
       else {
         const p = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
         AL.notify = p === "granted";
-        if (!AL.notify) toast("Alerts are blocked for this page. Allow notifications for 127.0.0.1 in Chrome's site settings.");
+        if (!AL.notify) toast("Alerts are blocked for this page. Allow notifications for 127.0.0.1 in your browser's site settings.");
       }
       localStorage.setItem("hq-notify", AL.notify ? "1" : "0");
       paint();
@@ -47,13 +41,12 @@ function alertsInit() {
     paint();
     if (AL.sound) {
       chime("done");
-      toast("8-bit sound effects enabled 🔊");
+      toast("Chimes on.");
     } else {
-      toast("Audio muted 🔇");
+      toast("Chimes off.");
     }
   };
   if (snd) snd.addEventListener("click", toggleSound);
-  if (audioToggle) audioToggle.addEventListener("click", toggleSound);
   paint();
 }
 

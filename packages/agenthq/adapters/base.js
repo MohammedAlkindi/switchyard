@@ -36,10 +36,11 @@ function stripLead(s) {
 
 const nLines = (s) => (typeof s === "string" && s.length ? s.split("\n").length : 0);
 
+// A length label only. What a long session costs depends on the model and cache, so no rate is claimed.
 function verdict(turns) {
-  if (turns <= 300) return { level: "ok", text: "keep going" };
-  if (turns <= 800) return { level: "warn", text: "close soon · 1.65x rate" };
-  return { level: "crit", text: "close now · 2.4x rate" };
+  if (turns <= 300) return { level: "ok", text: "normal length" };
+  if (turns <= 800) return { level: "warn", text: "long session" };
+  return { level: "crit", text: "very long session" };
 }
 
 function pruneMetrics(st, now) {

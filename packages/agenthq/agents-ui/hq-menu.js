@@ -39,7 +39,7 @@ function legendBuild() {
     row(si("question"), "Waiting for you", "A running session reported it needs you: a permission prompt, a question or input."),
     row(si("quiet"), "Quiet", "Mid-turn with nothing new for a while."),
     row(si("stopped"), "Stopped", "It stopped mid-turn, or is stuck."),
-    row(h("span", { class: "batt" }, h("i", { style: { width: "70%" } })), "Battery", "Turns used. Yellow past 300 (close soon), red past 800 (close now)."),
+    row(h("span", { class: "batt" }, h("i", { style: { width: "70%" } })), "Battery", "Turns used. Amber past 300, red past 800: long sessions re-send more history each turn."),
     row(h("span", { class: "chipx err", text: "2 err" }), "Errors", "Failed tool calls in the last 10 minutes."),
     row(h("span", { text: "⚡" }), "Conflict", "Two agents edited the same file."),
     row(h("span", { text: "✉" }), "Mail", "Another session messaged it."),

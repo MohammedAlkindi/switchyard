@@ -705,22 +705,24 @@ function perf(range, sid) {
 const PAGE = String.raw`<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Agents</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%232a78d6'/></svg>">
+<title>AgentHQ: cards</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='%2316150f'/></svg>">
 <style>
 :root{
-  --page:#f9f9f7;--surface:#fcfcfb;--ink:#0b0b0b;--ink2:#52514e;--muted:#898781;--grid:#e1e0d9;--base:#c3c2b7;
-  --accent:#2a78d6;--track:#cde2fb;--good:#0ca30c;--warn:#fab219;--serious:#ec835a;--crit:#d03b3b;--okText:#006300;
-  --chip:#f0efec;--shadow:0 1px 2px rgba(0,0,0,.04);
+  --page:#fafaf9;--surface:#ffffff;--ink:#16150f;--ink2:#5a574e;--muted:#6e6a61;--grid:#e6e4e0;--base:#8f8a81;
+  --accent:#16150f;--track:#e6e4e0;--good:#2f6b3f;--warn:#c58a1f;--serious:#b5622f;--crit:#9f2f2d;--okText:#2f6b3f;
+  --chip:#f4f3f1;--shadow:0 1px 2px rgba(22,21,15,.04);
 }
 :root[data-theme=dark]{
-  --page:#0d0d0d;--surface:#1a1a19;--ink:#f0efec;--ink2:#c3c2b7;--muted:#898781;--grid:#2c2c2a;--base:#383835;
-  --accent:#3987e5;--track:#0d366b;--okText:#0ca30c;--chip:#262624;--shadow:none;
+  --page:#121210;--surface:#1b1a18;--ink:#f2f0eb;--ink2:#c9c5bb;--muted:#98948b;--grid:#2e2c28;--base:#5b574f;
+  --accent:#f2f0eb;--track:#2e2c28;--good:#6fb382;--warn:#d6ab5c;--serious:#dc8f62;--crit:#e08a85;--okText:#6fb382;--chip:#262522;--shadow:none;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
 header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:16px;padding:14px 28px;background:var(--page);border-bottom:1px solid var(--grid)}
 h1{font-size:18px;margin:0;font-weight:600}
+a{color:var(--ink);text-underline-offset:3px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .upd{color:var(--muted);font-size:12px}
 .sp{flex:1}
 button{font:inherit;color:var(--ink2);background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:5px 10px;cursor:pointer}
@@ -745,7 +747,7 @@ h2 .n{color:var(--muted);font-weight:400}
 .working .dot{background:var(--accent);animation:pulse 1.6s ease-in-out infinite}
 .waiting .dot{background:var(--warn)} .quiet .dot{background:var(--serious)} .stopped .dot{background:var(--crit)}
 .idle .dot,.closed .dot{background:transparent;border:1.5px solid var(--muted)} .finished .dot{background:var(--good)}
-@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(42,120,214,.45)}50%{box-shadow:0 0 0 5px rgba(42,120,214,0)}}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 color-mix(in oklab,var(--accent) 45%,transparent)}50%{box-shadow:0 0 0 5px transparent}}
 @media (prefers-reduced-motion:reduce){.working .dot{animation:none}}
 .act{margin-top:8px;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .act b{font-weight:600}
@@ -777,9 +779,10 @@ td.m{color:var(--muted);white-space:nowrap} td.t{max-width:420px;overflow:hidden
 .note{color:var(--muted);font-size:12px;margin-top:30px;line-height:1.6}
 .off{position:fixed;inset:auto 16px 16px auto;background:var(--crit);color:#fff;padding:8px 12px;border-radius:8px;font-size:13px;display:none}
 @media (max-width:980px){.tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:620px){header,main{padding-left:14px;padding-right:14px}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.cards{grid-template-columns:minmax(0,1fr)}table{display:block;overflow-x:auto}}
 </style></head>
 <body>
-<header><h1>Agents</h1><span class="upd" id="upd">loading…</span><span class="sp"></span>
+<header><h1>AgentHQ</h1><a href="/">Office view</a><span class="upd" id="upd">loading…</span><span class="sp"></span>
 <button id="theme" title="Switch light or dark">Theme</button></header>
 <main>
   <div class="tiles" id="tiles"></div>
@@ -790,11 +793,10 @@ td.m{color:var(--muted);white-space:nowrap} td.t{max-width:420px;overflow:hidden
   <section id="s-earlier"></section>
   <section id="s-sched"></section>
   <section id="s-wt"></section>
-  <p class="note">Status comes from each session's transcript: <b>Working</b> = mid-turn and wrote in the last 10 min ·
-  <b>Your move</b> = it finished its turn · <b>Quiet</b> = mid-turn but silent 10 min to 2 h (a long command, or stuck) ·
-  <b>Stopped</b> = mid-turn and silent over 2 h (closed or crashed) · <b>Finished</b> = a scheduled run that completed.
-  The turns bar uses your measured cost thresholds (300 / 800). Not shown, because nothing on this PC records them:
-  cloud routines, plan quota. Closed sessions still show until 6 h after their last turn.</p>
+  <p class="note"><b>Working</b>: in the middle of a turn. <b>Your move</b>: it finished its turn. <b>Quiet</b>: in the middle of a turn but silent for 10 minutes to 2 hours.
+  <b>Stopped</b>: silent for longer, so it was probably closed or crashed. <b>Finished</b>: a scheduled run that completed.
+  For Claude Code this comes from the process record it keeps; for Codex and Antigravity it is worked out from their logs, so it can lag.
+  Cloud sessions and plan limits are not shown, because nothing on this computer records them.</p>
 </main>
 <div class="off" id="off">AgentHQ has stopped, so this page is out of date. To start it again, run: node packages/agenthq/agent-dashboard.js --open</div>
 <script>
@@ -815,7 +817,7 @@ function card(s,now){
   const where=[s.harness ? "["+s.harness+"]" : "", s.where+(s.branch?" @ "+s.branch:""),s.model,s.sched?"scheduled":"",s.entry&&s.entry!=="claude-desktop"?s.entry:""].filter(Boolean).join(" · ");
   const parts=[top,h("div",{class:"meta",style:"margin-top:2px",title:where,text:where})];
   if(s.activity)parts.push(h("div",{class:"act",title:s.activity.what},h("b",{text:s.activity.name}),s.activity.what?" "+s.activity.what:""," ",h("span",{class:"meta",text:"· "+ago(now-s.activity.at)})));
-  if(s.question)parts.push(h("div",{class:"ask"},h("span",{class:"ic","aria-hidden":"true",text:"?"}),"It asked you something"));
+  if(s.question)parts.push(h("div",{class:"ask"},h("span",{class:"ic","aria-hidden":"true",text:"?"}),s.attention?(s.attention.verified?"Waiting for you: "+s.attention.reason:"Possibly waiting (unverified)"):"It asked you something"));
   if(s.said&&(s.state==="waiting"||s.state==="finished"||s.state==="stopped"||s.state==="quiet"))parts.push(h("div",{class:"said",text:s.said}));
   const v=s.verdict,pct=Math.min(100,s.turns/800*100);
   const foot=h("div",{class:"foot"},
