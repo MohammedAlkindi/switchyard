@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -26,23 +27,26 @@ class BillingManager:
             log.error(f"Failed to open billing log: {e}")
             self._file_handle = None
 
-    def get_model_rate(self, model: str) -> Dict[str, float]:
-        """Look up per-million-token input/output rates, prioritizing contextbill's prices.json."""
-        if _PRICES_PATH.exists():
-            try:
-                data = json.loads(_PRICES_PATH.read_text(encoding="utf-8"))
-                models = data.get("models", {})
-                norm_model = model.lower()
-                for key, rates in models.items():
-                    if key.lower() in norm_model or norm_model in key.lower():
-                        return {"input": float(rates.get("input", 3.0)), "output": float(rates.get("output", 15.0))}
-            except Exception as e:
-                log.debug(f"Could not load rates from contextbill prices.json: {e}")
-        return {"input": 3.0, "output": 15.0}
+    def get_model_rate(self, model: str) -> Optional[Dict[str, float]]:
+        """Per-million-token rates from contextbill's prices.json, or None when it has no entry.
+
+        Only an exact id matches, after dropping the snapshot suffixes contextbill also drops
+        (`-20251001`, `@20251101`). Matching on part of a name billed newer models at older rates.
+        """
+        key = re.sub(r"-\d{8}$", "", model.lower().split("@", 1)[0])
+        try:
+            entry = json.loads(_PRICES_PATH.read_text(encoding="utf-8"))["models"].get(key)
+            return {"input": float(entry["input"]), "output": float(entry["output"])} if entry else None
+        except Exception as e:
+            log.warning(f"Could not read rates from {_PRICES_PATH}: {e}")
+            return None
 
     def calculate_cost(self, model: str, input_tokens: int, output_tokens: int) -> float:
-        """Calculate total USD cost for a token count given the model rates."""
+        """USD cost of one request. A model with no known price costs 0.0 and is logged as unpriced."""
         rates = self.get_model_rate(model)
+        if rates is None:
+            log.warning(f"No price for model {model!r}; recording its cost as 0")
+            return 0.0
         input_cost = (input_tokens / 1_000_000.0) * rates["input"]
         output_cost = (output_tokens / 1_000_000.0) * rates["output"]
         return round(input_cost + output_cost, 6)

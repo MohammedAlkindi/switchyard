@@ -64,3 +64,28 @@ def test_export_creates_json():
         data = json.loads(Path(out).read_text(encoding="utf-8"))
         assert len(data) == 1
         assert data[0]["user"] == "alice"
+
+
+def _table_rate(model):
+    import services.billing as mod
+    entry = json.loads(mod._PRICES_PATH.read_text(encoding="utf-8"))["models"][model]
+    return {"input": float(entry["input"]), "output": float(entry["output"])}
+
+
+def test_rate_is_the_models_own_and_not_a_shorter_name_inside_it():
+    with tempfile.TemporaryDirectory() as tmp:
+        mgr = _make_manager(tmp)
+        for model in ("claude-opus-4", "claude-opus-5-5", "claude-fable-5-2", "claude-sonnet-5"):
+            assert mgr.get_model_rate(model) == _table_rate(model), model
+        assert mgr.get_model_rate("claude-haiku-4-5-20251001") == _table_rate("claude-haiku-4-5")
+        assert mgr.get_model_rate("claude-opus-4-5@20251101") == _table_rate("claude-opus-4-5")
+        mgr.close()
+
+
+def test_a_model_without_a_price_is_not_billed_at_a_guess():
+    with tempfile.TemporaryDirectory() as tmp:
+        mgr = _make_manager(tmp)
+        for model in ("gpt-4o", "llama-3", "claude-opus-4-99", ""):
+            assert mgr.get_model_rate(model) is None, model
+            assert mgr.calculate_cost(model, 1_000_000, 1_000_000) == 0.0
+        mgr.close()
