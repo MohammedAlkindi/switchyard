@@ -447,7 +447,7 @@ describe('the CLI flag is opt-in', () => {
   it('defaults to Claude Code alone, so nothing changes for anyone', () => {
     const o = parseArgs([], HOME);
     expect(o.source).toBe('claude');
-    expect(o.codexRoot.endsWith(path.join('.codex', 'sessions'))).toBe(true);
+    expect(o.codexRoots[0]?.endsWith(path.join('.codex', 'sessions'))).toBe(true);
   });
 
   it('accepts the three selections and their aliases', () => {
@@ -468,7 +468,7 @@ describe('the CLI flag is opt-in', () => {
   it('keeps the two roots as separate flags', () => {
     const o = parseArgs(['--root', '/a', '--codex-root', '/b'], HOME);
     expect(o.root).toBe(path.resolve('/a'));
-    expect(o.codexRoot).toBe(path.resolve('/b'));
+    expect(o.codexRoots).toEqual([path.resolve('/b')]);
     expect(o.unknown).toEqual([]);
   });
 });

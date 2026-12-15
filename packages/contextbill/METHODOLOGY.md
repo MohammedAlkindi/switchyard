@@ -40,7 +40,8 @@ Nothing is written back into that directory, and nothing leaves the machine.
 
 One other tree can be read, and only on request: `--source codex` or `--source all`
 also reads OpenAI Codex CLI rollouts under `--codex-root` (default
-`~/.codex/sessions`), on the same read-only terms. A default run never opens it. See
+`~/.codex/sessions` and `~/.codex/archived_sessions`), on the same read-only terms. A
+default run never opens them. See
 [Codex rollouts](#codex-rollouts) for what those numbers mean and what is deliberately
 left blank.
 
@@ -342,7 +343,8 @@ prefixUsd = prefix/1e6 * rate * cacheWriteMultiplier
 `rate` is `dominantInputRate`: the input rate of the model with the most turns in that
 session. A session can span models, but the prefix is loaded once by whichever model the
 session actually ran on, and unlike a blend this is a rate that genuinely exists in the
-price table.
+price table. `cacheReadMultiplier` is that model's own where it has one, such as 0.05x on
+Opus 5.5.
 
 ### Why it is capped
 
@@ -434,7 +436,10 @@ month.
 
 ## Codex rollouts
 
-`--source codex` reads OpenAI Codex CLI rollouts from `~/.codex/sessions`.
+`--source codex` reads OpenAI Codex CLI rollouts from `~/.codex/sessions` and from
+`~/.codex/archived_sessions`, where Codex moves closed sessions. Codex compresses older
+rollouts to `.jsonl.zst`; those are read too, on Node 22.15 or later. On an older Node
+each one is listed as unreadable above the totals.
 
 ### Codex turns are priced in dollars
 

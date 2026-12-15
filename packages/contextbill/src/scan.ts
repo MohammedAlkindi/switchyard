@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 import { parseCodexRollout } from './codex-parse.js';
 import { parseTranscript } from './parse.js';
@@ -14,8 +15,8 @@ import type { SessionStat, UnreadableFile } from './types.js';
  * break the web bundle.
  */
 
-/** Recursively collect *.jsonl paths under a root. */
-export function listTranscripts(dir: string, out: string[] = []): string[] {
+/** Recursively collect paths under a root whose name matches. */
+function listFiles(dir: string, name: RegExp, out: string[] = []): string[] {
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -24,10 +25,15 @@ export function listTranscripts(dir: string, out: string[] = []): string[] {
   }
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) listTranscripts(full, out);
-    else if (entry.name.endsWith('.jsonl')) out.push(full);
+    if (entry.isDirectory()) listFiles(full, name, out);
+    else if (name.test(entry.name)) out.push(full);
   }
   return out;
+}
+
+/** Recursively collect *.jsonl paths under a root. */
+export function listTranscripts(dir: string): string[] {
+  return listFiles(dir, /\.jsonl$/);
 }
 
 /**
@@ -146,6 +152,54 @@ export function scanAll(root: string): SessionStat[] {
   return scanCorpus(root).stats;
 }
 
+/** Plain rollouts, and the ones Codex has compressed. */
+const ROLLOUT = /\.jsonl(\.zst)?$/;
+
+/** Largest rollout to decompress. The largest real one measured was 42 MB. */
+const MAX_ROLLOUT_BYTES = 512 * 1024 * 1024;
+
+type Inflate = (data: Buffer, options: { maxOutputLength: number }) => Buffer;
+
+/**
+ * A rollout's text, decompressed when the file is `.jsonl.zst`.
+ *
+ * Zstandard arrived in Node 22.15 and this package supports Node 18, so on an older
+ * Node `inflate` is null. The throw puts the file in the "could not be read"
+ * list, which the CLI prints above the totals.
+ */
+export function readRollout(
+  file: string,
+  inflate: Inflate | null = (zlib.zstdDecompressSync as Inflate | undefined) ?? null,
+): string {
+  const data = fs.readFileSync(file);
+  if (!file.endsWith('.zst')) return data.toString('utf8');
+  if (inflate === null) throw new Error('compressed rollout; reading it needs Node 22.15 or later');
+  return inflate(data, { maxOutputLength: MAX_ROLLOUT_BYTES }).toString('utf8');
+}
+
+/**
+ * Every rollout under `roots`, each once.
+ *
+ * Codex moves a closed session between folders and compresses older files in place,
+ * so one rollout can briefly exist twice under one name. The first root wins, and
+ * within a root the plain file wins over its compressed copy.
+ */
+function listRollouts(roots: readonly string[]): string[] {
+  const byName = new Map<string, string>();
+  for (const root of roots) {
+    const files = listFiles(root, ROLLOUT);
+    const plainFirst = [
+      ...files.filter((f) => !f.endsWith('.zst')),
+      ...files.filter((f) => f.endsWith('.zst')),
+    ];
+    for (const file of plainFirst) {
+      const name = path.basename(file).replace(ROLLOUT, '');
+      if (!byName.has(name)) byName.set(name, file);
+    }
+  }
+  return [...byName.values()];
+}
+
 /**
  * Read one Codex rollout from disk and parse it.
  *
@@ -156,11 +210,11 @@ export function scanAll(root: string): SessionStat[] {
  * project from `.../2026/09/01/` would label every session `01`.
  */
 export function scanCodexFile(file: string, onUnreadable?: (reason: string) => void): SessionStat {
-  const id = path.basename(file, '.jsonl');
+  const id = path.basename(file).replace(ROLLOUT, '');
 
   let text: string;
   try {
-    text = fs.readFileSync(file, 'utf8');
+    text = readRollout(file);
   } catch (err) {
     onUnreadable?.(err instanceof Error ? err.message : 'unknown read error');
     return parseCodexRollout('', { id, bytes: 0, file });
@@ -170,24 +224,25 @@ export function scanCodexFile(file: string, onUnreadable?: (reason: string) => v
 }
 
 /**
- * Scan every Codex rollout under `root` (normally `~/.codex/sessions`).
+ * Scan every Codex rollout under `roots` (normally `~/.codex/sessions` and
+ * `~/.codex/archived_sessions`, which is where Codex moves closed sessions).
  *
  * Returns no `CorpusLayout`: the single-project ambiguity `detectLayout` exists
  * to catch cannot arise here, because the date tree carries no project
  * information for `--root` to be pointed at the wrong level of.
  *
- * Any `.jsonl` under the root is read rather than only `rollout-*.jsonl`. A file
+ * Any `.jsonl` or `.jsonl.zst` under a root is read rather than only `rollout-*.jsonl`. A file
  * that is not a rollout parses to zero turns and contributes nothing, which is a
  * cheaper failure than skipping a renamed or archived session.
  */
-export function scanCodexCorpus(root: string): {
+export function scanCodexCorpus(roots: string | readonly string[]): {
   stats: SessionStat[];
   unreadable: UnreadableFile[];
 } {
   const stats: SessionStat[] = [];
   const unreadable: UnreadableFile[] = [];
 
-  for (const file of listTranscripts(root)) {
+  for (const file of listRollouts(typeof roots === 'string' ? [roots] : roots)) {
     let reason: string | null = null;
     const stat = scanCodexFile(file, (r) => {
       reason = r;

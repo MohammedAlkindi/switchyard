@@ -65,6 +65,8 @@ OPTIONS
                      Adding a source never changes what your Claude Code
                      usage costs.
   --codex-root <dir> OpenAI Codex CLI rollout root. Default: ~/.codex/sessions
+                     and ~/.codex/archived_sessions. Naming one reads only it.
+                     Compressed rollouts (.jsonl.zst) need Node 22.15 or later.
                      Read only when --source includes codex. It is a separate
                      flag from --root on purpose: the two agents keep their
                      transcripts in different places and in different layouts.
@@ -147,8 +149,8 @@ const SOURCE_LABELS: Record<TranscriptSource, string> = {
 
 export interface Options {
   root: string;
-  /** Codex rollout root. Read only when `source` includes codex. */
-  codexRoot: string;
+  /** Codex rollout roots. Read only when `source` includes codex. */
+  codexRoots: string[];
   /** Which agents to read. Default `claude`, so behaviour is unchanged. */
   source: SourceSelection;
   out: string;
@@ -175,7 +177,7 @@ export interface Options {
 export function parseArgs(argv: readonly string[], home: string): Options {
   const opts: Options = {
     root: path.join(home, '.claude', 'projects'),
-    codexRoot: path.join(home, '.codex', 'sessions'),
+    codexRoots: ['sessions', 'archived_sessions'].map((dir) => path.join(home, '.codex', dir)),
     source: 'claude',
     out: path.resolve('contextbill-report.html'),
     project: '',
@@ -206,7 +208,7 @@ export function parseArgs(argv: readonly string[], home: string): Options {
       }
       case '--codex-root': {
         const v = next();
-        if (v !== undefined) opts.codexRoot = path.resolve(v);
+        if (v !== undefined) opts.codexRoots = [path.resolve(v)];
         break;
       }
       case '--source': {
@@ -947,12 +949,13 @@ function main(): number {
   const wantClaude = opts.source === 'claude' || opts.source === 'all';
   const wantCodex = opts.source === 'codex' || opts.source === 'all';
   const haveClaudeRoot = wantClaude && fs.existsSync(opts.root);
-  const haveCodexRoot = wantCodex && fs.existsSync(opts.codexRoot);
+  const codexRoots = wantCodex ? opts.codexRoots.filter((dir) => fs.existsSync(dir)) : [];
+  const haveCodexRoot = codexRoots.length > 0;
 
   if (!haveClaudeRoot && !haveCodexRoot) {
     const missing = [
       ...(wantClaude ? [`  --root       ${opts.root}`] : []),
-      ...(wantCodex ? [`  --codex-root ${opts.codexRoot}`] : []),
+      ...(wantCodex ? [`  --codex-root ${opts.codexRoots.join(' or ')}`] : []),
     ];
     process.stderr.write(
       `contextbill: no transcripts at:\n${missing.join('\n')}\n` +
@@ -971,7 +974,7 @@ function main(): number {
   }
   if (wantCodex && !haveCodexRoot) {
     process.stderr.write(
-      `contextbill: no Codex rollouts at ${opts.codexRoot} — reading Claude Code only.\n\n`,
+      `contextbill: no Codex rollouts at ${opts.codexRoots.join(' or ')} — reading Claude Code only.\n\n`,
     );
   }
 
@@ -1015,7 +1018,7 @@ function main(): number {
   if (haveCodexRoot) {
     // No layout to infer: Codex files by date, and the project comes from inside
     // each rollout rather than from the directory it sits in.
-    const codex = scanCodexCorpus(opts.codexRoot);
+    const codex = scanCodexCorpus(codexRoots);
     scanned.push(...codex.stats);
     unreadable.push(...codex.unreadable);
   }
@@ -1105,7 +1108,7 @@ function main(): number {
   if (report.turns === 0) {
     const roots = [
       ...(haveClaudeRoot ? [opts.root] : []),
-      ...(haveCodexRoot ? [opts.codexRoot] : []),
+      ...codexRoots,
     ].join(' and ');
     const expected =
       opts.source === 'codex'
