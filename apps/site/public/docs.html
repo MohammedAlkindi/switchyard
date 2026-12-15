@@ -7,13 +7,13 @@
     <title>Documentation | Switchyard</title>
     <meta
       name="description"
-      content="Comprehensive architecture guide, CLI reference, context economics, and local gateway documentation for Switchyard."
+      content="Install Fleet and ContextBill, run your first agents side by side, and look up every command."
     />
     <link rel="canonical" href="https://switchyardhq.vercel.app/docs.html" />
     <meta property="og:title" content="Documentation | Switchyard" />
     <meta
       property="og:description"
-      content="Comprehensive architecture guide, CLI reference, context economics, and local gateway documentation for Switchyard."
+      content="Install Fleet and ContextBill, run your first agents side by side, and look up every command."
     />
     <meta property="og:url" content="https://switchyardhq.vercel.app/docs.html" />
     <meta property="og:type" content="website" />
@@ -55,8 +55,6 @@
         </a>
         <nav aria-label="Primary">
           <a href="docs.html" aria-current="page">Documentation</a>
-          <a href="/#pillars">Pillars</a>
-          <a href="/#architecture">Architecture</a>
           <a href="review.html">Review</a>
           <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         </nav>
@@ -64,7 +62,6 @@
 
       <div class="docs-shell">
         <div class="docs-layout">
-          <!-- Sidebar Navigation -->
           <aside class="docs-sidebar" aria-label="Documentation navigation">
             <input
               type="search"
@@ -75,253 +72,221 @@
             />
 
             <div class="docs-nav-group">
-              <span class="docs-group-title">Overview</span>
+              <span class="docs-group-title">Start</span>
               <ul class="docs-nav-links">
-                <li><a class="docs-nav-link" href="#introduction">Introduction &amp; Philosophy</a></li>
-                <li><a class="docs-nav-link" href="#three-pillars">The Three Pillars</a></li>
-                <li><a class="docs-nav-link" href="#quickstart">Quickstart Guide</a></li>
+                <li><a class="docs-nav-link" href="#status">What is released</a></li>
+                <li><a class="docs-nav-link" href="#install">Install</a></li>
+                <li><a class="docs-nav-link" href="#quickstart">First run</a></li>
               </ul>
             </div>
 
             <div class="docs-nav-group">
-              <span class="docs-group-title">Fleet Engine</span>
+              <span class="docs-group-title">Fleet</span>
               <ul class="docs-nav-links">
-                <li><a class="docs-nav-link" href="#worktree-isolation">Worktree Isolation</a></li>
-                <li><a class="docs-nav-link" href="#collision-engine">Collision Detection</a></li>
-                <li><a class="docs-nav-link" href="#fleet-cli">CLI Command Reference</a></li>
-                <li><a class="docs-nav-link" href="#mcp-server">Model Context Protocol (MCP)</a></li>
+                <li><a class="docs-nav-link" href="#collision-engine">What a check tells you</a></li>
+                <li><a class="docs-nav-link" href="#fleet-cli">Commands</a></li>
+                <li><a class="docs-nav-link" href="#configuration">Configuration</a></li>
+                <li><a class="docs-nav-link" href="#mcp-server">Connect an agent (MCP)</a></li>
               </ul>
             </div>
 
             <div class="docs-nav-group">
-              <span class="docs-group-title">Context Economics</span>
+              <span class="docs-group-title">ContextBill</span>
               <ul class="docs-nav-links">
-                <li><a class="docs-nav-link" href="#contextbill-overview">Token Accounting</a></li>
-                <li><a class="docs-nav-link" href="#pricing-methodology">60-Day Pricing Table</a></li>
-                <li><a class="docs-nav-link" href="#cache-multipliers">Prompt Caching Math</a></li>
-                <li><a class="docs-nav-link" href="#waste-detection">Context Bloat &amp; Waste</a></li>
+                <li><a class="docs-nav-link" href="#contextbill">See what sessions cost</a></li>
+                <li><a class="docs-nav-link" href="#contextbill-limits">What the figures mean</a></li>
               </ul>
             </div>
 
             <div class="docs-nav-group">
-              <span class="docs-group-title">Gateway &amp; Studio</span>
+              <span class="docs-group-title">From source</span>
               <ul class="docs-nav-links">
-                <li><a class="docs-nav-link" href="#local-gateway">Local Reverse Proxy</a></li>
-                <li><a class="docs-nav-link" href="#worktree-provisioning">Worktree .env Injection</a></li>
-                <li><a class="docs-nav-link" href="#audit-trail">Tamper-Evident Audit Log</a></li>
-                <li><a class="docs-nav-link" href="#desktop-studio">Desktop Workspace</a></li>
+                <li><a class="docs-nav-link" href="#agenthq">AgentHQ dashboard</a></li>
+                <li><a class="docs-nav-link" href="#gateway">Gateway</a></li>
               </ul>
             </div>
 
             <div class="docs-nav-group">
-              <span class="docs-group-title">Security &amp; Gates</span>
+              <span class="docs-group-title">Help</span>
               <ul class="docs-nav-links">
-                <li><a class="docs-nav-link" href="#security-model">Security Model</a></li>
-                <li><a class="docs-nav-link" href="#merge-gates">Merge Verification Gates</a></li>
+                <li><a class="docs-nav-link" href="#troubleshooting">Troubleshooting</a></li>
+                <li><a class="docs-nav-link" href="#safety">Safety and privacy</a></li>
               </ul>
             </div>
           </aside>
 
-          <!-- Main Documentation Content -->
           <main class="docs-content" id="docs-content" tabindex="-1">
-            <!-- Section 1: Overview -->
+            <h1>Documentation</h1>
             <section class="docs-section">
-              <h2 id="introduction">Introduction &amp; Philosophy</h2>
               <p>
-                As AI coding agents transition from single-prompt assistants into autonomous, long-running loops (such as Claude Code, Cursor, Codex, and custom multi-agent swarms), engineering teams confront a systemic failure mode: <strong>working tree collisions</strong>.
+                Switchyard is a set of local tools for running more than one coding agent on a Git repository. <strong>Fleet</strong> gives each agent its own folder and branch and reports conflicts before you merge. <strong>ContextBill</strong> reads your agents' session logs and works out what they would cost at API prices. <strong>AgentHQ</strong> is a local page that shows what each session is doing.
               </p>
               <p>
-                When multiple agents operate concurrently within a single working directory, they overwrite each other's unstaged files, trigger false build failures, hallucinate conflicting merge resolutions, and burn tokens fighting over Git state. Furthermore, without observability, agent loops incur uncontrolled token expenditure on repetitive context and un-cached tool schemas.
+                This page describes the versions on npm: <code>@switchyardhq/switchyard</code> 0.5.0 and <code>contextbill</code> 0.4.1. Anything not released yet is marked.
               </p>
+
+              <h2 id="status">What is released</h2>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <thead>
+                    <tr><th scope="col">Part</th><th scope="col">Status</th><th scope="col">How to get it</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Fleet (<code>fleet</code>)</td><td>Released, before 1.0</td><td>npm, version 0.5.0</td></tr>
+                    <tr><td>ContextBill (<code>contextbill</code>)</td><td>Released, before 1.0</td><td>npm, version 0.4.1</td></tr>
+                    <tr><td><a href="review.html">Review viewer</a></td><td>Available</td><td>Runs in your browser on this site</td></tr>
+                    <tr><td>AgentHQ</td><td>Not released</td><td>Run from source</td></tr>
+                    <tr><td><code>fleet trust</code>, <code>fleet gateway</code>, <code>fleet check --semantic</code></td><td>Not released</td><td>In the source only. Not in 0.5.0</td></tr>
+                    <tr><td>ContextBill web app</td><td>Not deployed</td><td>Source only</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <h2 id="install">Install</h2>
               <p>
-                <strong>Switchyard</strong> solves this by providing a complete, local-first multi-agent operating environment built on three complementary principles:
+                You need Node.js 18.17 or later and Git 2.31 or later. Git 2.38 or later is better: it lets Fleet test whether two branches would really conflict. Fleet's tests run on Windows, macOS and Linux with Node 18 to 24.
+              </p>
+              <div class="code-block">
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>npm install -g @switchyardhq/switchyard contextbill
+fleet --version
+contextbill --version</code></pre>
+              </div>
+              <p>The commands are the same in PowerShell, macOS Terminal and Linux shells.</p>
+
+              <h2 id="quickstart">First run</h2>
+              <p>Run these inside a Git repository that has at least one commit.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>fleet init
+fleet spawn claude
+fleet spawn codex
+fleet list</code></pre>
+              </div>
+              <p>
+                <code>fleet init</code> creates <code>.fleetrc.json</code>, a Claude Code skill and a section in <code>AGENTS.md</code>, and tells Git to ignore <code>.fleet/</code>. Commit those files. Each <code>fleet spawn</code> creates a folder in <code>.fleet/worktrees/</code> on its own branch, such as <code>fleet/claude</code>. The names are labels: use any you like.
+              </p>
+              <p>Open each agent in its own folder and let it work and commit there:</p>
+              <div class="code-block">
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>cd .fleet/worktrees/claude</code></pre>
+              </div>
+              <p>Before merging, check for conflicts. This is real output after two agents changed the same line:</p>
+              <div class="code-block">
+                <div class="code-header"><span>Output of fleet check</span></div>
+                <pre><code>1 collision risk detected:
+┌────────┬───────────────┬───────────────┐
+│ FILE   │ AGENTS        │ VERDICT       │
+├────────┼───────────────┼───────────────┤
+│ app.js │ claude, codex │ will conflict │
+└────────┴───────────────┴───────────────┘</code></pre>
+              </div>
+              <p>When the check is clear, review the branch and merge it:</p>
+              <div class="code-block">
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>fleet diff claude
+fleet merge claude</code></pre>
+              </div>
+              <p>
+                A merge goes into the branch you have checked out, then removes the agent's folder and branch. If it was a mistake, <code>fleet undo</code> rolls back the last merge and restores the agent.
+              </p>
+            </section>
+
+            <section class="docs-section">
+              <h2 id="collision-engine">What a check tells you</h2>
+              <p>
+                <code>fleet check</code> lists files changed by more than one agent. With Git 2.38 or later it also merges each pair of branches in memory and reports whether they conflict. Nothing on disk changes. It exits with code 1 when it finds a risk, so you can use it in scripts.
               </p>
               <ul>
-                <li><strong>Deterministic Isolation:</strong> Agents must execute in separate, isolated Git worktrees backed by atomic filesystem locks.</li>
-                <li><strong>Economic Transparency:</strong> Every prompt token, cache hit, and waste artifact must be measured against verified provider price tables.</li>
-                <li><strong>Local Governance:</strong> Traffic and credentials must route through a zero-telemetry local gateway that records an immutable audit trail before any code lands in production.</li>
+                <li><strong>will conflict:</strong> Git could not merge the two branches' committed changes to that file.</li>
+                <li><strong>uncommitted edits:</strong> an agent has work in that file that is not committed, so Fleet cannot test it and treats it as a risk.</li>
               </ul>
-
-              <div class="callout callout-note">
-                <div class="callout-title">Zero-Model Core Guarantee</div>
+              <p>
+                A clear check means Git found no text conflict. It does not mean the code works together: one agent can rename a function that another still calls. Run your tests before merging.
+              </p>
+              <div class="callout callout-warning">
+                <div class="callout-title">Known problem in 0.5.0</div>
                 <p>
-                  Switchyard's orchestration core (<code>@switchyardhq/switchyard</code>) contains zero machine learning models. It does not invoke LLMs to decide branch merges or detect conflicts. All collision detection is mathematically calculated via Git tree intersection diffs. Orchestration remains 100% deterministic, reproducible, and verifiable.
+                  <code>fleet check</code> can miss a conflict in a file whose name has non-English characters, such as <code>café.txt</code>. Compare those files yourself.
                 </p>
               </div>
 
-              <h3 id="three-pillars">The Three Pillars</h3>
-              <p>Switchyard unifies three foundational packages into a single developer ecosystem:</p>
+              <h2 id="fleet-cli">Commands</h2>
+              <p>Run <code>fleet &lt;command&gt; --help</code> for details. Commands work from the main folder or from inside an agent's folder.</p>
               <div class="doc-table-wrap">
-                <table class="doc-table">
+                <table class="doc-table command-table">
                   <thead>
-                    <tr>
-                      <th>Pillar</th>
-                      <th>Package</th>
-                      <th>Core Function</th>
-                      <th>Key Primitives</th>
-                    </tr>
+                    <tr><th scope="col">Command</th><th scope="col">What it does</th><th scope="col">Options</th></tr>
                   </thead>
                   <tbody>
-                    <tr>
-                      <td><strong>1. Fleet Engine</strong></td>
-                      <td><code>@switchyardhq/switchyard</code></td>
-                      <td>Worktree isolation, collision checks, merge gates</td>
-                      <td><code>fleet init</code>, <code>fleet spawn</code>, <code>fleet check</code>, <code>fleet merge</code></td>
-                    </tr>
-                    <tr>
-                      <td><strong>2. Context Economics</strong></td>
-                      <td><code>contextbill</code></td>
-                      <td>Token cost accounting, cache multipliers, waste analysis</td>
-                      <td><code>contextbill scan</code>, <code>prices.json</code>, 5m/1h TTL modeling</td>
-                    </tr>
-                    <tr>
-                      <td><strong>3. Fleet Gateway &amp; Studio</strong></td>
-                      <td><code>@switchyardhq/cortexai</code></td>
-                      <td>Local model proxy, auto-provisioning, native GUI</td>
-                      <td><code>fleet gateway</code>, <code>/v1/chat/completions</code>, <code>audit.jsonl</code></td>
-                    </tr>
+                    <tr><td><code>fleet init</code></td><td>Sets up the repository. Safe to run again after an upgrade.</td><td><code>--check</code> <code>--force</code> <code>--json</code></td></tr>
+                    <tr><td><code>fleet spawn &lt;agent&gt;</code></td><td>Creates a folder and branch for an agent.</td><td><code>--from &lt;branch&gt;</code></td></tr>
+                    <tr><td><code>fleet list</code></td><td>Shows every agent: branch, commits ahead and behind, changes, last activity.</td><td><code>--json</code></td></tr>
+                    <tr><td><code>fleet status &lt;agent&gt;</code></td><td>Shows one agent in detail.</td><td><code>--json</code></td></tr>
+                    <tr><td><code>fleet check</code></td><td>Finds files changed by more than one agent.</td><td><code>--lines</code> <code>--files-only</code> <code>--json</code></td></tr>
+                    <tr><td><code>fleet diff &lt;agent&gt;</code></td><td>Shows the agent's changes against its base branch.</td><td><code>--base &lt;branch&gt;</code></td></tr>
+                    <tr><td><code>fleet sync &lt;agent&gt;</code></td><td>Merges the base branch into the agent's branch. Stops cleanly on a conflict.</td><td><code>--all</code></td></tr>
+                    <tr><td><code>fleet validate &lt;agent&gt;</code></td><td>Runs your test command in the agent's folder and records the result.</td><td><code>--all</code> <code>--json</code></td></tr>
+                    <tr><td><code>fleet exec &lt;agent&gt; -- &lt;cmd&gt;</code></td><td>Runs a command in the agent's folder.</td><td><code>--all</code></td></tr>
+                    <tr><td><code>fleet merge &lt;agent&gt;</code></td><td>Checks for conflicts, runs your test command if needed, merges, then removes the agent's folder and branch.</td><td><code>--no-clean</code> keeps them</td></tr>
+                    <tr><td><code>fleet undo</code></td><td><strong>Rolls back the last merge</strong> and restores the agent. One level only. It takes no agent name.</td><td></td></tr>
+                    <tr><td><code>fleet pr &lt;agent&gt;</code></td><td>Pushes the branch and opens a pull request with the GitHub CLI.</td><td><code>--title</code> <code>--base</code> <code>--draft</code></td></tr>
+                    <tr><td><code>fleet remove &lt;agent&gt;</code></td><td>Removes the agent's folder. Refuses if there are uncommitted changes. Keeps the branch.</td><td><code>--force</code> <code>--delete-branch</code></td></tr>
+                    <tr><td><code>fleet clean</code></td><td>Removes agents whose work is already merged.</td><td><code>--dry-run</code> <code>--stale &lt;days&gt;</code></td></tr>
+                    <tr><td><code>fleet watch</code></td><td>Shows <code>fleet list</code> in the terminal and keeps it updated.</td><td><code>--interval &lt;seconds&gt;</code></td></tr>
+                    <tr><td><code>fleet dashboard</code></td><td>Shows agents, test results and conflicts together in the terminal.</td><td><code>--once</code> <code>--interval &lt;seconds&gt;</code></td></tr>
+                    <tr><td><code>fleet doctor</code></td><td>Looks for problems with Git, Fleet's records and leftover folders.</td><td><code>--fix</code> <code>--json</code></td></tr>
+                    <tr><td><code>fleet completion &lt;shell&gt;</code></td><td>Prints tab completion for <code>bash</code>, <code>zsh</code> or <code>fish</code>.</td><td></td></tr>
+                    <tr><td><code>fleet mcp</code></td><td>Lets an agent read Fleet's state. Your agent starts it, not you.</td><td></td></tr>
                   </tbody>
                 </table>
               </div>
 
-              <h3 id="quickstart">Quickstart Guide</h3>
-              <p>
-                Initialize Switchyard in an existing Git repository and spawn your first isolated agent in less than two minutes:
-              </p>
-
+              <h2 id="configuration">Configuration</h2>
+              <p>Settings go in <code>.fleetrc.json</code> in the repository's top folder. Every setting is optional.</p>
               <div class="code-block">
-                <div class="code-header">
-                  <span>BASH · QUICKSTART WORKFLOW</span>
-                  <button class="code-copy-btn">Copy</button>
-                </div>
-                <pre><code># 1. Install Switchyard and Contextbill globally
-npm install -g @switchyardhq/switchyard contextbill
-
-# 2. Inside your target Git repository, initialize the fleet workspace
-fleet init
-
-# 3. Start the local Fleet Gateway proxy (running at 127.0.0.1:52425)
-fleet gateway --port 52425 &amp;
-
-# 4. Spawn an isolated worktree for an API development agent
-fleet spawn worker-api --gateway
-
-# 5. Spawn an isolated worktree for a frontend authentication agent
-fleet spawn worker-auth --gateway
-
-# 6. Verify concurrent collision status across all active worktrees
-fleet check
-
-# 7. Open the local browser-based fleet review portal
-fleet dashboard --once</code></pre>
+                <div class="code-header"><span>.fleetrc.json</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>{
+  "$schema": "https://unpkg.com/@switchyardhq/switchyard/schema/fleetrc.schema.json",
+  "defaultBase": "main",
+  "copyOnSpawn": [".env"],
+  "postSpawn": "npm ci",
+  "validate": "npm test"
+}</code></pre>
               </div>
-            </section>
-
-            <!-- Section 2: Fleet Engine -->
-            <section class="docs-section">
-              <h2 id="worktree-isolation">Pillar 1: Fleet Worktree Engine</h2>
-              <p>
-                Switchyard manages isolated agent working environments using native <strong>Git worktrees</strong>. When you spawn an agent, Switchyard creates a linked worktree under <code>.fleet/agents/&lt;name&gt;</code> checked out to a dedicated branch (<code>fleet/&lt;name&gt;</code>).
-              </p>
-              <p>
-                This ensures that each agent operates in full filesystem isolation. Build artifacts, node_modules caches, and temporary files remain quarantined within the agent's worktree.
-              </p>
-
-              <h3 id="collision-engine">Index-Tree Collision Detection</h3>
-              <p>
-                Git allows multiple worktrees to modify files independently, but conflicts occur when two agents touch the same file or overlapping line ranges. Switchyard computes collisions prior to merging:
-              </p>
               <ul>
-                <li><strong>Tree Intersection:</strong> Switchyard queries the Git index of each agent's branch against <code>HEAD</code> using <code>git diff-tree -r --name-only HEAD &lt;branch&gt;</code>.</li>
-                <li><strong>Conflict Classification:</strong> Files modified by only one agent are classified as <em>clean candidates</em>. Files modified by two or more agents are flagged as <em>active collisions</em> with detailed file-level ownership.</li>
-                <li><strong>Dirty Worktree Protection:</strong> If an agent has uncommitted changes in its worktree, Switchyard blocks merge operations to prevent lost work.</li>
+                <li><code>defaultBase</code>: the branch new agents start from. Without it, the branch you have checked out.</li>
+                <li><code>copyOnSpawn</code>: files to copy into each new folder. Git does not carry ignored files such as <code>.env</code> across.</li>
+                <li><code>postSpawn</code>: a command to run in each new folder, such as installing packages.</li>
+                <li><code>validate</code>: your test command. <code>fleet merge</code> needs it to pass for the agent's latest commit.</li>
+                <li><code>preMerge</code>: a command to run before every merge. If it fails, the merge stops.</li>
+                <li><code>autoClean</code>: when <code>true</code>, each merge also removes other agents that are fully merged.</li>
+                <li><code>watchInterval</code>: seconds between updates for <code>fleet watch</code>.</li>
               </ul>
-
-              <h3 id="fleet-cli">Fleet CLI Command Reference</h3>
-
-              <div class="doc-table-wrap">
-                <table class="doc-table">
-                  <thead>
-                    <tr>
-                      <th>Command</th>
-                      <th>Arguments &amp; Flags</th>
-                      <th>Description</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td><code>fleet init</code></td>
-                      <td><code>--force</code></td>
-                      <td>Initializes <code>.fleet/state.json</code>, acquires workspace lock, and verifies repository <code>.gitignore</code> rules.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet spawn &lt;agent&gt;</code></td>
-                      <td><code>--branch &lt;name&gt;</code>, <code>--gateway</code></td>
-                      <td>Creates an isolated Git worktree under <code>.fleet/agents/&lt;agent&gt;</code>, configures branch <code>fleet/&lt;agent&gt;</code>, and injects <code>.env.fleet</code>.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet check</code></td>
-                      <td><code>--agent &lt;name&gt;</code>, <code>--json</code></td>
-                      <td>Calculates tree-diff intersections across all active worktrees and outputs collision evidence.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet diff</code></td>
-                      <td><code>--agent &lt;name&gt;</code></td>
-                      <td>Displays colored unified diffs between the agent branch and main repository <code>HEAD</code>.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet sync</code></td>
-                      <td><code>--agent &lt;name&gt;</code></td>
-                      <td>Safely fetches and rebases the agent's branch against latest changes on the base branch.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet validate</code></td>
-                      <td><code>--agent &lt;name&gt;</code></td>
-                      <td>Executes configured test and build gates inside the agent's isolated worktree.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet merge &lt;agent&gt;</code></td>
-                      <td><code>--delete-branch</code></td>
-                      <td>Verifies clean status, absence of collisions, runs validation gate, and merges into base branch.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet undo &lt;agent&gt;</code></td>
-                      <td><code>--keep-branch</code></td>
-                      <td>Tears down the agent worktree and safely cleans up ephemeral resources.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet gateway</code></td>
-                      <td><code>--port &lt;number&gt;</code>, <code>--host &lt;ip&gt;</code></td>
-                      <td>Spawns the local reverse-proxy server at <code>127.0.0.1:52425</code> with OpenAI-compatible completions.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet dashboard</code></td>
-                      <td><code>--port &lt;number&gt;</code>, <code>--once</code></td>
-                      <td>Launches the local browser-based fleet inspection viewer.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet doctor</code></td>
-                      <td><code>--fix</code></td>
-                      <td>Verifies Git worktree health, stale lock files, and zombie processes.</td>
-                    </tr>
-                    <tr>
-                      <td><code>fleet mcp</code></td>
-                      <td><code>--stdio</code></td>
-                      <td>Starts the Model Context Protocol (MCP) server for Claude Code and Cursor integration.</td>
-                    </tr>
-                  </tbody>
-                </table>
+              <div class="callout callout-warning">
+                <div class="callout-title">Read this file in other people's repositories</div>
+                <p>
+                  Version 0.5.0 runs <code>postSpawn</code>, <code>preMerge</code> and <code>validate</code> without asking first. Read <code>.fleetrc.json</code> before you run Fleet in a repository you did not write.
+                </p>
               </div>
 
-              <h3 id="mcp-server">Model Context Protocol (MCP) Server</h3>
+              <h2 id="mcp-server">Connect an agent (MCP)</h2>
               <p>
-                Switchyard includes a native Model Context Protocol (MCP) server that exposes worktree state, collision evidence, and gate verification directly to LLMs:
+                MCP is a standard way for an agent to use outside tools. Fleet's MCP server lets an agent see the other agents and check for conflicts before it edits. It is read-only: an agent cannot create, merge or remove anything through it. The tools are <code>fleet_list</code>, <code>fleet_status</code>, <code>fleet_check</code> and <code>fleet_lock_status</code>.
               </p>
+              <p>For Claude Code, run this inside your repository:</p>
               <div class="code-block">
-                <div class="code-header">
-                  <span>JSON · CLAUDE_DESKTOP_CONFIG.JSON</span>
-                  <button class="code-copy-btn">Copy</button>
-                </div>
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>claude mcp add switchyard -- fleet mcp</code></pre>
+              </div>
+              <p>For Codex:</p>
+              <div class="code-block">
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>codex mcp add switchyard -- fleet mcp</code></pre>
+              </div>
+              <p>For Cursor and other clients that use a JSON settings file:</p>
+              <div class="code-block">
+                <div class="code-header"><span>MCP settings</span><button class="code-copy-btn" type="button">Copy</button></div>
                 <pre><code>{
   "mcpServers": {
     "switchyard": {
@@ -331,143 +296,88 @@ fleet dashboard --once</code></pre>
   }
 }</code></pre>
               </div>
+              <p>
+                On Windows, some clients cannot start <code>fleet</code> directly because npm installs it as a <code>.cmd</code> file. If the server does not start, use <code>cmd</code> as the command and <code>/c fleet mcp</code> as the arguments.
+              </p>
             </section>
 
-            <!-- Section 3: Context Economics -->
             <section class="docs-section">
-              <h2 id="contextbill-overview">Pillar 2: Context Economics (Contextbill)</h2>
+              <h2 id="contextbill">See what sessions cost</h2>
               <p>
-                Modern coding agents consume hundreds of thousands of tokens per session. Without visibility into prompt caching and token distribution, engineering teams experience unexpected cost escalations.
-              </p>
-              <p>
-                <strong>Contextbill</strong> (<code>contextbill</code>) is a zero-dependency, local-first token observability engine that parses agent transcripts and attributes exact costs down to the individual tool invocation.
-              </p>
-
-              <h3 id="pricing-methodology">60-Day Verified Pricing Model</h3>
-              <p>
-                Pricing data is maintained in a strictly versioned <code>prices.json</code> catalog verified every 60 days against official provider documentation. It covers all major model families:
-              </p>
-              <ul>
-                <li><strong>Anthropic:</strong> Claude 3.5 Sonnet, Claude 3.5 Haiku, Claude 3 Opus</li>
-                <li><strong>OpenAI:</strong> GPT-4o, GPT-4o-mini, o1, o3-mini</li>
-                <li><strong>Google Cloud / Gemini:</strong> Gemini 1.5 Pro, Gemini 1.5 Flash, Gemini 2.0 Flash</li>
-                <li><strong>Open Weights &amp; DeepSeek:</strong> DeepSeek V3, DeepSeek R1, Llama 3.3</li>
-              </ul>
-
-              <h3 id="cache-multipliers">Prompt Caching Mathematics</h3>
-              <p>
-                Contextbill models provider prompt caching structures with precision. For modern architectures (such as Anthropic prompt caching), the effective cost formula is calculated as:
-              </p>
-              <div class="callout callout-tip">
-                <div class="callout-title">Cost Formulation</div>
-                <p>
-                  <strong>Total Cost</strong> = (Input Tokens &times; Base Input Rate) + (Output Tokens &times; Output Rate) + (Cache Read Tokens &times; 0.10 &times; Base Input Rate) + (Cache Write Tokens &times; 1.25 &times; Base Input Rate)
-                </p>
-              </div>
-              <p>
-                Contextbill differentiates between <strong>5-minute ephemeral cache TTLs</strong> (standard conversation continuity) and <strong>1-hour persistent caching</strong>, alerting developers when an agent's pause duration causes cache evictions.
-              </p>
-
-              <h3 id="waste-detection">Context Bloat &amp; Waste Diagnostics</h3>
-              <p>
-                When scanning session logs, Contextbill flags three critical waste patterns:
-              </p>
-              <ol>
-                <li><strong>Tool Schema Duplication:</strong> Identical MCP tool definition payloads re-transmitted on consecutive turns without prompt cache activation.</li>
-                <li><strong>System Prompt Drift:</strong> Unmodified system directives sent with non-deterministic variable injection (e.g. dynamic millisecond timestamps) that bust the prompt cache.</li>
-                <li><strong>Dead Chunk Accumulation:</strong> Reading entire 2,000-line source files repeatedly instead of targeted line-range reads.</li>
-              </ol>
-
-              <div class="code-block">
-                <div class="code-header">
-                  <span>BASH · SCANNING AGENT TRANSCRIPTS</span>
-                  <button class="code-copy-btn">Copy</button>
-                </div>
-                <pre><code># Scan current directory for agent session logs and generate cost report
-contextbill scan . --format summary
-
-# Output detailed token breakdown with cache multipliers as JSON
-contextbill scan ~/.claude/projects/my-repo --format json > report.json
-
-# Check current active pricing table for Claude 3.5 Sonnet
-contextbill model claude-3-5-sonnet-20241022</code></pre>
-              </div>
-            </section>
-
-            <!-- Section 4: Gateway & Studio -->
-            <section class="docs-section">
-              <h2 id="local-gateway">Pillar 3: Fleet Gateway &amp; Studio</h2>
-              <p>
-                The <strong>Fleet Gateway</strong> (<code>@switchyardhq/cortexai</code>) is a lightweight, local reverse proxy that runs at <code>127.0.0.1:52425</code>. It exposes a standard OpenAI-compatible <code>/v1/chat/completions</code> endpoint, allowing any coding agent or CLI to route through Switchyard without modifying application code.
-              </p>
-
-              <h3 id="worktree-provisioning">Worktree .env Auto-Provisioning</h3>
-              <p>
-                When an agent worktree is spawned using <code>fleet spawn worker-api --gateway</code>, Switchyard automatically generates an isolated <code>.env.fleet</code> configuration file inside the worktree directory:
+                ContextBill reads the session logs that Claude Code and Codex already keep on your computer. It prints a summary and writes a report you can open in a browser. It needs no account or API key.
               </p>
               <div class="code-block">
-                <div class="code-header">
-                  <span>ENV · .ENV.FLEET GENERATED IN WORKTREE</span>
-                  <button class="code-copy-btn">Copy</button>
-                </div>
-                <pre><code># Auto-generated by Switchyard Fleet Gateway
-OPENAI_BASE_URL=http://localhost:52425/v1
-OPENAI_API_KEY=fleet-worker-api-token
-FLEET_AGENT_NAME=worker-api
-FLEET_WORKTREE_PATH=.fleet/agents/worker-api</code></pre>
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>contextbill
+contextbill --source all
+contextbill --project my-repo
+contextbill --json</code></pre>
               </div>
               <p>
-                Agent frameworks automatically discover <code>OPENAI_BASE_URL</code>, routing their completions through the gateway seamlessly.
+                The first command covers every Claude Code project on your computer, whichever folder you run it from. <code>--source all</code> adds Codex. <code>--project</code> keeps only projects whose name contains that text. <code>--json</code> prints the data instead of writing <code>contextbill-report.html</code>. ContextBill has options but no subcommands, so it ignores extra words. Run <code>contextbill --help</code> for the rest.
               </p>
 
-              <h3 id="audit-trail">Tamper-Evident Local Audit Log</h3>
-              <p>
-                Every request processed by the gateway is streamed to upstream providers while being recorded locally in <code>.fleet/audit.jsonl</code>. Each JSON line records:
-              </p>
+              <h2 id="contextbill-limits">What the figures mean</h2>
               <ul>
-                <li><code>timestamp</code>: ISO 8601 UTC execution time.</li>
-                <li><code>agent</code>: Name of the originating worktree agent.</li>
-                <li><code>model</code>: Upstream model identifier (e.g. <code>claude-3-5-sonnet-20241022</code>).</li>
-                <li><code>prompt_tokens</code> &amp; <code>completion_tokens</code>: Exact token consumption.</li>
-                <li><code>cost_usd</code>: Calculated monetary cost based on <code>prices.json</code>.</li>
-                <li><code>duration_ms</code>: Round-trip gateway latency.</li>
+                <li>Token counts come from your logs. Dollar amounts are estimates: what that usage would cost at published API prices. On a subscription you pay a flat fee, so this is not your bill.</li>
+                <li>Version 0.4.1 has prices for Anthropic and OpenAI models, read on 2026-11-04. It names any model it has no price for and leaves it out of the total, so a total can be too low. Claude 5.5 models are not priced in this version.</li>
+                <li>Version 0.4.1 prices all cache writes at the 5-minute rate. If your sessions use the 1-hour cache, run it with <code>--cache-ttl 1h</code>.</li>
               </ul>
-
-              <h3 id="desktop-studio">Native Desktop Workspace (PyQt5)</h3>
               <p>
-                For developers who prefer visual interaction, Switchyard includes a native desktop workspace application (<code>cortexai.app</code>) that provides:
+                The full method is in <a href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/contextbill/METHODOLOGY.md" target="_blank" rel="noopener noreferrer">METHODOLOGY.md ↗</a>, which describes the current source and may be ahead of the released version.
               </p>
-              <ul>
-                <li>Visual multi-worktree dashboard with real-time status indicators.</li>
-                <li>Split-screen side-by-side diff viewers for reviewing candidate agent commits.</li>
-                <li>Live token consumption gauges connected to the local gateway stream.</li>
-              </ul>
             </section>
 
-            <!-- Section 5: Security Model -->
             <section class="docs-section">
-              <h2 id="security-model">Security &amp; Merge Verification Gates</h2>
+              <h2 id="agenthq">AgentHQ dashboard (not released)</h2>
               <p>
-                Switchyard is engineered in compliance with strict pre-launch security principles:
+                AgentHQ is a local page showing each Claude Code, Codex and Antigravity session, whether it is waiting for you, and its estimated cost. It marks each state as measured or inferred. It does not start agents or answer their approval prompts. It needs Node.js 22.12 or later and runs from source:
               </p>
-              <ul>
-                <li><strong>Zero Cloud Telemetry (SEC-01 &amp; SEC-02):</strong> No source code, diffs, API keys, or transcripts ever leave your workstation.</li>
-                <li><strong>Credential Quarantining:</strong> Agent worktrees inherit only the credentials explicitly provisioned in <code>.env.fleet</code>. Host environment credentials remain shielded.</li>
-                <li><strong>Deterministic Merge Gates:</strong> Before any branch is merged into the base branch via <code>fleet merge</code>, Switchyard executes a multi-stage verification gate:
-                  <ol>
-                    <li><strong>Collision Gate:</strong> Confirms that the agent branch has zero conflicting touched files with any other concurrent worktree.</li>
-                    <li><strong>Clean Tree Gate:</strong> Confirms the agent worktree has zero untracked or unstaged modifications.</li>
-                    <li><strong>Validation Gate:</strong> Executes repo-defined test suites and linters. If tests fail, the merge is rejected.</li>
-                  </ol>
-                </li>
-              </ul>
-
-              <div class="callout callout-warning">
-                <div class="callout-title">Autonomous Agent Safety Notice</div>
-                <p>
-                  Always review agent diffs before executing <code>fleet merge</code>. Switchyard prevents structural collisions and verifies automated test suites, but human oversight remains essential for validating code intent, architectural consistency, and security boundaries.
-                </p>
+              <div class="code-block">
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>git clone https://github.com/MohammedAlkindi/switchyard.git
+cd switchyard
+npm install
+npm run build --workspace=packages/contextbill
+npm run build --workspace=packages/switchyard
+node packages/agenthq/agent-dashboard.js --open</code></pre>
               </div>
+              <p>It opens <code>http://127.0.0.1:7787</code>, which only your computer can reach.</p>
+
+              <h2 id="gateway">Gateway (experimental, not released)</h2>
+              <p>
+                The source also contains a local server that forwards model requests, and a desktop app called CortexAI. They are experiments. They are not in any release, and we do not recommend them for real work yet.
+              </p>
+            </section>
+
+            <section class="docs-section">
+              <h2 id="troubleshooting">Troubleshooting</h2>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <thead>
+                    <tr><th scope="col">What you see</th><th scope="col">What to do</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><code>unknown command 'gateway'</code> or <code>'trust'</code></td><td>These are not in 0.5.0. See <a href="#status">What is released</a>.</td></tr>
+                    <tr><td><code>fleet list</code> shows no agents, but you have worktrees</td><td>Fleet only tracks folders made with <code>fleet spawn</code>. It does not see ones made by <code>git worktree add</code> or by an agent itself.</td></tr>
+                    <tr><td><code>Refusing to merge</code></td><td>Another agent changed the same file. Merge or remove that agent first, or resolve the overlap, then try again.</td></tr>
+                    <tr><td><code>No "validate" command configured</code></td><td>Add <code>"validate"</code> to <code>.fleetrc.json</code>. See <a href="#configuration">Configuration</a>.</td></tr>
+                    <tr><td><code>fleet list</code> and your folders disagree</td><td>Run <code>fleet doctor</code> to see what is wrong. <code>fleet doctor --fix</code> can remove folders, so commit your work first.</td></tr>
+                    <tr><td><code>contextbill: no transcripts at</code></td><td>Claude Code keeps its logs in <code>~/.claude/projects</code>. If yours are elsewhere, pass the folder with <code>--root</code>.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p>
+                Still stuck? <a href="https://github.com/MohammedAlkindi/switchyard/issues" target="_blank" rel="noopener noreferrer">Open an issue on GitHub ↗</a> with your operating system, <code>fleet --version</code> and the full message.
+              </p>
+
+              <h2 id="safety">Safety and privacy</h2>
+              <ul>
+                <li>Fleet and ContextBill run on your computer and send no usage data. Fleet uses the network only when you ask it to, such as <code>fleet pr</code>, or when a command you configured does.</li>
+                <li>Separate folders stop agents from overwriting each other by accident. They are not a security barrier: an agent can still reach anything your user account can.</li>
+                <li>These tools are early. Commit or push anything you care about before <code>fleet remove</code>, <code>fleet clean</code>, <code>fleet merge</code> or <code>fleet undo</code>.</li>
+                <li>To report a security problem, follow <a href="https://github.com/MohammedAlkindi/switchyard/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md ↗</a>.</li>
+              </ul>
             </section>
           </main>
         </div>
@@ -475,7 +385,7 @@ FLEET_WORKTREE_PATH=.fleet/agents/worker-api</code></pre>
 
       <footer class="footer">
         <a class="brand" href="/">Switchyard</a>
-        <p>100% Local-first. Zero telemetry. Deliberate integration.</p>
+        <p>Local tools for running several coding agents on one repository.</p>
         <div class="footer-links">
           <a href="docs.html" aria-current="page">Documentation</a>
           <a href="review.html">Review</a>
