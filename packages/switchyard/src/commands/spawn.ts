@@ -6,7 +6,6 @@ import { bold, dim, ok, warn } from '../lib/format.js';
 import { runShell } from '../lib/proc.js';
 import { assertDirNotRedirected, isLink, writeFileAtomic } from '../lib/safefs.js';
 import { assertHooksTrusted } from '../lib/trust.js';
-import { gatewayTokenPath } from './gateway.js';
 import {
   addWorktree,
   branchExists,
@@ -187,7 +186,7 @@ async function spawnLocked(
       'ANTHROPIC_BASE_URL="http://127.0.0.1:8000/v1"',
       '# Every gateway request needs the token in this file, as a bearer token or API key.',
       '# The file is rewritten each time `fleet gateway` starts.',
-      `FLEET_GATEWAY_TOKEN_FILE="${gatewayTokenPath(repoRoot)}"`,
+      `FLEET_GATEWAY_TOKEN_FILE="${path.join(repoRoot, '.fleet', 'gateway-token')}"`,
       `FLEET_AGENT="${name}"`,
       `FLEET_WORKTREE="${worktreeAbs}"`,
       '',

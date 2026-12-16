@@ -104,7 +104,7 @@ describe('published package contents', { timeout: 180_000 }, () => {
 
 // The package also carries ContextBill and AgentHQ, staged by `prepack`.
 describe('the three parts in one package', () => {
-  it('ships them, and nothing AgentHQ writes locally', () => {
+  it('ships them, no gateway, and nothing AgentHQ writes locally', () => {
     // A stray file of the kind AgentHQ keeps its secrets in.
     const state = path.join(ROOT, '..', 'agenthq', '.state');
     const stray = path.join(state, 'package-test-secret');
@@ -128,6 +128,6 @@ describe('the three parts in one package', () => {
     ]) {
       expect(files).toContain(needed);
     }
-    expect(files.filter((f) => /cortexai|(^|\/)\.|(^|\/)tests?\/|test-fixtures|\.map$|\.py$/.test(f))).toEqual([]);
+    expect(files.filter((f) => /cortexai|gateway|(^|\/)\.|(^|\/)tests?\/|test-fixtures|\.map$|\.py$/.test(f))).toEqual([]);
   }, 180_000);
 });

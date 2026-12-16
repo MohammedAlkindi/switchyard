@@ -9,6 +9,18 @@ this package.
 
 ## [Unreleased]
 
+### Added
+
+- ContextBill and AgentHQ are part of this package. The new `switchyard` command runs
+  them: `switchyard cost` and `switchyard hq` (Node 22.12 or later). `fleet` is unchanged,
+  and `switchyard` passes any other command to it.
+- The `contextbill` package now forwards to this one. Its command, import and
+  `prices.json` work as before; installing it installs this package.
+
+### Removed
+
+- The experimental gateway code, which no command could reach, is no longer in the package.
+
 ## [0.6.0] - 2026-12-15
 
 Upgrade from 0.5.0 or earlier. Those versions can delete files outside a worktree, drop

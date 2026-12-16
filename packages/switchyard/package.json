@@ -33,7 +33,8 @@
     "skills",
     "bin",
     "contextbill",
-    "agenthq"
+    "agenthq",
+    "!dist/commands/gateway.*"
   ],
   "engines": {
     "node": ">=18.17"
