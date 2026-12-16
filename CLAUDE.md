@@ -22,6 +22,10 @@ asking when every one of these holds:
 Push routine commits to `main` once the task's checks pass. Report each commit
 (hash and subject) in the closing message.
 
+README and changelog wording is routine. First check every number and guarantee
+in it against the code or a measurement made in this session. The owner still
+reads the release notes before a release.
+
 ### Needs a yes from the owner each time
 
 Show the exact commit message and a one-paragraph summary of the change, and
@@ -35,8 +39,7 @@ wait, before committing or pushing any of these:
 - `.github/workflows/`, `scripts/check-workflows.mjs`, `SECURITY.md`, and this
   commit policy;
 - dependency changes (`package.json` dependency fields, the lockfile);
-- public claims: `README.md`, site copy under `apps/site`, and changelog
-  entries that state a security, correctness or performance guarantee;
+- site copy under `apps/site`, because a push to `main` publishes it;
 - anything on the AGENTS.md ask-first list: a new runtime dependency, the
   `.fleet/state.json` schema, publishing, force-pushing;
 - tags, releases, version bumps, and any rewrite of pushed history.
