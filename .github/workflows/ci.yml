@@ -58,10 +58,10 @@ jobs:
       - name: Build switchyard
         run: npm run build --workspace=packages/switchyard
 
-      - name: Build site and check generated assets
+      - name: Build site and check generated pages
         run: |
           npm run build --workspace=apps/site
-          git diff --exit-code -- apps/site/public/main.js apps/site/public/report.js apps/site/public/review.js apps/site/public/index.html
+          git diff --exit-code -- apps/site/public
 
       - name: Smoke-test the built CLI
         run: node packages/switchyard/dist/cli.js --version
