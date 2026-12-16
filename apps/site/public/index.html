@@ -34,34 +34,28 @@
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <div class="site-shell">
+      <!-- gen:header -->
       <header class="topbar">
         <a class="brand" href="/" translate="no">
-          <svg
-            class="brand-icon"
-            width="20"
-            height="20"
-            viewBox="0 0 20 20"
-            aria-hidden="true"
-          >
-            <path
-              d="M5 3v10a4 4 0 0 0 4 4h6M15 3v4a4 4 0 0 1-4 4H5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            />
+          <svg class="brand-icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M5 3v10a4 4 0 0 0 4 4h6M15 3v4a4 4 0 0 1-4 4H5" fill="none" stroke="currentColor" stroke-width="2" />
             <circle cx="5" cy="3" r="2" />
             <circle cx="15" cy="3" r="2" />
             <circle cx="15" cy="17" r="2" />
           </svg>
           Switchyard
-          <span class="version-chip" id="version-chip">v0.6.0</span>
         </a>
         <nav aria-label="Primary">
-          <a href="docs.html">Documentation</a>
+          <a href="fleet.html">Fleet</a>
+          <a href="contextbill.html">ContextBill</a>
+          <a href="agenthq.html">AgentHQ</a>
+          <a href="docs.html">Docs</a>
           <a href="review.html">Review</a>
+          <a href="changelog.html">Changelog</a>
           <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         </nav>
       </header>
+      <!-- /gen:header -->
 
       <main id="main" tabindex="-1">
         <section class="home-hero">
@@ -159,20 +153,20 @@
         <section class="pillars-section" id="tools">
           <div>
             <h2>Three tools, each useful alone.</h2>
-            <p>Use one or all of them. They run on your computer and need no account.</p>
+            <p>Use one or all of them. They run on your computer and need no account. <a href="docs.html#which">Which one do you need?</a></p>
           </div>
           <div class="pillars-grid">
             <div class="pillar-card">
-              <span class="pillar-badge">Released · 0.6.0</span>
-              <h3>Fleet</h3>
+              <span class="pillar-badge">Released · <!-- v:switchyard -->0.6.0<!-- /v --></span>
+              <h3><a href="fleet.html">Fleet</a></h3>
               <p>
                 Gives each agent its own folder and branch. Shows which agents changed the same files and whether Git can merge them, then merges and cleans up for you.
               </p>
               <div class="pillar-meta"><code>@switchyardhq/switchyard</code></div>
             </div>
             <div class="pillar-card">
-              <span class="pillar-badge">Released · 0.5.0</span>
-              <h3>ContextBill</h3>
+              <span class="pillar-badge">Released · <!-- v:contextbill -->0.5.0<!-- /v --></span>
+              <h3><a href="contextbill.html">ContextBill</a></h3>
               <p>
                 Reads the logs Claude Code and Codex keep, and estimates what that usage would cost at published Anthropic and OpenAI prices. It names any model it cannot price.
               </p>
@@ -180,11 +174,11 @@
             </div>
             <div class="pillar-card">
               <span class="pillar-badge">Not released · source only</span>
-              <h3>AgentHQ</h3>
+              <h3><a href="agenthq.html">AgentHQ</a></h3>
               <p>
                 A local page showing what each Claude Code, Codex and Antigravity session is doing and which ones are waiting for you. It uses ContextBill for costs and reads Fleet's folders.
               </p>
-              <div class="pillar-meta"><a href="docs.html#agenthq">Run it from source</a></div>
+              <div class="pillar-meta"><a href="agenthq.html#agenthq">Run it from source</a></div>
             </div>
           </div>
         </section>
@@ -286,17 +280,21 @@ fleet list</code></pre>
         </section>
       </main>
 
+      <!-- gen:footer -->
       <footer class="footer">
         <a class="brand" href="/">Switchyard</a>
         <p>Local tools for running several coding agents on one repository.</p>
         <div class="footer-links">
-          <a href="docs.html">Documentation</a>
-          <a href="review.html">Review</a>
+          <a href="docs.html">Docs</a>
+          <a href="changelog.html">Changelog</a>
+          <a href="security.html">Security</a>
+          <a href="research.html">Research</a>
           <a href="privacy.html">Privacy</a>
           <a href="terms.html">Terms</a>
           <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
         </div>
       </footer>
+      <!-- /gen:footer -->
     </div>
     <p id="copy-status" class="sr-only" role="status"></p>
   </body>

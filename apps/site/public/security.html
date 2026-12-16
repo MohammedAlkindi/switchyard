@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#fafaf9" />
+    <title>Security | Switchyard</title>
+    <meta
+      name="description"
+      content="How to report a security problem in Switchyard, which versions get fixes, and what is in scope."
+    />
+    <link rel="canonical" href="https://switchyardhq.vercel.app/security" />
+    <meta property="og:title" content="Security | Switchyard" />
+    <meta
+      property="og:description"
+      content="How to report a security problem in Switchyard, which versions get fixes, and what is in scope."
+    />
+    <meta property="og:url" content="https://switchyardhq.vercel.app/security" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="fonts/instrument-serif-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="docs.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="site-shell">
+      <!-- gen:header -->
+      <header class="topbar">
+        <a class="brand" href="/" translate="no">
+          <svg class="brand-icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M5 3v10a4 4 0 0 0 4 4h6M15 3v4a4 4 0 0 1-4 4H5" fill="none" stroke="currentColor" stroke-width="2" />
+            <circle cx="5" cy="3" r="2" />
+            <circle cx="15" cy="3" r="2" />
+            <circle cx="15" cy="17" r="2" />
+          </svg>
+          Switchyard
+        </a>
+        <nav aria-label="Primary">
+          <a href="fleet.html">Fleet</a>
+          <a href="contextbill.html">ContextBill</a>
+          <a href="agenthq.html">AgentHQ</a>
+          <a href="docs.html">Docs</a>
+          <a href="review.html">Review</a>
+          <a href="changelog.html">Changelog</a>
+          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </nav>
+      </header>
+      <!-- /gen:header -->
+
+      <div class="docs-shell">
+        <div class="docs-layout">
+          <aside class="docs-sidebar" aria-label="On this page">
+            <!-- gen:sidenav -->
+      <div class="docs-nav-group">
+              <span class="docs-group-title">On this page</span>
+              <ul class="docs-nav-links">
+                <li><a class="docs-nav-link" href="#supported-versions">Supported versions</a></li>
+                <li><a class="docs-nav-link" href="#reporting-a-vulnerability">Reporting a vulnerability</a></li>
+                <li><a class="docs-nav-link" href="#scope">Scope</a></li>
+              </ul>
+            </div>
+      <!-- /gen:sidenav -->
+          </aside>
+
+          <main class="docs-content" id="main" tabindex="-1">
+            <section class="docs-section">
+              <!-- gen:security -->
+      <h1>Security Policy</h1>
+<h2 id="supported-versions">Supported versions</h2>
+<p>Switchyard is pre-1.0. Only the latest published version of <a href="https://www.npmjs.com/package/@switchyardhq/switchyard"><code>@switchyardhq/switchyard</code></a> receives security fixes.</p>
+<h2 id="reporting-a-vulnerability">Reporting a vulnerability</h2>
+<p>Please do not open a public issue for security problems. Instead, either:</p>
+<ul>
+<li>use GitHub's private vulnerability reporting on this repository (<a href="https://github.com/MohammedAlkindi/Switchyard/security/advisories/new">Security → Report a vulnerability</a>), or
+</li>
+<li>email alkndymhmd692@gmail.com with <code>@switchyardhq/switchyard security</code> in the subject.
+</li></ul>
+<p>Include the <code>@switchyardhq/switchyard</code> version, your OS, a reproduction, and the impact as you understand it. This is a solo-maintained project: you'll get an acknowledgment within a few days, and confirmed issues ship as a patch release. You'll be credited in the release notes unless you ask not to be.</p>
+<h2 id="scope">Scope</h2>
+<p>Switchyard shells out to <code>git</code> against repositories on the user's machine, so the reports that matter most are:</p>
+<ul>
+<li>command or argument injection through agent names, branch names, file paths, or the contents of <code>.fleetrc.json</code> / <code>.fleet/state.json</code>;
+</li>
+<li>Switchyard writing or deleting files outside <code>.fleet/</code> and the repository it manages, without an explicit flag asking for it;
+</li>
+<li>any way a crafted repository (state file, worktree layout, or config) can make Switchyard execute commands the user didn't intend. <code>.fleetrc.json</code> commands (<code>postSpawn</code>, <code>preMerge</code>, <code>validate</code>) run shell commands by design, but only after the operator approves them with <code>fleet trust</code>. The same approval covers repository git config keys that run commands and, with <code>FLEET_GIT_HOOKS=1</code>, git hook files;
+</li>
+<li>Switchyard writing through a symlink, hard link or junction placed under <code>.fleet/</code>.
+</li></ul>
+<p>Worktrees are not a security boundary. An agent that is not sandboxed runs as the operator, and can do directly what these checks stop fleet from doing on its behalf. &quot;Trust boundary&quot; in <code>docs/architecture.md</code> lists what is and is not covered.</p>
+<p>A missed collision in <code>fleet check</code> is a correctness bug, not a vulnerability — please file a regular issue for those.</p>
+      <!-- /gen:security -->
+            </section>
+          </main>
+        </div>
+      </div>
+
+      <!-- gen:footer -->
+      <footer class="footer">
+        <a class="brand" href="/">Switchyard</a>
+        <p>Local tools for running several coding agents on one repository.</p>
+        <div class="footer-links">
+          <a href="docs.html">Docs</a>
+          <a href="changelog.html">Changelog</a>
+          <a href="security.html" aria-current="page">Security</a>
+          <a href="research.html">Research</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </footer>
+      <!-- /gen:footer -->
+    </div>
+    <p id="copy-status" class="sr-only" role="status"></p>
+  </body>
+</html>

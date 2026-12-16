@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#fafaf9" />
+    <title>Research | Switchyard</title>
+    <meta
+      name="description"
+      content="What has been measured about Switchyard, how it is designed, and where the limits are."
+    />
+    <link rel="canonical" href="https://switchyardhq.vercel.app/research" />
+    <meta property="og:title" content="Research | Switchyard" />
+    <meta
+      property="og:description"
+      content="What has been measured about Switchyard, how it is designed, and where the limits are."
+    />
+    <meta property="og:url" content="https://switchyardhq.vercel.app/research" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="fonts/instrument-serif-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="docs.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="site-shell">
+      <!-- gen:header -->
+      <header class="topbar">
+        <a class="brand" href="/" translate="no">
+          <svg class="brand-icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M5 3v10a4 4 0 0 0 4 4h6M15 3v4a4 4 0 0 1-4 4H5" fill="none" stroke="currentColor" stroke-width="2" />
+            <circle cx="5" cy="3" r="2" />
+            <circle cx="15" cy="3" r="2" />
+            <circle cx="15" cy="17" r="2" />
+          </svg>
+          Switchyard
+        </a>
+        <nav aria-label="Primary">
+          <a href="fleet.html">Fleet</a>
+          <a href="contextbill.html">ContextBill</a>
+          <a href="agenthq.html">AgentHQ</a>
+          <a href="docs.html">Docs</a>
+          <a href="review.html">Review</a>
+          <a href="changelog.html">Changelog</a>
+          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </nav>
+      </header>
+      <!-- /gen:header -->
+
+      <div class="docs-shell">
+        <div class="docs-layout">
+          <aside class="docs-sidebar" aria-label="On this page">
+            <!-- gen:sidenav -->
+      <div class="docs-nav-group">
+              <span class="docs-group-title">On this page</span>
+              <ul class="docs-nav-links">
+                <li><a class="docs-nav-link" href="#evaluation">Measurements</a></li>
+                <li><a class="docs-nav-link" href="#design">Design and limits</a></li>
+                <li><a class="docs-nav-link" href="#notes">Background notes</a></li>
+              </ul>
+            </div>
+      <!-- /gen:sidenav -->
+          </aside>
+
+          <main class="docs-content" id="main" tabindex="-1">
+            <section class="docs-section">
+              <h1>Research</h1>
+              <p>Method, measurements and design notes, kept in the repository next to the code.</p>
+              <h2 id="evaluation">Measurements</h2>
+              <ul>
+                <li><a href="https://github.com/MohammedAlkindi/switchyard/tree/main/scripts/p3">How well the <code>--semantic</code> check predicts breaks</a>: a reproducible evaluation on test cases built from SWE-bench Lite, with its results.</li>
+              </ul>
+              <h2 id="design">Design and limits</h2>
+              <ul>
+                <li><a href="https://github.com/MohammedAlkindi/switchyard/blob/main/docs/architecture.md">Fleet's design</a>: why each agent gets a worktree, the trust boundary, and what a check does not cover.</li>
+                <li><a href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/contextbill/METHODOLOGY.md">How ContextBill counts and prices</a>. It describes the current source.</li>
+              </ul>
+              <h2 id="notes">Background notes</h2>
+              <ul>
+                <li><a href="https://github.com/MohammedAlkindi/switchyard/blob/main/research/2026-11-switchyard-landscape.md">Related tools and papers, November 2026</a>: compiled by automated research, not peer reviewed.</li>
+              </ul>
+            </section>
+          </main>
+        </div>
+      </div>
+
+      <!-- gen:footer -->
+      <footer class="footer">
+        <a class="brand" href="/">Switchyard</a>
+        <p>Local tools for running several coding agents on one repository.</p>
+        <div class="footer-links">
+          <a href="docs.html">Docs</a>
+          <a href="changelog.html">Changelog</a>
+          <a href="security.html">Security</a>
+          <a href="research.html" aria-current="page">Research</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </footer>
+      <!-- /gen:footer -->
+    </div>
+    <p id="copy-status" class="sr-only" role="status"></p>
+  </body>
+</html>

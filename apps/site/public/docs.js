@@ -42,25 +42,19 @@ document.addEventListener("click", (event) => {
         }
     }
 });
-// Sidebar search filter
-const searchInput = document.getElementById("docs-search");
-if (searchInput) {
-    searchInput.addEventListener("input", () => {
-        const query = searchInput.value.toLowerCase().trim();
-        const navLinks = document.querySelectorAll(".docs-nav-link");
-        const navGroups = document.querySelectorAll(".docs-nav-group");
-        navLinks.forEach((link) => {
-            const text = link.textContent?.toLowerCase() || "";
-            const matches = !query || text.includes(query);
-            link.parentElement?.style.setProperty("display", matches ? "block" : "none");
-        });
-        // Hide groups if all children are hidden
-        navGroups.forEach((group) => {
-            const visibleItems = group.querySelectorAll("li:not([style*='display: none'])");
-            group.style.display = visibleItems.length > 0 ? "block" : "none";
-        });
-    });
-}
+// Sections that moved to their own pages, so old links still arrive.
+const MOVED = {
+    "collision-engine": "fleet.html",
+    "fleet-cli": "fleet.html",
+    configuration: "fleet.html",
+    "mcp-server": "fleet.html",
+    contextbill: "contextbill.html",
+    "contextbill-limits": "contextbill.html",
+    agenthq: "agenthq.html",
+};
+const moved = MOVED[location.hash.slice(1)];
+if (moved && /\/docs(\.html)?$/.test(location.pathname))
+    location.replace(moved + location.hash);
 // Scroll spy for active sidebar link
 if ("IntersectionObserver" in window) {
     const headings = document.querySelectorAll(".docs-section h2[id], .docs-section h3[id]");

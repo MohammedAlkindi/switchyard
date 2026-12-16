@@ -1,43 +1,111 @@
+// Writes the generated parts of public/*.html, compiles the scripts and checks the pages.
+// The output is committed; CI runs this again and fails if it changes anything.
 import fs from "node:fs";
 import { readFile, writeFile, readdir } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath, URL } from "node:url";
 import process from "node:process";
+import * as c from "./site-content.mjs";
+import { checkPages } from "./check-site.mjs";
 
 const root = new URL("../", import.meta.url);
-const { version } = JSON.parse(
-  await readFile(new URL("package.json", root), "utf8"),
-);
+const repo = new URL("../../", root);
+const read = async (url) => (await readFile(url, "utf8")).replace(/\r\n/g, "\n");
 
-const publicDir = new URL("public/", root);
-const files = await readdir(publicDir);
+// The versions on npm. Raise them only after npm serves the new release.
+const pkg = JSON.parse(await read(new URL("package.json", root)));
+const released = { switchyard: pkg.version, contextbill: pkg.releasedContextbill };
+for (const [name, version] of Object.entries(released)) {
+  const source = JSON.parse(await read(new URL(`packages/${name}/package.json`, repo))).version;
+  if (c.newer(version, source)) throw new Error(`the site says ${name} ${version}, the source is ${source}`);
+}
 
-const marker = /(<span class="version-chip" id="version-chip">)[^<]*(<\/span>)/g;
-let updatedCount = 0;
+const table = (head, rows) => `<div class="doc-table-wrap">
+        <table class="doc-table command-table">
+          <thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
+          <tbody>
+            ${rows.map((r) => `<tr>${r.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("\n            ")}
+          </tbody>
+        </table>
+      </div>`;
+const code = (s) => `<code>${c.escapeHtml(s)}</code>`;
 
-for (const file of files) {
-  if (file.endsWith(".html")) {
-    const filePath = new URL(`public/${file}`, root);
-    const content = await readFile(filePath, "utf8");
-    if (marker.test(content)) {
-      await writeFile(filePath, content.replace(marker, `$1v${version}$2`));
-      updatedCount++;
-    }
+// The tables are read from the source build. A command or option that is on main but not
+// on npm yet goes in `sourceOnly` (such as "fleet export" or "--since <date>") so it is marked.
+const sourceOnly = new Set(pkg.sourceOnly ?? []);
+const mark = (key, html) => (sourceOnly.has(key) ? `${html} (not released)` : html);
+
+// The command reference needs the built CLIs. CI builds both; a deploy that has not keeps
+// the committed tables, which CI has already compared.
+const cli = (name) => fileURLToPath(new URL(`packages/${name}/dist/cli.js`, repo));
+const help = (file) => (args) =>
+  execFileSync(process.execPath, [file, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, NO_COLOR: "1", COLUMNS: "200" },
+  });
+const references = {};
+if (fs.existsSync(cli("switchyard"))) {
+  references["fleet-commands"] = table(
+    ["Command", "What it does", "Options"],
+    c.fleetCommands(help(cli("switchyard"))).map((x) => [
+      mark(`fleet ${x.name}`, code(x.usage)),
+      c.escapeHtml(x.summary),
+      x.options.map((o) => mark(o, code(o))).join(" "),
+    ]),
+  );
+} else console.warn("Fleet is not built: keeping the committed command table");
+if (fs.existsSync(cli("contextbill"))) {
+  references["contextbill-options"] = table(
+    ["Option", "What it does"],
+    c.contextbillOptions(help(cli("contextbill"))(["--help"])).map((x) => [mark(x.option, code(x.option)), c.escapeHtml(x.text)]),
+  );
+} else console.warn("ContextBill is not built: keeping the committed option table");
+
+const changelog = [];
+for (const [name, label] of [
+  ["switchyard", "Switchyard (Fleet)"],
+  ["contextbill", "ContextBill"],
+]) {
+  const notes = c.releasedNotes(await read(new URL(`packages/${name}/CHANGELOG.md`, repo)), released[name]);
+  changelog.push(`<h2 id="${name}">${label}</h2>`);
+  for (const [i, note] of notes.entries()) {
+    const body = c.markdown(note.body, `packages/${name}/`, (_, html) => `<h4>${html}</h4>`);
+    // The newest release is open; older ones are one step deeper.
+    changelog.push(`<details class="release"${i === 0 ? " open" : ""}>
+<summary id="${name}-${note.version}">${note.version} <span>${note.date}</span></summary>
+${body}
+</details>`);
   }
 }
 
-if (updatedCount === 0) {
-  throw new Error("No website version markers found in public HTML files");
+const security = c.markdown(await read(new URL("SECURITY.md", repo)), "", (level, html) =>
+  level === 1 ? `<h1>${html}</h1>` : `<h2 id="${c.slug(html)}">${html}</h2>`,
+);
+
+const publicDir = new URL("public/", root);
+for (const file of (await readdir(publicDir)).filter((f) => f.endsWith(".html"))) {
+  const page = file.replace(/\.html$/, "");
+  const url = new URL(file, publicDir);
+  let html = await read(url);
+  html = c.region(html, "header", c.header(page));
+  html = c.region(html, "footer", c.footer(page));
+  for (const [name, content] of Object.entries(references)) html = c.region(html, name, content);
+  html = c.region(html, "changelog", changelog.join("\n"));
+  html = c.region(html, "security", security);
+  html = c.region(html, "sidenav", c.sideNav(html));
+  html = html.replace(
+    /(<!-- v:(switchyard|contextbill) -->)[^<]*(<!-- \/v -->)/g,
+    (_, open, name, close) => `${open}${released[name]}${close}`,
+  );
+  await writeFile(url, html);
 }
 
-execFileSync(
-  process.execPath,
-  [
-    fs.existsSync(fileURLToPath(new URL("node_modules/typescript/bin/tsc", root)))
-      ? fileURLToPath(new URL("node_modules/typescript/bin/tsc", root))
-      : fileURLToPath(new URL("../../node_modules/typescript/bin/tsc", root)),
-    "-p",
-    fileURLToPath(new URL("public/tsconfig.json", root)),
-  ],
-  { stdio: "inherit" },
-);
+const tsc = ["node_modules/typescript/bin/tsc", "../../node_modules/typescript/bin/tsc"]
+  .map((p) => fileURLToPath(new URL(p, root)))
+  .find((p) => fs.existsSync(p));
+execFileSync(process.execPath, [tsc, "-p", fileURLToPath(new URL("public/tsconfig.json", root))], {
+  stdio: "inherit",
+});
+
+const problems = await checkPages(fileURLToPath(publicDir));
+if (problems.length) throw new Error(`site check failed:\n  ${problems.join("\n  ")}`);

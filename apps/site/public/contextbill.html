@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#fafaf9" />
+    <title>ContextBill | Switchyard</title>
+    <meta
+      name="description"
+      content="Read the session logs Claude Code and Codex keep and estimate what that usage would cost at published API prices."
+    />
+    <link rel="canonical" href="https://switchyardhq.vercel.app/contextbill" />
+    <meta property="og:title" content="ContextBill | Switchyard" />
+    <meta
+      property="og:description"
+      content="Read the session logs Claude Code and Codex keep and estimate what that usage would cost at published API prices."
+    />
+    <meta property="og:url" content="https://switchyardhq.vercel.app/contextbill" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="fonts/instrument-serif-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="docs.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="site-shell">
+      <!-- gen:header -->
+      <header class="topbar">
+        <a class="brand" href="/" translate="no">
+          <svg class="brand-icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M5 3v10a4 4 0 0 0 4 4h6M15 3v4a4 4 0 0 1-4 4H5" fill="none" stroke="currentColor" stroke-width="2" />
+            <circle cx="5" cy="3" r="2" />
+            <circle cx="15" cy="3" r="2" />
+            <circle cx="15" cy="17" r="2" />
+          </svg>
+          Switchyard
+        </a>
+        <nav aria-label="Primary">
+          <a href="fleet.html">Fleet</a>
+          <a href="contextbill.html" aria-current="page">ContextBill</a>
+          <a href="agenthq.html">AgentHQ</a>
+          <a href="docs.html">Docs</a>
+          <a href="review.html">Review</a>
+          <a href="changelog.html">Changelog</a>
+          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </nav>
+      </header>
+      <!-- /gen:header -->
+
+      <div class="docs-shell">
+        <div class="docs-layout">
+          <aside class="docs-sidebar" aria-label="On this page">
+            <!-- gen:sidenav -->
+      <div class="docs-nav-group">
+              <span class="docs-group-title">On this page</span>
+              <ul class="docs-nav-links">
+                <li><a class="docs-nav-link" href="#contextbill">Run it</a></li>
+                <li><a class="docs-nav-link" href="#contextbill-limits">What the figures mean</a></li>
+                <li><a class="docs-nav-link" href="#options">Options</a></li>
+              </ul>
+            </div>
+      <!-- /gen:sidenav -->
+          </aside>
+
+          <main class="docs-content" id="main" tabindex="-1">
+            <section class="docs-section">
+              <h1>ContextBill</h1>
+              <p>ContextBill estimates what your coding-agent sessions would cost at published API prices. It works without Fleet. Released on npm, version <!-- v:contextbill -->0.5.0<!-- /v -->.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre tabindex="0"><code>npm install -g contextbill
+contextbill</code></pre>
+              </div>
+
+              <h2 id="contextbill">Run it</h2>
+              <p>
+                ContextBill reads the session logs that Claude Code and Codex already keep on your computer. It prints a summary and writes a report you can open in a browser. It needs no account or API key.
+              </p>
+              <div class="code-block">
+                <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
+                <pre><code>contextbill
+contextbill --source all
+contextbill --project my-repo
+contextbill --json</code></pre>
+              </div>
+              <p>
+                The first command covers every Claude Code project on your computer, whichever folder you run it from. <code>--source all</code> adds Codex. <code>--project</code> keeps only projects whose name contains that text. <code>--json</code> prints the data instead of writing <code>contextbill-report.html</code>. ContextBill has options but no subcommands, so it ignores extra words. Run <code>contextbill --help</code> for the rest.
+              </p>
+
+              <h2 id="contextbill-limits">What the figures mean</h2>
+              <ul>
+                <li>Token counts come from your logs. Dollar amounts are estimates: what that usage would cost at published API prices. On a subscription you pay a flat fee, so this is not your bill.</li>
+                <li>ContextBill <!-- v:contextbill -->0.5.0<!-- /v --> has prices for Anthropic and OpenAI models, last read in full on 2026-12-14. It names any model it has no price for and leaves it out of the total, so a total can be too low.</li>
+                <li>Cache writes are priced at the 5-minute or 1-hour rate your log records. Older logs do not record it, and those use the 5-minute rate unless you pass <code>--cache-ttl 1h</code>.</li>
+                <li>Codex Fast mode is priced from the tier the session asked for, because the log does not record the tier it got. The report says how much this added.</li>
+              </ul>
+              <p>
+                The full method is in <a href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/contextbill/METHODOLOGY.md" target="_blank" rel="noopener noreferrer">METHODOLOGY.md ↗</a>, which describes the current source and may be ahead of the released version.
+              </p>
+
+              <h2 id="options">Options</h2>
+              <!-- gen:contextbill-options -->
+      <div class="doc-table-wrap">
+        <table class="doc-table command-table">
+          <thead><tr><th scope="col">Option</th><th scope="col">What it does</th></tr></thead>
+          <tbody>
+            <tr><td><code>--root &lt;dir&gt;</code></td><td>Claude Code transcript root. Default: ~/.claude/projects</td></tr>
+            <tr><td><code>--source &lt;which&gt;</code></td><td>Which agents to read: claude (default), codex, or all. prices.json carries Anthropic and OpenAI rates, so Codex turns are priced in dollars exactly as Claude Code's are. A model with no entry in that table is counted, named, and kept out of every dollar figure — never guessed at. Adding a source never changes what your Claude Code usage costs. --codex-root &lt;dir&gt; OpenAI Codex CLI rollout root. Default: ~/.codex/sessions and ~/.codex/archived_sessions. Naming one reads only it. Compressed rollouts (.jsonl.zst) need Node 22.15 or later. Read only when --source includes codex. It is a separate flag from --root on purpose: the two agents keep their transcripts in different places and in different layouts.</td></tr>
+            <tr><td><code>--out &lt;file&gt;</code></td><td>Report path. Default: ./contextbill-report.html</td></tr>
+            <tr><td><code>--cache-ttl &lt;ttl&gt;</code></td><td>Billing rate for cache writes whose lifetime the log does not record: 5m (default) or 1h. Current Claude Code logs record it, and those writes use the recorded rate.</td></tr>
+            <tr><td><code>--plan &lt;id&gt;</code></td><td>Also report what your subscription returned: the API-equivalent value of the usage, the plan's monthly price, and the break-even multiple, month by month. Run with an unknown id to list the supported ones. The multiple is computed over WHOLE calendar months only — a partial month charged against a full month's fee reports a multiple that is too low, so those months are shown and excluded rather than folded in.</td></tr>
+            <tr><td><code>--json</code></td><td>Print the report as JSON to stdout, write no file.</td></tr>
+            <tr><td><code>--statusline</code></td><td>Print ONE short line to stdout and write no file, for use as a Claude Code statusLine command. Reads the JSON Claude Code writes to the command's stdin and prices the transcript named there. Exits non-zero and prints nothing if it cannot, because a stack trace inside someone's prompt is worse than a missing line.</td></tr>
+            <tr><td><code>--limits</code></td><td>Report your subscription's rate-limit windows: how much of each is consumed, when it resets, and — labelled separately — the pace that implies. Reads the same JSON Claude Code writes to a statusLine command's stdin, which is where those windows arrive; they come from the API, so they are measured rather than inferred from local files. Run without that payload and it says it cannot see a window. It never estimates one: a window guessed from local transcripts cannot see usage from another machine, from the web app, or from a deleted transcript, and that is exactly why guessed ones disagree with the limits you actually hit. Writes no file. Combines with --json.</td></tr>
+            <tr><td><code>--scope &lt;which&gt;</code></td><td>What --statusline measures: session (default) or today. session prices one transcript — the one on stdin, or the most recently modified under --root. today prices every transcript modified since local midnight; a session that began yesterday and continued today is counted in FULL, so it is labelled &quot;active today&quot; rather than &quot;today&quot;. Scoping exists because a statusline redraws constantly and a full scan reads the whole corpus. Session scope reads one transcript, today scope reads the files touched since local midnight. Only session scope reads stdin. The rate-limit segment arrives on that payload, so today scope does not carry it, and in exchange today never waits on a pipe a host leaves open. Ignored unless --statusline is given.</td></tr>
+            <tr><td><code>--project &lt;slug&gt;</code></td><td>Only transcripts whose project matches this text. Matches a substring, case-insensitively, so --project acme finds C--Users-you-work-acme. Without it, every project is read.</td></tr>
+            <tr><td><code>--top &lt;n&gt;</code></td><td>Sessions in the &quot;most expensive&quot; table. Default: 20.</td></tr>
+            <tr><td><code>--show-paths</code></td><td>Show full project directory slugs. Off by default: those slugs encode your OS username and directory tree, and the report is meant to be shared.</td></tr>
+            <tr><td><code>--version</code></td><td>Print version.</td></tr>
+            <tr><td><code>--help</code></td><td>This text.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <!-- /gen:contextbill-options -->
+            </section>
+          </main>
+        </div>
+      </div>
+
+      <!-- gen:footer -->
+      <footer class="footer">
+        <a class="brand" href="/">Switchyard</a>
+        <p>Local tools for running several coding agents on one repository.</p>
+        <div class="footer-links">
+          <a href="docs.html">Docs</a>
+          <a href="changelog.html">Changelog</a>
+          <a href="security.html">Security</a>
+          <a href="research.html">Research</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </footer>
+      <!-- /gen:footer -->
+    </div>
+    <p id="copy-status" class="sr-only" role="status"></p>
+  </body>
+</html>

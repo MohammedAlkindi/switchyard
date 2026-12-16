@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#fafaf9" />
+    <title>Changelog | Switchyard</title>
+    <meta
+      name="description"
+      content="Released versions of Switchyard Fleet and ContextBill, and what changed in each."
+    />
+    <link rel="canonical" href="https://switchyardhq.vercel.app/changelog" />
+    <meta property="og:title" content="Changelog | Switchyard" />
+    <meta
+      property="og:description"
+      content="Released versions of Switchyard Fleet and ContextBill, and what changed in each."
+    />
+    <meta property="og:url" content="https://switchyardhq.vercel.app/changelog" />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="fonts/instrument-serif-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="docs.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="site-shell">
+      <!-- gen:header -->
+      <header class="topbar">
+        <a class="brand" href="/" translate="no">
+          <svg class="brand-icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M5 3v10a4 4 0 0 0 4 4h6M15 3v4a4 4 0 0 1-4 4H5" fill="none" stroke="currentColor" stroke-width="2" />
+            <circle cx="5" cy="3" r="2" />
+            <circle cx="15" cy="3" r="2" />
+            <circle cx="15" cy="17" r="2" />
+          </svg>
+          Switchyard
+        </a>
+        <nav aria-label="Primary">
+          <a href="fleet.html">Fleet</a>
+          <a href="contextbill.html">ContextBill</a>
+          <a href="agenthq.html">AgentHQ</a>
+          <a href="docs.html">Docs</a>
+          <a href="review.html">Review</a>
+          <a href="changelog.html" aria-current="page">Changelog</a>
+          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </nav>
+      </header>
+      <!-- /gen:header -->
+
+      <div class="docs-shell">
+        <div class="docs-layout">
+          <aside class="docs-sidebar" aria-label="On this page">
+            <!-- gen:sidenav -->
+      <div class="docs-nav-group">
+              <span class="docs-group-title">On this page</span>
+              <ul class="docs-nav-links">
+                <li><a class="docs-nav-link" href="#switchyard">Switchyard (Fleet)</a></li>
+                <li><a class="docs-nav-link" href="#contextbill">ContextBill</a></li>
+              </ul>
+            </div>
+      <!-- /gen:sidenav -->
+          </aside>
+
+          <main class="docs-content" id="main" tabindex="-1">
+            <section class="docs-section">
+              <h1>Changelog</h1>
+              <p>Released versions only. The full files are on <a href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/switchyard/CHANGELOG.md">GitHub</a>.</p>
+              <!-- gen:changelog -->
+      <h2 id="switchyard">Switchyard (Fleet)</h2>
+<details class="release" open>
+<summary id="switchyard-0.6.0">0.6.0 <span>2026-12-15</span></summary>
+<p>Upgrade from 0.5.0 or earlier. Those versions can delete files outside a worktree, drop commits, miss collisions, and run commands that an agent or a repository planted.</p>
+<h4>Before you upgrade</h4>
+<p>Some commands now stop where 0.5.0 went ahead:</p>
+<ul>
+<li><code>postSpawn</code>, <code>preMerge</code> and <code>validate</code> run only after you approve them with <code>fleet trust</code>, once per repository and again after a change. In CI, set <code>FLEET_TRUST_HOOKS</code> to the fingerprint that <code>fleet trust --check</code> prints.
+</li>
+<li>A repository whose git config can run commands, for example after <code>git lfs install --local</code> or with its own <code>core.sshCommand</code>, also needs <code>fleet trust</code>.
+</li>
+<li>Your own git hooks do not run during fleet commands unless you set <code>FLEET_GIT_HOOKS=1</code> and approve them with <code>fleet trust</code>.
+</li>
+<li><code>fleet merge</code> runs <code>validate</code> every time, even after <code>fleet validate</code> passed.
+</li>
+<li><code>fleet exec</code> no longer expands <code>$VAR</code> or <code>$(...)</code> on macOS and Linux.
+</li>
+<li><code>merge</code>, <code>sync</code>, <code>remove</code> and <code>undo</code> refuse in the cases listed under Fixed.
+</li>
+<li>A <code>.fleet</code> folder that is a link to somewhere else is refused.
+</li></ul>
+<h4>Security</h4>
+<ul>
+<li>Fleet's own git commands no longer run a <code>core.fsmonitor</code> command or a git hook planted in the shared <code>.git</code>. Agent worktrees share the main repository's config and hooks directory, so a <code>core.fsmonitor</code> command ran on the operator's next <code>fleet list</code> and a planted hook ran on <code>fleet sync</code> and <code>fleet merge</code>. Every git call fleet makes now forces <code>core.fsmonitor=false</code> and an empty hooks path. <strong>Behaviour change:</strong> your own git hooks no longer run during fleet commands unless you set <code>FLEET_GIT_HOOKS=1</code>, and then only after <code>fleet trust</code> has approved the hook files; a changed hook file needs a new approval.
+</li>
+<li>Fleet stops before running git while the repository's config holds other keys that run commands and that you have not approved: filter and merge drivers, <code>diff.external</code> and textconv, <code>core.sshCommand</code>, credential helpers, <code>gpg.program</code>, URL rewrites, <code>include.path</code>, git-lfs transfer agents and a remote that names a transport helper. Per-worktree config files are read too, and an include is approved together with a hash of the file it names. These keys cannot all be neutralised by overriding them, because their names are open-ended, so fleet refuses and names the keys. <code>fleet doctor</code> and <code>fleet trust</code> still run, so you can see and settle it; shell completion also skips the check and runs no other git command. <code>fleet merge</code> checks again after the <code>validate</code> and <code>preMerge</code> commands have run.
+</li>
+<li>Fleet refuses to run git inside an agent worktree whose <code>.git</code> is not the link <code>git worktree add</code> wrote. An agent owns that file; replaced with a directory or pointed elsewhere, it made <code>git status</code> and <code>git diff</code> read a private config with filter and diff commands of the agent's choosing. <strong>Behaviour change:</strong> a repository with such a key (for example <code>git lfs install --local</code>, or a per-repository <code>core.sshCommand</code>) needs <code>fleet trust</code> once, and again when a value changes. This is a list of known keys and a check before use. It does not cover submodule config, includes nested inside a conditionally included file, a key git adds later, a remote URL repointed at another ordinary server, or a process that rewrites the config between the check and the git command.
+</li>
+<li>Fleet no longer writes through links in <code>.fleet/</code>. The state file and the undo record were written to fixed names that any agent could replace with a symlink or hard link, so the next write overwrote the file it pointed at. They are now written to a new, unpredictably named file and renamed into place. Writes, the lock and the <code>fleet doctor --fix</code> sweep of leftover directories refuse when <code>.fleet</code> or <code>.fleet/worktrees</code> is a link to somewhere else; the sweep used to delete whatever such a link pointed at. <code>fleet init</code> refuses a file or parent directory that links out of the repository, <code>fleet spawn</code> skips a <code>copyOnSpawn</code> entry that is a symlink in the new worktree, and the <code>.fleet/</code> ignore entry is not appended through a link.
+</li>
+<li><code>fleet merge</code> always runs the <code>validate</code> command at the agent's tip. A pass recorded in <code>.fleet/state.json</code> used to skip the run, and any agent could write that record. <strong>Behaviour change:</strong> validation runs at merge time even after <code>fleet validate</code> passed.
+</li>
+<li><code>fleet undo</code> checks its record against the merge commit's parents and the branch reflog before moving the branch back. A rewritten <code>undo.json</code> and undo ref could point that reset at any commit.
+</li>
+<li>New <code>fleet trust</code>. The shell commands in <code>.fleetrc.json</code> (<code>postSpawn</code>, <code>preMerge</code>, <code>validate</code>) run only after the operator approves exactly those commands for that repository. <strong>Behaviour change:</strong> run <code>fleet trust</code> once per repository, and again after changing a command. For scripted use, set <code>FLEET_TRUST_HOOKS</code> to the fingerprint <code>fleet trust --check</code> prints to approve exactly those commands; <code>FLEET_TRUST_HOOKS=1</code> waives the check for everything and prints a notice each time it is relied on. The approval lives in your home directory: it holds against an agent confined to its worktree, not against a process that can write anywhere as you. It approves the command line, not the code that command runs: <code>npm test</code> still runs the agent's tests.
+</li>
+<li><code>fleet doctor</code> has a <code>git-config</code> check that sorts repository config keys able to run commands into unapproved, approved, overridden by fleet and not read by fleet. <code>FLEET_ALLOW_GIT_CONFIG</code> accepts a key by name, whatever its value; <code>fleet trust</code> approves the value too.
+</li>
+<li>A base branch recorded in <code>.fleet/state.json</code> that git would read as an option, or that is not a valid ref name, is reported as a corrupted state file that <code>fleet doctor --fix</code> rebuilds. <code>fleet spawn</code> refuses such a name from <code>--from</code> or <code>defaultBase</code> before it creates anything.
+</li>
+<li><code>fleet exec</code> passes each token to the program as typed. <code>$(...)</code>, backticks and <code>$VAR</code> in a token no longer expand on POSIX shells, and a <code>&quot;</code> inside a token can no longer end the quoting on cmd.exe, including through <code>.cmd</code> shims. <code>%VAR%</code> is still expanded by cmd.exe.
+</li>
+<li>MCP tool results are cleaned before they reach the calling agent: ANSI escapes, control characters and bidi and zero-width characters are removed from names other agents wrote, strings and lists are capped, and the tool descriptions say those names are data, not instructions. This narrows a prompt-injection channel; it does not judge whether a name is hostile.
+</li>
+<li><code>simple-git</code> 3.36 to 4.3.0, which clears the advisories <code>npm audit</code> reported against the runtime dependencies.
+</li></ul>
+<h4>Fixed</h4>
+<ul>
+<li><strong>Data loss on Windows:</strong> <code>remove</code>, <code>clean</code> and <code>merge</code> deleted the contents of folders reached through a junction inside a worktree, such as a package linked with <code>npm link</code>. Links are now removed without following them.
+</li>
+<li><strong>Lost commits:</strong> <code>remove</code>, <code>clean</code> and <code>merge</code> dropped commits made on a detached HEAD. <code>remove</code> and <code>merge</code> now refuse and <code>clean</code> keeps the agent; <code>remove --force</code> still discards them.
+</li>
+<li><code>undo</code> refuses when it would overwrite a file recreated since the merge, or when the agent name is in use again, and restores a worktree deleted by hand.
+</li>
+<li><code>merge</code> refuses to overwrite an ignored or untracked file that the branch adds with different content, such as a local <code>.env</code>.
+</li>
+<li><code>merge</code> and <code>sync</code> refuse when the worktree is not on <code>fleet/&lt;name&gt;</code>, and <code>merge</code> refuses when the branch moves while <code>validate</code> or <code>preMerge</code> runs.
+</li>
+<li><code>check</code> simulates every pair of agents instead of only those that changed a file of the same name. It missed renames, a file against a folder, different or deleted base branches, and agents that had switched branch.
+</li>
+<li><code>check</code> compares non-ASCII file names correctly, and reports names that differ only in case when <code>core.ignoreCase</code> is set.
+</li>
+<li><code>check --lines</code> no longer depends on the user's git diff settings.
+</li>
+<li>A worktree in use on Windows no longer stops <code>clean</code> halfway or makes a successful <code>merge</code> exit 1. The agent is kept and the next <code>clean</code> finishes.
+</li>
+<li><code>list</code> and <code>check</code> name worktrees fleet did not create as not checked; <code>check --json</code> lists them in <code>uncheckedWorktrees</code>.
+</li>
+<li><code>spawn</code> explains a repository with no commits.
+</li></ul>
+<h4>Added</h4>
+<ul>
+<li><code>fleet trust</code>: shows the commands a repository asks fleet to run and approves exactly those. <code>--check</code> reports without approving.
+</li>
+<li><code>--semantic</code> on <code>fleet check</code> and <code>fleet merge</code>, and <code>semantic</code> on the MCP check: also reports when one agent deletes a function, class or other symbol, or changes it in a way that can break callers, while another agent's changes use it. It reads TypeScript, JavaScript and Python. TypeScript and JavaScript need the <code>typescript</code> package, installed next to switchyard or in the main repository. It is a heuristic: it can miss a break or report one that is harmless, and a clean result does not prove that a merge works.
+</li></ul>
+</details>
+<details class="release">
+<summary id="switchyard-0.5.0">0.5.0 <span>2026-10-23</span></summary>
+<h4>Added</h4>
+<ul>
+<li><code>fleet validate</code> (and <code>--all</code>, <code>--json</code>): run a repo-configured <code>validate</code> command inside an agent's worktree and record the outcome on the agent's state entry, pinned to the exact commit and command. Staleness is derived, never stored — a record only ever means &quot;this commit got this result from this command&quot;. Dirty worktrees are refused: a record certifies a commit.
+</li>
+<li><code>fleet list</code> now shows a <code>VALIDATED</code> column (<code>passed</code> / <code>failed</code> / <code>stale</code> / <code>—</code>), and its <code>--json</code> output — and therefore the read-only MCP tools — carries <code>validation</code> and <code>validatedAt</code> per agent, with no change to the MCP tool surface.
+</li>
+<li><code>fleet merge</code> enforces the gate when <code>validate</code> is configured: a passing record at the agent's tip is trusted (the command is not re-run), a failing record at the tip refuses immediately, and a missing or stale record is run and recorded on the spot. <code>preMerge</code> is unchanged and still runs at merge time — <code>validate</code> is the recorded, skippable gate; <code>preMerge</code> the always-run hook.
+</li>
+<li><code>fleet dashboard</code> (and <code>--once</code>, <code>--interval</code>): one live pane composing the agent table (validation column included), per-agent touched-file counts, a validation tally, and the full collision report with merge-simulation verdicts. <code>--once</code> prints a single frame for scripts and CI logs.
+</li>
+<li><code>fleet check</code> results (human, <code>--json</code>, and MCP) now include <code>agentFiles</code>: how many files each agent touched vs its base, computed for any fleet size — including a single agent, which previously short-circuited before gathering anything.
+</li>
+<li>New <code>.fleetrc.json</code> key <code>validate</code>, validated like the other hook commands and covered by the shipped JSON schema.
+</li></ul>
+<h4>Fixed</h4>
+<ul>
+<li>Shell completions now list <code>init</code> and <code>undo</code>, which were missing from the generated scripts.
+</li>
+<li>State and undo records can no longer direct Git operations at worktrees outside <code>.fleet/worktrees/&lt;agent&gt;</code> (including lookalike paths, symlinks, and Windows junctions). Unsafe state is refused before mutation and can be rebuilt safely with <code>fleet doctor --fix</code>.
+</li>
+<li>State and undo records must also keep the documented <code>fleet/&lt;agent&gt;</code> branch identity. A corrupted record can no longer redirect merge, validation, or branch-deletion operations to an unrelated branch.
+</li>
+<li>Validation now re-checks worktree cleanliness after the configured command. Commands that leave tracked or untracked changes no longer create a record or let <code>fleet merge</code> proceed, regardless of their exit code; commands that commit their changes and finish clean remain supported.
+</li>
+<li>Stale-lock recovery diagnostics now go to stderr, preserving the single parseable stdout payload promised by mutating commands with <code>--json</code>.
+</li>
+<li>Successful merges now persist undo metadata before post-merge cleanup. If worktree removal, branch deletion, or the state write is interrupted, <code>fleet undo</code> recovers from live branch/worktree state instead of losing the rollback path.
+</li></ul>
+<h4>Notes</h4>
+<ul>
+<li>The state file gains an optional per-agent <code>validation</code> object; the schema version stays 1 and files written by older versions load unchanged. <code>fleet doctor --fix</code> rebuilds drop the record (it is re-derivable by re-running <code>fleet validate</code>), consistent with rebuilds re-deriving <code>baseBranch</code> and <code>createdAt</code>.
+</li>
+<li>The MCP surface is still read-only: validation state flows out through the existing tools; nothing new is invokable by an agent.
+</li></ul>
+</details>
+<details class="release">
+<summary id="switchyard-0.4.0">0.4.0 <span>2026-07-22</span></summary>
+<h4>Added</h4>
+<ul>
+<li><code>fleet init --check</code>: verify the four onboarding artifacts without writing anything — read-only, lock-free, exit 1 on drift, <code>--json</code> for scripts. Wire it into CI so the agent-facing convention cannot silently rot after an upgrade. Broken <code>AGENTS.md</code> markers are reported as <code>broken</code> rather than thrown, so one damaged file still yields a full report.
+</li>
+<li><code>fleet sync --all</code>: catch every registered agent up with its base in one sweep. Each agent gets the exact single-agent treatment (same dirty checks, same abort-on-conflict contract), but failures are collected and reported instead of thrown, so one dirty worktree or conflicting merge never strands the rest of the fleet. Exits 1 if any agent failed.
+</li>
+<li><code>fleet init</code>: brings a repository into the fleet workflow in one command. Writes <code>.fleet/</code> into <code>.git/info/exclude</code>, a starter <code>.fleetrc.json</code> wired to the config schema, the Claude Code skill into <code>.claude/skills/switchyard/</code>, and an agent-neutral protocol block into <code>AGENTS.md</code> (created if absent). Idempotent — re-run after upgrading to refresh the agent-facing docs. <code>--force</code> overwrites an existing <code>.fleetrc.json</code>; <code>--json</code> prints the result.
+</li></ul>
+<h4>Changed</h4>
+<ul>
+<li><strong>The shipped skill now installs itself.</strong> 0.3.0 shipped it in the tarball and documented a manual <code>cp</code> into <code>.claude/skills/</code>, which meant the convention usually never reached the agents that needed it. <code>fleet init</code> installs it, and re-running refreshes it.
+</li>
+<li>Agents other than Claude Code can now learn the convention. The <code>AGENTS.md</code> block carries the short version for anything that reads that file — Codex, Cursor, and others — where previously only a Claude Code skill existed.
+</li></ul>
+<h4>Notes</h4>
+<ul>
+<li>What <code>fleet init</code> overwrites is split on ownership. <code>.fleetrc.json</code> is your file and is never replaced without <code>--force</code>; the skill and the <code>AGENTS.md</code> block are package-managed and refreshed every run. In <code>AGENTS.md</code> only the region between <code>&lt;!-- switchyard:begin --&gt;</code> and <code>&lt;!-- switchyard:end --&gt;</code> is rewritten. Broken markers are an error, not a guess.
+</li>
+<li>No new runtime dependencies, and no change to <code>state.json</code> (still <code>version: 1</code>) — <code>fleet init</code> adds no persisted fleet state of its own.
+</li>
+<li>The MCP surface is unchanged and still read-only.
+</li>
+<li>Switchyard has a website: <a href="https://switchyardhq.vercel.app">switchyardhq.vercel.app</a> (the <code>public/</code> directory of this repo; not part of the npm package).
+</li></ul>
+</details>
+<details class="release">
+<summary id="switchyard-0.3.0">0.3.0 <span>2026-07-19</span></summary>
+<h4>Added</h4>
+<ul>
+<li><code>fleet mcp</code>: serves fleet state to AI agents over the Model Context Protocol (stdio transport, revision <code>2025-11-25</code>). Four read-only tools — <code>fleet_list</code>, <code>fleet_status</code>, <code>fleet_check</code>, <code>fleet_lock_status</code> — each returning the same object the matching <code>--json</code> flag prints, so the CLI and the MCP surface cannot disagree about state. Configure a client with <code>command: &quot;fleet&quot;, args: [&quot;mcp&quot;]</code>.
+</li>
+<li>A Claude Code skill shipped in the package at <code>skills/switchyard/SKILL.md</code>: work in your own worktree, check before editing rather than before merging, how to read each collision verdict, and that provisioning is something to ask a human for. Install it by copying into your repo's <code>.claude/skills/</code>.
+</li>
+<li>Pure cores for <code>fleet check</code> and <code>fleet status</code> (<code>collectCheck</code>, <code>collectStatus</code>, and the matching <code>buildCheckReport</code> / <code>buildStatusReport</code> renderers), mirroring <code>collectListings</code> / <code>buildListTable</code>. Callers that need the data rather than the rendering no longer have to capture stdout.
+</li></ul>
+<h4>Notes</h4>
+<ul>
+<li><strong>The MCP surface is read-only by design.</strong> There is no tool to spawn, merge, remove, or clean — agents can observe the fleet but not join it, and provisioning stays a human action. The server states this at handshake time because an agent that hunts for a spawn tool, finds none, and falls back to a raw <code>git worktree add</code> recreates exactly the untracked state Switchyard prevents.
+</li>
+<li>No new runtime dependencies; the footprint is still <code>commander</code>, <code>simple-git</code>, <code>chalk</code>, <code>cli-table3</code>. The MCP SDK was declined — the surface needed here is one handshake and two methods over newline-delimited JSON.
+</li>
+<li>No change to <code>state.json</code> (still <code>version: 1</code>) and no change to <code>lock.ts</code>. The server never acquires the mutation lock, which is asserted by test.
+</li></ul>
+</details>
+<details class="release">
+<summary id="switchyard-0.2.0">0.2.0 <span>2026-07-19</span></summary>
+<h4>Added</h4>
+<ul>
+<li>Inter-process mutation lock (<code>.fleet/lock</code>): concurrent <code>fleet</code> commands from multiple processes no longer race on <code>state.json</code> (lost-update bug). <code>fleet doctor</code> reports the lock; <code>--fix</code> removes dead ones.
+</li>
+<li>Merge-conflict prediction: on git &gt;= 2.38, <code>fleet check</code> and the <code>fleet merge</code> gate simulate each agent pair's merge with <code>git merge-tree</code>. Shared files that provably merge cleanly are informational instead of blocking. <code>--files-only</code> restores file-level behavior.
+</li>
+<li><code>fleet undo</code>: one-command rollback of the last <code>fleet merge</code> — resets the target branch and restores the agent's branch, worktree, and state entry. <code>fleet doctor</code> reports when an undo is available.
+</li></ul>
+<h4>Changed</h4>
+<ul>
+<li><strong><code>fleet check</code> semantics on git &gt;= 2.38:</strong> overlapping files whose committed changes auto-merge no longer fail the check (exit 0) or block <code>fleet merge</code>. On older git, v0.1 file-level behavior is unchanged. Use <code>--files-only</code> to force the old semantics anywhere.
+</li></ul>
+</details>
+<details class="release">
+<summary id="switchyard-0.1.0">0.1.0 <span>2026-07-17</span></summary>
+<h4>Added</h4>
+<ul>
+<li>Initial <code>fleet</code> CLI: one isolated git worktree per AI coding agent (<code>.fleet/worktrees/&lt;agent&gt;/</code> on branch <code>fleet/&lt;agent&gt;</code>), tracked in a gitignored <code>.fleet/state.json</code>.
+</li>
+<li>Commands: <code>spawn</code>, <code>list</code>, <code>status</code>, <code>check</code>, <code>diff</code>, <code>merge</code>, <code>remove</code>, <code>clean</code>, <code>watch</code>, <code>doctor</code>, <code>completion</code>.
+</li>
+<li>File-level collision detection across agents: <code>fleet check</code> exits 1 when any file is touched by more than one agent (CI-friendly), and <code>fleet merge</code> refuses to merge a colliding agent.
+</li>
+<li>Safe merge semantics: a conflicting merge is aborted (<code>git merge --abort</code>), never left half-done.
+</li>
+<li>Optional <code>.fleetrc.json</code> per-repo config: <code>defaultBase</code>, <code>watchInterval</code>, <code>autoClean</code> (precedence: CLI flag &gt; config file &gt; built-in default).
+</li>
+<li><code>fleet doctor --fix</code> state repair: rebuilds <code>state.json</code> from <code>git worktree list</code>, adopts orphaned worktrees, prunes stale entries.
+</li>
+<li><code>fleet sync &lt;agent&gt;</code>: merge the agent's base branch into its branch inside the worktree, with the same abort-on-conflict guarantee as <code>fleet merge</code>.
+</li>
+<li><code>fleet exec &lt;agent&gt; -- &lt;cmd&gt;</code>: run a shell command inside an agent's worktree without cd'ing; <code>--all</code> fans out over every worktree sequentially and exits 1 if any run fails.
+</li>
+<li><code>fleet pr &lt;agent&gt;</code>: push the agent's branch to <code>origin</code> and open a pull request via the GitHub CLI (<code>--title</code>, <code>--base</code>, <code>--draft</code>).
+</li>
+<li><code>--json</code> on <code>list</code>, <code>status</code>, <code>check</code>, and <code>doctor</code> for scripts, CI gates, and agents consuming Switchyard state directly.
+</li>
+<li><code>fleet check --lines</code>: opt-in line-range collision refinement — same-file edits on disjoint lines are reported separately instead of blocking.
+</li>
+<li><code>fleet clean --stale &lt;days&gt;</code>: also remove agents idle for that long (clean worktrees only; their branches are kept so the work stays recoverable).
+</li>
+<li>Worktree provisioning in <code>.fleetrc.json</code>: <code>copyOnSpawn</code> (files copied into every new worktree), <code>postSpawn</code> (setup command, e.g. <code>npm ci</code>), and <code>preMerge</code> (gate command, e.g. <code>npm test</code> — non-zero aborts <code>fleet merge</code>).
+</li>
+<li><code>.fleetrc.json</code> accepts an editor <code>$schema</code> key, and the package ships <code>schema/fleetrc.schema.json</code> for it (autocomplete and validation).
+</li>
+<li><code>fleet spawn</code> validates agent names up front: names that are invalid as git refs or reserved on Windows are rejected with a clear error.
+</li></ul>
+<h4>Changed</h4>
+<ul>
+<li>Project name is <strong>Switchyard</strong>; it publishes to npm as <code>@switchyardhq/switchyard</code> (consolidated from <code>@switchyardhq/git-fleet</code> before first adoption — the scope makes the project's own name available even though unscoped <code>switchyard</code> is taken). The installed binary is <code>fleet</code>.
+</li></ul>
+<p>[Unreleased]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.6.0...HEAD [0.6.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.5.0...v0.6.0 [0.5.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.4.0...v0.5.0 [0.4.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.3.0...v0.4.0 [0.3.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.2.0...v0.3.0 [0.2.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.1.0...v0.2.0 [0.1.0]: https://github.com/MohammedAlkindi/Switchyard/releases/tag/v0.1.0</p>
+</details>
+<h2 id="contextbill">ContextBill</h2>
+<details class="release" open>
+<summary id="contextbill-0.5.0">0.5.0 <span>2026-12-15</span></summary>
+<p>Totals change for the same logs. They can rise, because 1-hour cache writes, long prompts, Fast mode and newer models are now priced, and they can fall, because a continued Codex thread is counted once.</p>
+<h4>Fixed</h4>
+<ul>
+<li>A transcript line that is valid JSON but not an object, such as <code>null</code>, no longer stops the whole report.
+</li>
+<li>Cache writes are priced from the TTL the transcript records. Claude Code writes <code>usage.cache_creation.ephemeral_5m_input_tokens</code> and <code>ephemeral_1h_input_tokens</code> on every message; contextbill ignored them and priced every write at one rate, which understated the cost of 1-hour writes. <code>RawUsage</code> gains optional <code>cacheWrite5m</code> and <code>cacheWrite1h</code>, kept through deduplication and the cross-file merge. A message with no split falls back to <code>--cache-ttl</code> as before, and the report footer says how many tokens rest on that assumption.
+</li>
+<li>Removed the rule, in <code>prices.json</code>, the docs and the report footer, that transcripts carry no TTL field.
+</li>
+<li>A session or model on an unpriced model id is marked unpriced (<code>SessionCost.unpricedModels</code>, <code>byModel[].priced === false</code>, and a pill in the HTML report) instead of reading as $0.00.
+</li>
+<li>Hostile numeric fields in a transcript line (negative, non-numeric, null, 1e999) are coerced to 0 or clamped to 1e9 per message, so totals and reports no longer print <code>NaN</code>.
+</li>
+<li>The Codex rollout reader applies the same care: a token count that is not a finite positive number becomes 0, fractions are floored, and a huge value is clamped to 1e12 per session counter, so two enormous counters can no longer sum to <code>Infinity</code>.
+</li>
+<li><code>gpt-5.6-sol</code> is priced at $5/$30 from 2026-12-01, when OpenAI's $4/$20 promotion ended. Usage during the promotion keeps the promotional rate. <code>gpt-5.6-terra</code> usage before its 2026-07-30 price cut is priced at the earlier $2.50/$15.
+</li>
+<li>The startup-prefix figure uses the rate in force on the session's date, as the total does.
+</li>
+<li>A Codex request whose prompt is over 272K tokens is priced at OpenAI's long-context rates, 2x input and 1.5x output. Until this change it was priced at the standard rates.
+</li>
+<li>A continued Codex thread is counted once. Its rollout starts at the earlier rollout's running total, and those tokens were billed from both files. If the earlier rollout is not on disk, that spend stays in the total and the report states the amount.
+</li>
+<li>The <code>--source</code> breakdown adds up to the total when copied or continued sessions were merged.
+</li>
+<li><code>--source codex</code> and <code>--source all</code> also read <code>~/.codex/archived_sessions</code>, where Codex moves closed sessions, and rollouts Codex has compressed to <code>.jsonl.zst</code>. Both were skipped without a message. Compressed rollouts need Node 22.15 or later; on an older Node each is listed as unreadable. <code>--codex-root</code> reads only the folder it names.
+</li>
+<li>Codex requests in sessions that asked for Fast mode are priced at OpenAI's Fast rates, 2x standard or 2.5x on <code>gpt-5.5</code>. They were priced at the standard rates. The terminal and HTML report say how many turns that covers and how much it added, because the log records the tier requested and not the one served.
+</li>
+<li><code>--cache-ttl</code> no longer changes the price of an OpenAI cache write. Each OpenAI model carries its own cache-write multiplier (<code>ModelPrice.cacheWriteMultiplier</code>).
+</li>
+<li>A Codex rollout that opens by restating its parent's final counter is recognised as a continued thread.
+</li>
+<li>The startup-prefix figure uses the model's own cache-hit rate. It was too high for models that bill cache hits below 0.1x input. Totals are unchanged.
+</li></ul>
+<h4>Added</h4>
+<ul>
+<li>Prices for <code>gpt-5.5</code>, <code>gpt-6-sol</code>, <code>gpt-6-luna</code> and <code>gpt-6-astra</code>, read from https://developers.openai.com/api/docs/pricing on 2026-12-15. <code>codex-auto-review</code> stays unpriced: OpenAI publishes no token rate for it.
+</li>
+<li>Prices for <code>gpt-5.6-luna</code>, <code>gpt-6.1-sol</code>, <code>gpt-6.2-sol</code>, <code>gpt-6.2-astra</code> and <code>gpt-6.3-astra</code>, read from https://developers.openai.com/api/docs/pricing on 2026-12-14.
+</li>
+<li><code>--plan ultra</code>, at $200 a month. Anthropic renamed Max 20x to Ultra; <code>--plan max20</code> still works.
+</li>
+<li>Prices for <code>claude-opus-5-5</code>, <code>claude-sonnet-5-5</code> and <code>claude-haiku-5-5</code>, read from https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-12.
+</li>
+<li>Haiku 5.5's long-prompt tier: a request whose prompt (input + cache reads + cache writes) is over 100,000 tokens is priced at $0.50/$2.50 with the cache multipliers on top, decided per request. <code>ModelPrice.longPrompt</code> and <code>ModelUsage.tier</code> carry it. Until this change every Haiku 5.5 request was priced at the up-to-100,000 rates, which understated long-prompt use.
+</li>
+<li><code>ModelPrice.cacheReadMultiplier</code>, a per-model override of the table's cache-read multiplier. Opus 5.5 and Sonnet 5.5 bill cache hits at 0.05x.
+</li>
+<li>Prices for <code>claude-fable-5-2</code> and <code>claude-mythos-5-2</code> ($8/$40, fast mode $16/$80) and <code>claude-fable-5-1</code> and <code>claude-mythos-5-1</code> ($10/$50), each with the published 0.025x cache-hit multiplier, read from https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-14. Turns on these models were previously listed as unpriced and left out of the total.
+</li>
+<li>Exported helpers <code>subUsage</code>, <code>negateUsage</code>, <code>maxUsage</code> and <code>tokenCount</code>.
+</li></ul>
+</details>
+<details class="release">
+<summary id="contextbill-0.4.1">0.4.1 <span>2026-11-11</span></summary>
+<h4>Changed</h4>
+<ul>
+<li>The source now lives in the switchyard monorepo at <code>packages/contextbill</code>. The standalone <code>MohammedAlkindi/contextbill</code> repository has been deleted. The published package, its CLI and its analysis are unchanged from 0.4.0.
+</li>
+<li>The hosted app, now in <code>apps/web</code>, is served from contextbill.vercel.app.
+</li></ul>
+</details>
+<details class="release">
+<summary id="contextbill-0.4.0">0.4.0 <span>2026-09-10</span></summary>
+<p>Figures in this section come from one frozen copy of a 2,424-transcript, 1,527,997,880-byte <code>~/.claude/projects</code>, measured 2026-09-09. Freezing matters: a live transcript directory is appended to while you read it, and the off-by-one that produces looks exactly like a regression.</p>
+<h4>Every total drops again: resumed copies are now merged across transcripts</h4>
+<p>A resumed session copies its parent's transcript lines into a new file, so the same billed request sat in two transcripts and was counted twice. <code>parse.ts</code> cannot see that — it reads one file at a time — so <code>aggregate.ts</code> now runs <code>mergeResumedCopies</code> over every transcript in hand, before anything is priced. The CLI and the browser both reach it through <code>aggregate</code>, so both surfaces still report the same number for the same directory.</p>
+<p>On the corpus above that is <strong>$15,733.14 to $14,482.81</strong>, a drop of $1,250.33 (7.9%), and <strong>75,936 turns to 72,891</strong> (3,045 redundant copies removed across 39 transcripts).</p>
+<p>Two messages are treated as one request only when <strong>both <code>message.id</code> and the first line <code>uuid</code> match</strong>. A uuid is minted per line by whoever wrote it, so a shared one is proof of a copy; <code>sessionId</code> is useless because it is rewritten on every copied line. Ids that share no uuid are <strong>not</strong> merged — merging them would be right if they are one request's rewrites scattered across sibling subagent files, and wrong if a gateway handed one id to two independent sessions, and the transcripts do not distinguish those. Three such ids exist on this corpus and stay counted twice, worth about $1.25; the CLI and the report both name that residue.</p>
+<p>Before comparing a new report against an old one:</p>
+<ul>
+<li><code>startupPrefix</code>, <code>bytes</code> and the tool counters are deliberately <strong>not</strong> adjusted by the merge. Those bytes really were read back into that session's context window, and re-deriving a prefix from the first message a session wrote itself would read a mid-conversation cache read as startup context.
+</li>
+<li>Which session a shared request is attributed to is a deterministic tie-break, not a fact recovered from the file. It moves dollars between rows of the session and project tables and cannot move the total.
+</li>
+<li>Calling <code>parseTranscript</code> yourself over many files and summing gets the per-file rewrite collapse and <strong>not</strong> this correction.
+</li></ul>
+<h4>Added</h4>
+<ul>
+<li><strong>Codex turns are priced in dollars.</strong> <code>prices.json</code> gained OpenAI rates on 2026-09-07, so <code>--source codex</code> and <code>--source all</code> report dollars instead of a blank column. Only the models local rollouts actually name are priced — <code>gpt-5.6-sol</code> and <code>gpt-5.6-terra</code>. <code>gpt-5.5</code> is deliberately left unpriced: OpenAI charges a cache-write premium on GPT-5.6 and later and none before it, and <code>cacheWriteMultiplier</code> is a single global with no per-model override, so pricing it would assert a premium nobody charges. Its tokens are counted and named in <code>unpriced models</code> instead.
+</li>
+<li><strong><code>datedByProvider</code> in <code>prices.json</code>.</strong> The two vendors were read on different days (Anthropic 2026-09-03, OpenAI 2026-09-07) and one <code>dated</code> field cannot describe both. Every OpenAI entry repeats its own source URL and reading date; a test fails if one does not.
+</li>
+<li><strong><code>--limits</code></strong>, reporting subscription rate-limit windows: how much of each is consumed, when it resets, and — labelled separately — the pace that implies. These are the only figures contextbill prints that are not derived from a transcript. Claude Code reads the <code>anthropic-ratelimit-unified-*</code> response headers and writes them to a statusLine command's stdin, so a window that is present is the vendor's own count. contextbill never infers one: with no readable payload it says it cannot see a window. There is no window at all on an API-key, Bedrock or Vertex session, nor for a subscriber before the first API response of the session. Writes no file; combines with <code>--json</code>.
+</li>
+<li><strong>A rate-limit segment on <code>--statusline</code></strong>, when the payload carries one: <code>$0.94 API-equiv · 16 turns · 2.7M tok · session · 7d 63% used · ~2d1h to limit (projected)</code>. Absent, the line is unchanged.
+</li></ul>
+<h4>Fixed</h4>
+<ul>
+<li><strong><code>--plan</code> no longer books a whole session to the month it opened in.</strong> A session is now apportioned across calendar months by the timestamps its own model rows carry. <code>parse.ts</code> already buckets usage per model, per speed, per UTC day, and a UTC day never straddles a month boundary, so the split is exact rather than estimated. The old behaviour was worst exactly where <code>--plan</code> is read: because the break-even multiple is computed over <strong>complete</strong> months only, value dragged out of a partial month landed in a numerator that month is excluded from, inflating the one figure the flag exists to produce. Session *counts* still go whole to the start month, because a session is one session.
+</li>
+<li><strong><code>--scope today</code> no longer reads stdin.</strong> The rate-limit segment arrives on the statusline payload, and hoisting one shared read to the top of the function handed the cheap scope the expensive scope's failure mode — a host that leaves the pipe open. Only session scope reads stdin now, so the limit segment is session-scope only.
+</li></ul>
+<h4>Changed</h4>
+<ul>
+<li><strong>Every threshold in <code>waste.ts</code> was re-cut, and none was rescaled.</strong> They were all written when <code>turns</code> counted transcript lines rather than billed messages. Dividing them by the old inflation factor would leave a threshold still derived from the bug, so each was given back its meaning and re-cut against the distribution that meaning talks about. <code>LONG_SESSION_TURNS</code> 200 to 50, <code>DEAD_RUN_BYTES</code> 4,096 to 32,768, <code>DEAD_RUN_TURNS</code> 3 to <strong>2</strong> (a <code>&lt;=</code> filter, so it is the only one that moves down), and the length buckets 50/200/500/1000 to 10/50/150/400.
+</li></ul>
+<p><code>DEAD_RUN_BYTES</code> is the one worth knowing about: 4,096 matched <strong>zero</strong> transcripts, so the &quot;runs that died on startup&quot; finding could never fire. It had been calibrated against a scheduler's <code>*.log</code> files, while <code>bytes</code> is the JSONL transcript — Claude Code writes injected session context into the first records, so even a run that dies on startup leaves roughly 15 KB.</p>
+<p>On the corpus above: long sessions with no file written go from 2 ($164.89) to 9 ($293.50), the shortest of them 68 turns and the smallest worth $11.37; runs that died on startup go from <strong>0 to 15</strong>, running 14,663 to 30,047 bytes and 0 to 2 billed turns. The length buckets now populate every row — 309 / 106 / 86 / 54 / 16 sessions carrying 1.3% / 7.3% / 18.6% / 37.4% / 35.4% of main-session spend — where the old bands put two thirds of sessions in the first row and a single session in the last.</p>
+<p>The dead-run finding is Claude Code transcripts only, and the code enforces that. A Codex rollout is a different file written by a different program and nothing has measured what a dead one weighs, so those transcripts are skipped rather than judged against a floor cut on someone else's population.</p>
+<h4>Documentation</h4>
+<ul>
+<li><strong>The README statusline benchmark table is gone.</strong> It had five rows and a stated method, and it has now failed to reproduce twice on the machine it was measured on. Re-measured 2026-09-09 against the frozen corpus above: the <code>node -e &quot;&quot;</code> floor read 0.09 s against a published 0.17 s, session scope on the median transcript 0.15 s against 0.28 s, on the largest 0.46 s against 0.67 s, and a full report 14.8 s against 20.1 s on a corpus 17% larger. <code>--scope today</code> could not be measured at all, because a frozen copy contains no file modified today.
+</li></ul>
+<p>The floor is what settles it: <code>node -e &quot;&quot;</code> runs no contextbill code, so a 1.9x move there means the published table described a machine state rather than a program. The re-measurement was itself taken on a busy machine, so it is an upper bound and not a replacement. The section now explains why the scopes differ and gives a recipe for measuring it on your own hardware.</p>
+<ul>
+<li><strong>Two sections that recorded a decision the code had already reversed were replaced, not amended.</strong> <code>METHODOLOGY.md</code> and <code>CLAUDE.md</code> both stated that cross-transcript merging was deliberately not done, and both now say what actually runs and that the old reading was wrong. Leaving both readings in place would teach the next reader that shipped work is an oversight.
+</li>
+<li><code>METHODOLOGY.md</code> gains sections on the waste thresholds and on rate-limit windows, and its deduplication figures were re-measured on the corpus above rather than carried forward.
+</li></ul>
+</details>
+<details class="release">
+<summary id="contextbill-0.3.0">0.3.0 <span>2026-09-03</span></summary>
+<h4>Every total drops, by 2.43x on the corpus it was measured against</h4>
+<p>Claude Code writes each streamed assistant message into the transcript several times, and every one of those lines repeats that message's <strong>cumulative</strong> usage rather than an increment. <code>parse.ts</code> summed <code>message.usage</code> once per line, so it counted each message as many times as it was rewritten.</p>
+<p>Measured 2026-09-03 over 1,884 transcripts and 413,702 lines, naive and deduplicated computed from the same text in one pass so a live append could not fake the delta: 150,662 usage-bearing lines collapse to 65,474 messages. Summing every line inflated input 3.44x, cache writes 2.83x, cache reads 2.23x and output 2.16x, and the priced total 2.43x — $33,671.16 against $13,855.18.</p>
+<p>Usage is now deduplicated by <code>message.id</code>, keeping the <strong>maximum per field</strong> — not the sum, and not the last line, because the rewrites are cumulative while their arrival order is not guaranteed. A record carrying no <code>message.id</code> still counts as its own turn.</p>
+<p>Consequences worth knowing before comparing a new report against an old one:</p>
+<ul>
+<li><code>turns</code> now counts billed messages rather than transcript lines, so every session reports fewer turns and <code>usdPerTurn</code> rises.
+</li>
+<li>The startup-prefix figure changes in both directions. Its re-read multiplier (<code>turns - 1</code>) falls, because a rewrite is not another request; its per-session token count rises, because the prefix is now read from the collapsed first message instead of that message's first and usually partial line.
+</li>
+<li>Dead-run detection gets stricter in the right direction: a corpse whose few messages were rewritten past the <code>DEAD_RUN_TURNS</code> threshold used to escape the list.
+</li>
+<li>Deduplication is scoped to one transcript. A resumed session copies its parent's history into a new file, and those copies are <strong>not</strong> merged. <code>Report.deduplication</code> counts them and both the CLI summary and the HTML report say so.
+</li></ul>
+<h4>Added</h4>
+<ul>
+<li><strong><code>--statusline</code></strong>, printing one line and no file, for use as a Claude Code <code>statusLine</code> command. It reads the JSON Claude Code writes to the command's stdin and prices the transcript named there, falling back to the most recently modified one under <code>--root</code>. Two behaviours differ from every other mode on purpose: it writes no file, and it exits non-zero and prints nothing when it cannot answer, because a stack trace inside someone's prompt is worse than a missing line.
+</li>
+<li><strong><code>--scope &lt;session|today&gt;</code></strong>, what <code>--statusline</code> measures. Default <code>session</code>, one transcript. <code>today</code> filters on file modification time, so a session that began yesterday and continued today is counted in full — it is labelled <code>active today</code> rather than <code>today</code> for that reason, and it is a bound on today's spend rather than a measurement of it.
+</li>
+<li><strong><code>--source &lt;claude|codex|all&gt;</code></strong> and <strong><code>--codex-root &lt;dir&gt;</code></strong>, reading OpenAI Codex CLI rollouts alongside Claude Code transcripts. Opt-in, and the Codex tree is never opened on a default run. <code>prices.json</code> carries no OpenAI rates, so <strong>Codex tokens are counted and their dollars are left blank</strong> rather than guessed at; passing <code>--source</code> prints a per-source table so you can see which half of the corpus the dollar figure covers. Adding Codex never changes what your Claude Code usage costs.
+</li>
+<li><strong><code>--plan &lt;id&gt;</code></strong>, valuing usage against a subscription fee. The break-even multiple is computed over <strong>whole calendar months only</strong> and is <code>null</code> when the corpus contains none, because a partial month charged against a full fee reports a multiple that is too low. A metered plan gets no multiple at all — there is no flat fee to divide by. An unknown id lists the supported ones instead of silently reporting nothing.
+</li>
+<li><strong><code>src/index.ts</code>, a published library entry point.</strong> Import the analysis instead of shelling out and parsing text: <code>parseTranscript</code>, <code>parseCodexRollout</code>, <code>priceAll</code>, <code>aggregate</code>, <code>classify</code>, <code>renderReport</code>, <code>usd</code> and the rest, with every interface they accept or return exported as a type from the same entry. Nothing reachable from it touches the filesystem, so it bundles for a browser; <code>scan.ts</code>, which owns <code>node:fs</code>, is deliberately not exported and a test walks the import graph to keep it that way.
+</li></ul>
+</details>
+<details class="release">
+<summary id="contextbill-0.2.1">0.2.1 <span>2026-08-28</span></summary>
+<p>0.2.0 was tagged but never reached npm, so this is the first 0.2.x you can install.</p>
+<h4>Fixed</h4>
+<ul>
+<li>The CLI did nothing at all when run from an installed copy on macOS or Linux (<code>274b949</code>). npm installs <code>bin</code> as a symlink, so <code>argv[1]</code> was the link under <code>node_modules/.bin</code> while <code>import.meta.url</code> was the resolved file. The entry-point guard compared the two unresolved, concluded it was being imported rather than run, and returned without printing anything -- exit code 0, no output, nothing to search for. Both sides are resolved through <code>realpath</code> now. Windows was never affected: its <code>.cmd</code> and <code>.ps1</code> shims pass the real <code>dist/cli.js</code> path as <code>argv[1]</code>, not their own.
+</li></ul>
+</details>
+<details class="release">
+<summary id="contextbill-0.2.0">0.2.0 <span>2026-08-28</span></summary>
+<h4>Every dollar figure changed meaning, and one of them changed value</h4>
+<p>Two things in this release alter numbers you may already have written down.</p>
+<ul>
+<li><strong>Claude Sonnet 5 was priced 50% too high.</strong> The table carried $3/$15 per MTok on the reasoning that $2/$10 was introductory pricing expiring 2026-08-31. Anthropic's pricing page states that increase was cancelled and $2/$10 is the standard price. Any earlier report with Sonnet 5 usage in it overstates that usage; re-run to get a correct figure.
+</li>
+<li><strong>Figures are now labelled API-equivalent.</strong> No arithmetic changed for this one. The rates always were Anthropic's first-party API rates, so on a subscription the total is what the usage would cost if metered, not what anyone was charged. Every surface says so now instead of saying &quot;what your agents actually cost&quot;.
+</li></ul>
+<h4>Added</h4>
+<ul>
+<li>Cost by project, in the report and as <code>--project &lt;slug&gt;</code> to scope a run to one of them (<code>5d5b7e9</code>). Rows sum to the total exactly.
+</li>
+<li>Per-connector cost attribution: what each MCP server cost and how many calls it made (<code>c861f6d</code>). It can only see servers that were called — a transcript records no tool catalog — and the report says so rather than reading as a complete list.
+</li>
+<li>A delete button on every saved report in the hosted app (<code>5f19e22</code>).
+</li>
+<li><code>prices.json</code> now prices four retired models, so transcripts mentioning them are counted instead of dropping out of the total (<code>ad99ef6</code>).
+</li></ul>
+<h4>Fixed</h4>
+<ul>
+<li>The hosted app threw <code>NotReadableError</code> and lost the whole run when pointed at a transcript directory that was being written to — which is the normal case, since anyone measuring their usage has just been using Claude Code (<code>113902a</code>). Reads are now per-file with one retry, and coverage is reported when files are skipped.
+</li>
+<li><code>--root</code> pointed at a single project directory silently misreported: every project resolved to <code>unknown</code> and subagents were counted as sessions. The session depth is now derived from the corpus, and the CLI says when it has read one project rather than everything (<code>66c1bc2</code>).
+</li>
+<li>A transcript the CLI could not read was counted as one containing no usage, inflating <code>transcriptCount</code> while hiding the failure. It is now excluded and named on stderr (<code>0ba5347</code>).
+</li></ul>
+<h4>Changed (breaking for library consumers)</h4>
+<p>The CLI and its output are unaffected; these matter only if you import the package.</p>
+<ul>
+<li><code>SessionStat</code> gains two required fields, <code>connectorBytes</code> and <code>connectorCalls</code>. Code that constructs one by hand must supply them.
+</li>
+<li><code>Report</code> gains <code>byProject</code> and <code>byConnector</code>.
+</li>
+<li><code>scanCorpus</code> returns an additional <code>unreadable</code> array. <code>scanAll</code> is unchanged.
+</li>
+<li><code>scanFile</code> takes two new optional parameters (<code>sessionDepth</code>, <code>onUnreadable</code>) and keeps its previous behaviour when they are omitted.
+</li>
+<li><code>UnreadableFile</code> is exported from the core types; the web reader re-exports it.
+</li></ul>
+</details>
+<details class="release">
+<summary id="contextbill-0.1.0">0.1.0 <span>2026-08-26</span></summary>
+<p>Initial release. CLI with zero runtime dependencies that reads Claude Code transcripts, prices them, and writes a self-contained HTML report, plus the hosted app.</p>
+<p>[Unreleased]: https://github.com/MohammedAlkindi/switchyard/compare/contextbill-v0.5.0...HEAD [0.5.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.5.0 [0.4.1]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.4.1 [0.4.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.4.0 [0.3.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.3.0 [0.2.1]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.2.1 [0.2.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.2.0 [0.1.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.1.0</p>
+</details>
+      <!-- /gen:changelog -->
+            </section>
+          </main>
+        </div>
+      </div>
+
+      <!-- gen:footer -->
+      <footer class="footer">
+        <a class="brand" href="/">Switchyard</a>
+        <p>Local tools for running several coding agents on one repository.</p>
+        <div class="footer-links">
+          <a href="docs.html">Docs</a>
+          <a href="changelog.html" aria-current="page">Changelog</a>
+          <a href="security.html">Security</a>
+          <a href="research.html">Research</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="terms.html">Terms</a>
+          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </footer>
+      <!-- /gen:footer -->
+    </div>
+    <p id="copy-status" class="sr-only" role="status"></p>
+  </body>
+</html>
