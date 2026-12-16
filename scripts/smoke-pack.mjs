@@ -4,7 +4,7 @@
 //
 // It packs @switchyardhq/switchyard and the `contextbill` forwarder, bumps both to a
 // test version, then runs each install and upgrade case in a throwaway prefix. Nothing
-// is installed on the machine. A local registry (Verdaccio, fetched with npx, not a
+// is installed on the machine. A local registry (Verdaccio 5, which still runs on Node 18; fetched with npx, not a
 // dependency of this repository) serves the test versions and passes everything else
 // through to npmjs, so installs and upgrades follow the real dependency path. With
 // --no-registry the old published versions are not fetched and the upgrade cases are
@@ -108,7 +108,7 @@ async function startRegistry() {
       uplink +
       'log: { type: stdout, level: warn }\n',
   );
-  registryProc = spawn('npx', ['--yes', 'verdaccio@6', '--config', path.join(dir, 'config.yaml'), '--listen', `127.0.0.1:${port}`], {
+  registryProc = spawn('npx', ['--yes', 'verdaccio@5', '--config', path.join(dir, 'config.yaml'), '--listen', `127.0.0.1:${port}`], {
     stdio: 'ignore',
     shell: isWin,
   });
@@ -164,6 +164,9 @@ function pack() {
     const pj = path.join(dir, 'package', 'package.json');
     const j = JSON.parse(readFileSync(pj, 'utf8'));
     mutate(j);
+    // Already built. npm 9 runs `prepare` on pack even with --ignore-scripts, and the
+    // extracted copy has no compiler to run it with.
+    for (const s of ['prepare', 'prepack', 'postpack']) delete j.scripts?.[s];
     writeFileSync(pj, JSON.stringify(j, null, 2));
     if (after) after(dir);
     rmSync(file);
