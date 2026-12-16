@@ -19,3 +19,8 @@ npm-debug.log*
 
 # P3 evaluation: per-shard intermediates (merged results are committed)
 scripts/p3/results/shards/
+
+# Built into the package by prepack; see packages/switchyard/scripts/stage-parts.mjs
+packages/switchyard/contextbill/
+packages/switchyard/agenthq/
+release/contextbill-forwarder/prices.json

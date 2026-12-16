@@ -13,7 +13,12 @@
 const fs = require("fs");
 const path = require("path");
 
-const SY_LIST = path.resolve(__dirname, "..", "..", "switchyard", "dist", "commands", "list.js");
+// In the repository Fleet is packages/switchyard; in the published package it is the
+// package's own dist, two folders up from lib/.
+const SY_LIST = [
+  path.resolve(__dirname, "..", "..", "switchyard", "dist", "commands", "list.js"),
+  path.resolve(__dirname, "..", "..", "dist", "commands", "list.js"),
+].find((p) => fs.existsSync(p)) || path.resolve(__dirname, "..", "..", "switchyard", "dist", "commands", "list.js");
 const LISTING_TTL = 60e3;
 
 let listMod;

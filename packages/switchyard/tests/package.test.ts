@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,7 +32,8 @@ function packedFiles(): string[] {
   return cached;
 }
 
-describe('published package contents', () => {
+// Packing also builds and stages ContextBill, which is slow on a cold CI runner.
+describe('published package contents', { timeout: 180_000 }, () => {
   it('ships the Claude Code skill', () => {
     // Shipping the skill is how the "check before editing" convention travels;
     // the tools alone cannot convey it.
@@ -99,4 +100,34 @@ describe('published package contents', () => {
     expect(files.some((f) => f.startsWith('src/'))).toBe(false);
     expect(files.some((f) => f.startsWith('docs/'))).toBe(false);
   });
+});
+
+// The package also carries ContextBill and AgentHQ, staged by `prepack`.
+describe('the three parts in one package', () => {
+  it('ships them, and nothing AgentHQ writes locally', () => {
+    // A stray file of the kind AgentHQ keeps its secrets in.
+    const state = path.join(ROOT, '..', 'agenthq', '.state');
+    const stray = path.join(state, 'package-test-secret');
+    mkdirSync(state, { recursive: true });
+    writeFileSync(stray, 'not-a-secret');
+    let files: string[];
+    try {
+      cached = undefined;
+      files = packedFiles();
+    } finally {
+      rmSync(stray, { force: true });
+    }
+    for (const needed of [
+      'bin/switchyard.js',
+      'contextbill/dist/cli.js',
+      'contextbill/dist/index.d.ts',
+      'contextbill/prices.json',
+      'contextbill/package.json',
+      'agenthq/agent-dashboard.js',
+      'agenthq/package.json',
+    ]) {
+      expect(files).toContain(needed);
+    }
+    expect(files.filter((f) => /cortexai|(^|\/)\.|(^|\/)tests?\/|test-fixtures|\.map$|\.py$/.test(f))).toEqual([]);
+  }, 180_000);
 });
