@@ -44,13 +44,18 @@ git tag -a v0.6.1 -m "0.6.1"
 git push origin v0.6.1
 ```
 
-ContextBill works the same way with `--workspace=packages/contextbill` and a
-`contextbill-v<version>` tag, which runs `release-contextbill.yml`. Its price tests fail 60 days
-after the prices were last read, so re-read them first if they are close to that.
+One version covers the whole package, ContextBill and AgentHQ included. After npm serves it, tag
+the same commit `contextbill-v<version>`: `release-contextbill.yml` then publishes the `contextbill`
+forwarding package from `release/contextbill-forwarder`, and refuses if the main package is not on
+npm yet. `packages/contextbill` is private, so it cannot be published over the forwarder.
+ContextBill's price tests fail 60 days after the prices were last read, so re-read them first if
+they are close to that.
 
-After npm serves the new version, update the site: the version in `apps/site/package.json`, then
-the versions and release status in `docs.html`, `index.html` and `privacy.html`. Pushing
-`apps/site` to `main` deploys it, so doing this earlier would advertise a version nobody can install.
+After npm serves the new version, update the site: `version` and `releasedContextbill` in
+`apps/site/package.json`, then run `npm run build -w @switchyardhq/site`, which writes the
+versions, changelog and command tables into the pages. Release status in words is hand-written.
+Pushing `apps/site` to `main` deploys it, so doing this earlier would advertise a version nobody
+can install. A command or option on `main` but not on npm goes in `sourceOnly` in that file.
 
 The version lives in `packages/switchyard/package.json`. The root `package.json` has none, and
 `npm version` does not commit or tag from a workspace, so the last two steps are by hand.
@@ -72,4 +77,5 @@ Semver conventions for this package:
 - **minor, while the version is 0.x** — also anything that breaks existing usage, listed first in the changelog.
 - **major, from 1.0 on** — anything that breaks existing usage: renamed/removed commands or flags, changed exit-code semantics, or a `state.json` schema change without a migration path (`version` field in the schema exists for this).
 
-Only `dist/`, `schema/`, `skills/`, the README and the LICENSE ship to npm (`files` in `package.json`). `prepare` rebuilds `dist/` on publish, so there is no manual build step to forget.
+What ships to npm is the `files` list in `package.json`; `prepack` copies ContextBill and AgentHQ in.
+`node scripts/smoke-pack.mjs` installs and upgrades the packed packages as a user would. `prepare` rebuilds `dist/` on publish, so there is no manual build step to forget.

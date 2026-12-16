@@ -30,7 +30,8 @@ jobs:
 
       - name: Verify tag matches package.json version
         run: |
-          PKG_VERSION="contextbill-v$(node -p "require('./packages/contextbill/package.json').version")"
+          # One version for both packages: the forwarder carries the main package's.
+          PKG_VERSION="contextbill-v$(node -p "require('./packages/switchyard/package.json').version")"
           if [ "$PKG_VERSION" != "$GITHUB_REF_NAME" ]; then
             echo "Tag $GITHUB_REF_NAME does not match package.json version $PKG_VERSION" >&2
             exit 1
@@ -45,9 +46,18 @@ jobs:
       - name: Test
         run: npm run test --workspace=packages/contextbill
 
+      # `contextbill` on npm is the forwarder in release/contextbill-forwarder.
+      - name: Stage the forwarder
+        run: node packages/switchyard/scripts/stage-forwarder.mjs
+
+      - name: Require the main package on the registry
+        run: |
+          VER="$(node -p "require('./packages/switchyard/package.json').version")"
+          npm view "@switchyardhq/switchyard@$VER" version
+
       - name: Check whether this version is already on the registry
         id: registry
-        working-directory: packages/contextbill
+        working-directory: release/contextbill-forwarder
         run: |
           PKG="$(node -p "require('./package.json').name")"
           VER="$(node -p "require('./package.json').version")"
@@ -60,7 +70,7 @@ jobs:
 
       - name: Publish to npm
         if: steps.registry.outputs.published == 'false'
-        working-directory: packages/contextbill
+        working-directory: release/contextbill-forwarder
         run: npm publish --provenance --access public
         # NODE_AUTH_TOKEN can be dropped once npm Trusted Publishing is
         # configured for this package on npmjs.com.

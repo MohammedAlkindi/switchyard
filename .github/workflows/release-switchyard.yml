@@ -45,6 +45,13 @@ jobs:
       - name: Test
         run: npm run test --workspace=packages/switchyard
 
+      # ContextBill and AgentHQ ship inside this package, so their checks gate it too.
+      - name: Test the bundled parts
+        run: |
+          npm run build --workspace=packages/contextbill
+          npm run test --workspace=packages/contextbill
+          npm run test --workspace=packages/agenthq
+
       - name: Check whether this version is already on the registry
         id: registry
         working-directory: packages/switchyard
