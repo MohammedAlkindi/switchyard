@@ -973,6 +973,8 @@ class ClaudeAdapter extends BaseAdapter {
         ok: false,
         msg: "Only background agents can be opened in a terminal.",
       };
+    if (process.platform !== "win32")
+      return { ok: false, msg: `Run this in a terminal: claude attach ${r.id}` };
     cp.spawn(
       "cmd.exe",
       [

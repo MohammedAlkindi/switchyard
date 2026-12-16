@@ -458,6 +458,8 @@ function attachAgent(sid) {
   }
   const r = roster.rows.get(sid);
   if (!r || r.kind !== "background" || !/^[0-9a-f]{8}$/.test(r.id || "")) return { ok: false, msg: "Only background agents can be opened in a terminal." };
+  // There is no cmd.exe elsewhere, and a failed spawn with no listener would stop the server.
+  if (process.platform !== "win32") return { ok: false, msg: `Run this in a terminal: claude attach ${r.id}` };
   cp.spawn("cmd.exe", ["/c", `start "${(r.name || r.id).replace(/["%^&|<>]/g, "")}" "${CLAUDE_EXE}" attach ${r.id}`],
     { detached: true, stdio: "ignore", windowsVerbatimArguments: true }).unref();
   const msg = `Opened "${r.name || r.id}" in a terminal`;
@@ -1196,7 +1198,7 @@ function printHelp() {
   console.log(`Agent HQ - Visual control plane & animated office simulator for AI agents
 
 Usage:
-  node agent-dashboard.js [options]
+  ${process.env.AGENT_HQ_COMMAND || "node agent-dashboard.js"} [options]
 
 Options:
   --open        Start background server if needed and open dashboard in Chrome/browser

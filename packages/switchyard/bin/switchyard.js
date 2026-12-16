@@ -59,6 +59,7 @@ if (sub === undefined || sub === '--help' || sub === '-h' || sub === 'help') {
   // AgentHQ keeps its secrets next to its code unless told otherwise. In an installed
   // package that is inside node_modules, which an upgrade replaces and may be read-only.
   process.env.AGENT_HQ_STATE_DIR ??= path.join(os.homedir(), '.switchyard', 'agenthq');
+  process.env.AGENT_HQ_COMMAND = 'switchyard hq';
   const child = spawn(process.execPath, [at('agenthq/agent-dashboard.js'), ...rest], {
     stdio: 'inherit',
   });
