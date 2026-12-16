@@ -1,0 +1,42 @@
+# Installs the packed packages on three systems, on the oldest and newest supported Node.
+name: Pack smoke test
+
+on:
+  push:
+    branches: ['distribution/**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node-version: ['18.17', '24']
+    name: smoke / ${{ matrix.os }} / node ${{ matrix.node-version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: |
+          npm run build --workspace=packages/contextbill
+          npm run build --workspace=packages/switchyard
+
+      - name: Install and upgrade the packed packages
+        run: node scripts/smoke-pack.mjs
