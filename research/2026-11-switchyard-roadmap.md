@@ -25,7 +25,8 @@ more. "Done" items were implemented and tested on branch
    the "agent" edits are scripted stub files. `scripts/benchmark-results.json`
    therefore shows identical token totals for every task (61,950 vs 43,370).
    Its `costMultiplier: 0.85` and `meanSpeedup: 0.18` must not be cited. The
-   collision fields are real git operations on synthetic edits.
+   collision fields are real git operations on synthetic edits. (Both files were
+   removed on 2026-12-19, with the brief that quoted them.)
 3. **Real fix patches rarely change interfaces.** Across the 300 SWE-bench Lite
    gold patches, 8 change the header of a public callable in the patched file,
    and for the generated stale caller only 1 of those 8 breaks. Without injected
