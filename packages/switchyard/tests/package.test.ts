@@ -102,6 +102,18 @@ describe('published package contents', { timeout: 180_000 }, () => {
   });
 });
 
+it('names this repository in both published packages, as npm provenance requires', () => {
+  for (const directory of ['packages/switchyard', 'release/contextbill-forwarder']) {
+    const manifest = path.join(ROOT, '..', '..', directory, 'package.json');
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8')) as { repository?: unknown };
+    expect(pkg.repository, directory).toEqual({
+      type: 'git',
+      url: 'git+https://github.com/MohammedAlkindi/switchyard.git',
+      directory,
+    });
+  }
+});
+
 // The package also carries ContextBill and AgentHQ, staged by `prepack`.
 describe('the three parts in one package', () => {
   it('ships them, no gateway, and nothing AgentHQ writes locally', () => {
