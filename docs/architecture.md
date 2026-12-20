@@ -54,7 +54,7 @@ Switchyard needs git >= 2.31 (`rev-parse --path-format=absolute`, used to resolv
 
 ## Why worktrees, not just branches
 
-Branches alone don't isolate anything — they share one working directory and one index. The incident that motivated this project was exactly that failure mode: two agents on one checkout, one ran `git reset` mid-merge while the other was editing the same files, and the merge state silently vanished.
+Branches alone don't isolate anything — they share one working directory and one index. This project started after several agents collided in one repository and it took hours to trace each one's changes and resolve the merge conflicts. Sharing a checkout can also lose work outright: if one agent runs `git reset` while another is in the middle of a merge, the merge state is gone.
 
 Worktrees give each agent a **real, separate directory on disk** with its own checked-out files, its own index, and its own HEAD. A `git reset`, `git checkout`, or half-finished merge inside `.fleet/worktrees/codex/` physically cannot disturb the files in `.fleet/worktrees/claude/` or in your main checkout. The only shared surface is the object database and refs — which is precisely what makes `fleet check` cheap: all branches are visible from the main repo without fetching or copying anything.
 
