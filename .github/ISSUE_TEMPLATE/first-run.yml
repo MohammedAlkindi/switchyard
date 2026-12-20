@@ -1,0 +1,36 @@
+name: First run
+description: You tried it and something was confusing, missing or annoying
+labels: [usability]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Short answers are fine. The steps are in
+        [docs/try-it.md](https://github.com/MohammedAlkindi/switchyard/blob/main/docs/try-it.md).
+  - type: input
+    id: stopped
+    attributes:
+      label: Where did you stop, or did you finish?
+      placeholder: "Step 4: I did not know which folder to open"
+    validations:
+      required: true
+  - type: textarea
+    id: confusing
+    attributes:
+      label: What was confusing or annoying?
+    validations:
+      required: true
+  - type: dropdown
+    id: again
+    attributes:
+      label: Would you use it on real work?
+      options: ["Yes", "No", "Not yet"]
+  - type: textarea
+    id: missing
+    attributes:
+      label: If not, what is missing?
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      placeholder: Windows 11, Claude Code, 3 agents on one repository

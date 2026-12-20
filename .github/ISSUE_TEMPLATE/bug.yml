@@ -1,0 +1,39 @@
+name: Bug
+description: Something did the wrong thing, or a number is wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Remove private paths, code and prompts.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      options: [Fleet, ContextBill, AgentHQ, Website or docs]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you ran, what you expected, and what happened
+      description: The exact commands and the full message. Say so if work was lost.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Operating system, and the output of these commands
+      value: |
+        OS:
+        fleet --version:
+        contextbill --version:
+        node --version:
+        git --version:
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `fleet doctor`, for a Fleet bug
+      render: text
