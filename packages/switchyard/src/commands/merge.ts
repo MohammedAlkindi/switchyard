@@ -19,7 +19,7 @@ import {
   verifyBranch,
 } from '../lib/git.js';
 import { offAgentBranch, readWorktreeHead, removeEmptyLeftover, worktreeOnDisk } from '../lib/head.js';
-import { mergeProgress, recordMatchesMerge } from '../lib/interrupted.js';
+import { mergedCommits, mergeProgress, recordMatchesMerge } from '../lib/interrupted.js';
 import { withLock } from '../lib/lock.js';
 import { runShell } from '../lib/proc.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
@@ -124,8 +124,10 @@ async function mergeLocked(
       previous.branchTip === (await revParseOid(git, record.branch));
     if (!same) {
       throw new FleetError(
-        `The merge of ${previous.agent.branch} into ${previous.into} was interrupted and is not settled.\n` +
-          'Roll it back with `fleet undo`, or keep it with `fleet doctor --fix`. Then re-run this merge.',
+        `The merge of ${previous.agent.branch} into ${previous.into} was interrupted and is not settled. ` +
+          `It put these commits on ${previous.into}:\n${await mergedCommits(git, previous)}\n` +
+          `Take them off with \`fleet undo\`, which resets ${previous.into} to ${previous.headBefore.slice(0, 12)}, ` +
+          'or keep them with `fleet doctor --fix`. Then re-run this merge.',
       );
     }
   }

@@ -1,5 +1,6 @@
 import type { SimpleGit } from 'simple-git';
 import { isMergedInto, revParseOid } from './git.js';
+import { sanitizeText } from './mcp.js';
 import type { UndoRecord } from './undo.js';
 
 /**
@@ -39,6 +40,21 @@ export async function mergeProgress(git: SimpleGit, record: UndoRecord): Promise
     : { kind: 'moved-on' };
 }
 
+const MAX_COMMITS_SHOWN = 10;
+
+/**
+ * The agent's commits that `fleet undo` takes off the target branch, one per
+ * line. Git cannot prove a fast-forward was a merge, so showing them is how the
+ * operator notices a commit of their own. Agents write these subjects.
+ */
+export async function mergedCommits(git: SimpleGit, record: UndoRecord): Promise<string> {
+  const raw = await git.raw(['rev-list', '--oneline', `${record.headBefore}..${record.branchTip}`]);
+  const commits = raw.split('\n').filter(Boolean);
+  const shown = commits.slice(0, MAX_COMMITS_SHOWN).map((line) => `  ${sanitizeText(line)}`);
+  if (commits.length > shown.length) shown.push(`  and ${commits.length - shown.length} more`);
+  return shown.join('\n');
+}
+
 /**
  * Whether `headBefore` really is where the target branch stood before the
  * recorded merge, judged from git history instead of the record alone.
@@ -60,8 +76,13 @@ export async function recordMatchesMerge(
   // Fast-forward: the target simply moved to the agent's tip.
   if (record.headAfter !== record.branchTip) return false;
   if (!(await isMergedInto(git, record.headBefore, record.headAfter))) return false;
-  // The branch reflog's previous entry is the pre-merge commit. When there is
-  // no reflog to consult, the ancestry check above is all git can offer.
-  const previous = await revParseOid(git, `${record.into}@{1}`);
-  return previous === null || previous === record.headBefore;
+  // A fast-forward leaves no merge commit, so an operator's own last commit
+  // looks the same to the checks above. The reflog tells them apart: its last
+  // entry names the merge, and the one before it is the pre-merge commit. With
+  // no reflog to consult, the ancestry check is all git can offer.
+  const target = `refs/heads/${record.into}`;
+  const previous = await revParseOid(git, `${target}@{1}`);
+  if (previous === null) return true;
+  const how = await git.raw(['reflog', 'show', '-1', '--format=%gs', target]);
+  return previous === record.headBefore && how.startsWith(`merge ${record.agent.branch}:`);
 }

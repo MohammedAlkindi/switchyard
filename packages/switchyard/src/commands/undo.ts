@@ -17,7 +17,7 @@ import {
   uncommittedFiles,
 } from '../lib/git.js';
 import type { SimpleGit } from 'simple-git';
-import { mergeProgress, recordMatchesMerge } from '../lib/interrupted.js';
+import { mergedCommits, mergeProgress, recordMatchesMerge } from '../lib/interrupted.js';
 import { withLock } from '../lib/lock.js';
 import { readState, worktreeAbsPath, writeState } from '../lib/state.js';
 import { clearUndoRecord, readUndoRecord, UNDO_BRANCH_REF, UNDO_HEAD_REF } from '../lib/undo.js';
@@ -188,6 +188,10 @@ async function undoLocked(repoRoot: string): Promise<UndoResult> {
     );
   }
 
+  if (record.headBefore !== record.headAfter) {
+    console.log(`Taking these commits off ${record.into}. They stay on ${record.agent.branch}:`);
+    console.log(await mergedCommits(git, record));
+  }
   await resetHardTo(git, record.headBefore);
 
   // Cleanup may have been interrupted before its final flags were persisted.
@@ -215,8 +219,16 @@ async function undoLocked(repoRoot: string): Promise<UndoResult> {
   await deleteRef(git, UNDO_BRANCH_REF);
   clearUndoRecord(repoRoot);
 
-  console.log(ok(`Undid the merge of ${record.agent.branch} into ${record.into}.`));
-  console.log(`  ${record.into} reset to ${record.headBefore.slice(0, 12)}`);
+  if (record.headBefore === record.headAfter) {
+    console.log(
+      warn(
+        `${record.agent.branch} was already in ${record.into} when that merge ran, so ${record.into} is unchanged.`,
+      ),
+    );
+  } else {
+    console.log(ok(`Undid the merge of ${record.agent.branch} into ${record.into}.`));
+    console.log(`  ${record.into} reset to ${record.headBefore.slice(0, 12)}`);
+  }
   if (restoredBranch) console.log(`  branch ${record.agent.branch} restored`);
   if (restoredWorktree) console.log(`  worktree restored at ${abs}`);
   console.log(dim('  single-level: the undo record is now cleared'));

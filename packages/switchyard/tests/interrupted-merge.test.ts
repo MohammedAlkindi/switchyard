@@ -7,9 +7,14 @@ import { doctor } from '../src/commands/doctor.js';
 import { merge } from '../src/commands/merge.js';
 import { spawn } from '../src/commands/spawn.js';
 import { undo } from '../src/commands/undo.js';
-import { gitAt, revParseOid } from '../src/lib/git.js';
+import { gitAt, revParseOid, updateRef } from '../src/lib/git.js';
 import { readState } from '../src/lib/state.js';
-import { readUndoRecord, UNDO_HEAD_REF } from '../src/lib/undo.js';
+import {
+  readUndoRecord,
+  UNDO_BRANCH_REF,
+  UNDO_HEAD_REF,
+  writeUndoRecord,
+} from '../src/lib/undo.js';
 import { commitFile, makeTempRepo, worktreePath } from './helpers.js';
 import type { TempRepo } from './helpers.js';
 
@@ -66,6 +71,8 @@ async function killedMerge(when: 'before-git' | 'after-git'): Promise<string> {
   expect(readUndoRecord(repo.root)?.headAfter).toBeNull();
   return before;
 }
+
+const printed = (): string => vi.mocked(console.log).mock.calls.map((c) => String(c[0])).join('\n');
 
 const undoCheck = async (fix = false) =>
   (await doctor({ cwd: repo.root, fix })).checks.find((c) => c.name === 'undo-record');
@@ -146,7 +153,10 @@ describe('a fleet merge that was killed after git moved the branch', () => {
     await work('bob');
     const before = await killedMerge('after-git');
 
-    await expect(merge('bob', { cwd: repo.root })).rejects.toThrow(/interrupted and is not settled/);
+    // It names the commits, so an operator can see whether one of them is theirs.
+    await expect(merge('bob', { cwd: repo.root })).rejects.toThrow(
+      /interrupted and is not settled[^]*[0-9a-f]{7,} feat: from alice/,
+    );
     await undo({ cwd: repo.root });
 
     expect(await oid('main')).toBe(before);
@@ -187,6 +197,67 @@ describe('a fleet merge that was killed before git moved the branch', () => {
     await expect(undo({ cwd: repo.root })).rejects.toThrow(/git merge --abort/);
     expect((await undoCheck())?.detail).toMatch(/git merge --abort/);
   });
+});
+
+it.each(['pending', 'complete'])(
+  'a forged %s record does not pass the last commit off as a merge',
+  async (kind) => {
+    // Agents can write the record and the refs. Here they claim that the
+    // operator's own commit on main was a fast-forward of alice's branch.
+    await spawn('bob', { cwd: repo.root });
+    await work('bob');
+    const headBefore = await oid('main');
+    await commitFile(repo.root, 'mine.txt', 'm\n', 'feat: the operator');
+    const mine = await oid('main');
+    await gitAt(worktreePath(repo.root, 'alice')).raw(['reset', '--hard', 'main']);
+    const agent = readState(repo.root).agents['alice'];
+    if (!agent) throw new Error('fixture unresolved');
+    await updateRef(gitAt(repo.root), UNDO_HEAD_REF, headBefore);
+    await updateRef(gitAt(repo.root), UNDO_BRANCH_REF, mine);
+    writeUndoRecord(repo.root, {
+      version: 1,
+      agent,
+      into: 'main',
+      headBefore,
+      branchTip: mine,
+      headAfter: kind === 'pending' ? null : mine,
+      cleaned: false,
+      branchDeleted: false,
+      mergedAt: new Date().toISOString(),
+    });
+
+    await expect(undo({ cwd: repo.root })).rejects.toThrow(/refusing/i);
+    expect(await oid('main')).toBe(mine);
+    // Nor does it hold up another agent's merge.
+    await merge('bob', { cwd: repo.root });
+  },
+);
+
+it('does not claim to undo a merge that changed nothing', async () => {
+  await work();
+  await merge('alice', { cwd: repo.root, clean: false });
+  await commitFile(repo.root, 'newer.txt', 'n\n', 'feat: newer work');
+  const tip = await oid('main');
+  await merge('alice', { cwd: repo.root, clean: false });
+  vi.mocked(console.log).mockClear();
+
+  await undo({ cwd: repo.root });
+
+  expect(printed()).toContain('main is unchanged');
+  expect(printed()).not.toContain('Undid');
+  expect(await oid('main')).toBe(tip);
+});
+
+it('undo lists the commits it takes off, without the escape codes in their subjects', async () => {
+  await commitFile(worktreePath(repo.root, 'alice'), 'a.txt', 'x\n', 'feat: \x1b[2Jfrom alice');
+  await commitFile(repo.root, 'other.txt', 'o\n', 'feat: meanwhile on main');
+  await merge('alice', { cwd: repo.root });
+  vi.mocked(console.log).mockClear();
+
+  await undo({ cwd: repo.root });
+
+  expect(printed()).toMatch(/off main[^]*on fleet\/alice[^]*[0-9a-f]{7,} feat: from alice/);
+  expect(printed()).not.toContain('meanwhile on main');
 });
 
 it('does not advise aborting a merge the operator started', async () => {
