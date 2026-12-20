@@ -307,6 +307,11 @@ async function main() {
     const r = g1.run('switchyard', ['cost', '--version']);
     expect(r.stdout.trim().includes(V), r.out);
   });
+  check('main: switchyard cost --help names the command that is installed', () => {
+    const r = g1.run('switchyard', ['cost', '--help']);
+    expect(/^ {2}switchyard cost \[options\]/m.test(r.stdout), r.out.slice(0, 300));
+    expect(!/^ {2}contextbill \[/m.test(r.stdout), 'help names a command this package does not install');
+  });
   check('main: switchyard hq --help or a clear Node message', () => {
     const r = g1.run('switchyard', ['hq', '--help']);
     const [major, minor] = process.env.SMOKE_NODE_DIR

@@ -12,6 +12,7 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
 
 - An invalid `--cache-ttl` or `--top` value is named on stderr. It was dropped without a
   word, so `--cache-ttl 1hr` priced at the 5-minute rate and looked like it had worked.
+- So is any option that is missing its value.
 
 ## [0.5.0] - 2026-12-15
 

@@ -50,10 +50,13 @@ import type {
  *     `runStatusline`.
  */
 
+/** What the user typed to get here: `switchyard cost` sets this, and has no `contextbill` command. */
+const COMMAND = process.env.CONTEXTBILL_COMMAND ?? 'contextbill';
+
 const HELP = `contextbill — what your coding agents cost at API rates
 
 USAGE
-  contextbill [options]
+  ${COMMAND} [options]
 
 OPTIONS
   --root <dir>       Claude Code transcript root. Default: ~/.claude/projects
@@ -197,7 +200,11 @@ export function parseArgs(argv: readonly string[], home: string): Options {
     const arg = argv[i];
     if (arg === undefined) continue;
     const [flag, inlineValue] = arg.includes('=') ? arg.split('=', 2) : [arg, undefined];
-    const next = (): string | undefined => inlineValue ?? argv[++i];
+    const next = (): string | undefined => {
+      const v = inlineValue ?? argv[++i];
+      if (v === undefined) opts.unknown.push(`${flag} (no value)`);
+      return v;
+    };
 
     switch (flag) {
       case '--root': {
@@ -829,7 +836,7 @@ export function runLimits(opts: Options, now: number = Date.now()): number {
         '  Those windows come from the API, and Claude Code passes them to a statusLine\n' +
         "  command on stdin. Nothing readable arrived there, so there is nothing to report.\n" +
         '  Wire this up as a statusLine command, or pipe that JSON in:\n' +
-        '    "statusLine": { "type": "command", "command": "contextbill --limits" }\n' +
+        `    "statusLine": { "type": "command", "command": "${COMMAND} --limits" }\n` +
         '  There is no window on an API-key, Bedrock or Vertex session, and none for a\n' +
         '  subscriber until the first API response of the session. contextbill does not\n' +
         '  estimate one from your transcripts: a local guess cannot see usage from another\n' +
@@ -934,7 +941,7 @@ function main(): number {
   if (opts.unknown.length > 0 && !opts.statusline) {
     process.stderr.write(
       `contextbill: ignoring unrecognised flag(s): ${opts.unknown.join(', ')}\n` +
-        'Run "contextbill --help" for the supported options.\n\n',
+        `Run "${COMMAND} --help" for the supported options.\n\n`,
     );
   }
 

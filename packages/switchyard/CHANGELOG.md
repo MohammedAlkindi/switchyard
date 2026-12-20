@@ -33,6 +33,8 @@ this package.
   agent's branch. A merge refused because an earlier one was interrupted lists that one's
   commits too.
 - `fleet undo` no longer says it undid a merge that had changed nothing.
+- ContextBill's help and the status line it suggests name `switchyard cost` when you run it that
+  way, not a `contextbill` command you may not have.
 
 ### Changed
 

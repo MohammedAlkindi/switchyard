@@ -46,6 +46,7 @@ if (sub === undefined || sub === '--help' || sub === '-h' || sub === 'help') {
 } else if (sub === '--version' || sub === '-V' || sub === '-v') {
   process.stdout.write(`${version}\n`);
 } else if (sub === 'cost') {
+  process.env.CONTEXTBILL_COMMAND = 'switchyard cost';
   await run(at('contextbill/dist/cli.js'), rest);
 } else if (sub === 'hq') {
   const [major, minor] = process.versions.node.split('.').map(Number);

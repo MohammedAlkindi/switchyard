@@ -44,6 +44,11 @@ describe('parseArgs', () => {
     expect(parseArgs(['--cache-ttl=1h', '--top=5'], HOME).unknown).toEqual([]);
   });
 
+  it('names an option that is missing its value', () => {
+    expect(parseArgs(['--top', '5', '--cache-ttl'], HOME).unknown).toEqual(['--cache-ttl (no value)']);
+    expect(parseArgs(['--root'], HOME).unknown).toEqual(['--root (no value)']);
+  });
+
   it('collects unrecognised flags so a typo is not silently ignored', () => {
     // The failure this prevents: `--show-path` (singular) quietly doing nothing
     // and the user believing their paths were shown.
