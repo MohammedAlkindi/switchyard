@@ -1,47 +1,23 @@
-import { execSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, inject, it } from 'vitest';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
-interface PackResult {
-  files: { path: string }[];
-}
+// What npm says would ship, from the pack in global-setup.ts. The `files` field is easy
+// to get wrong, and a missing entry is only discovered after publishing.
+const files = inject('packedFiles');
 
-let cached: string[] | undefined;
-
-/**
- * Ask npm what would actually ship. The `files` field is easy to change and
- * easy to get wrong, and a missing entry is only discovered after publishing.
- *
- * Packing runs the `prepare` build, so the answer is memoized for the file.
- */
-function packedFiles(): string[] {
-  if (cached !== undefined) return cached;
-  // A single command string, not an argv array: npm is a .cmd shim on Windows,
-  // which Node refuses to spawn without a shell, and passing separate args
-  // through a shell is deprecated. The string is a constant — nothing is
-  // interpolated into it.
-  const raw = execSync('npm pack --dry-run --json', { cwd: ROOT, encoding: 'utf8' });
-  const [result] = JSON.parse(raw) as PackResult[];
-  if (result === undefined) throw new Error('npm pack returned no tarball description');
-  cached = result.files.map((f) => f.path.replace(/\\/g, '/'));
-  return cached;
-}
-
-// Packing also builds and stages ContextBill, which is slow on a cold CI runner.
-describe('published package contents', { timeout: 180_000 }, () => {
+describe('published package contents', () => {
   it('ships the Claude Code skill', () => {
     // Shipping the skill is how the "check before editing" convention travels;
     // the tools alone cannot convey it.
-    expect(packedFiles()).toContain('skills/switchyard/SKILL.md');
+    expect(files).toContain('skills/switchyard/SKILL.md');
   });
 
   it('ships a README and a LICENSE, with the README following the root one', () => {
-    const files = packedFiles();
     expect(files).toContain('README.md');
     expect(files).toContain('LICENSE');
     const read = (p: string) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
@@ -57,7 +33,6 @@ describe('published package contents', { timeout: 180_000 }, () => {
   });
 
   it('ships the compiled CLI and the config schema', () => {
-    const files = packedFiles();
     expect(files).toContain('dist/cli.js');
     expect(files).toContain('dist/commands/mcp.js');
     // `fleet init` reads the packaged skill at runtime; both must ship.
@@ -95,7 +70,6 @@ describe('published package contents', { timeout: 180_000 }, () => {
   });
 
   it('does not ship tests, sources, or docs', () => {
-    const files = packedFiles();
     expect(files.some((f) => f.startsWith('tests/'))).toBe(false);
     expect(files.some((f) => f.startsWith('src/'))).toBe(false);
     expect(files.some((f) => f.startsWith('docs/'))).toBe(false);
@@ -117,18 +91,7 @@ it('names this repository in both published packages, as npm provenance requires
 // The package also carries ContextBill and AgentHQ, staged by `prepack`.
 describe('the three parts in one package', () => {
   it('ships them, no gateway, and nothing AgentHQ writes locally', () => {
-    // A stray file of the kind AgentHQ keeps its secrets in.
-    const state = path.join(ROOT, '..', 'agenthq', '.state');
-    const stray = path.join(state, 'package-test-secret');
-    mkdirSync(state, { recursive: true });
-    writeFileSync(stray, 'not-a-secret');
-    let files: string[];
-    try {
-      cached = undefined;
-      files = packedFiles();
-    } finally {
-      rmSync(stray, { force: true });
-    }
+    // The setup leaves a stray secret in AgentHQ's .state folder while it packs.
     for (const needed of [
       'bin/switchyard.js',
       'contextbill/dist/cli.js',
@@ -141,5 +104,5 @@ describe('the three parts in one package', () => {
       expect(files).toContain(needed);
     }
     expect(files.filter((f) => /cortexai|gateway|(^|\/)\.|(^|\/)tests?\/|test-fixtures|\.map$|\.py$/.test(f))).toEqual([]);
-  }, 180_000);
+  });
 });
