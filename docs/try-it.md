@@ -3,7 +3,8 @@
 For someone who has never used Switchyard. Use a spare repository or a copy: this is early
 software. Stop at the first step that confuses you, because that is the most useful report.
 
-You need Node.js 18.17 or later, Git 2.38 or later, and two terminals.
+You need Node.js 18.17 or later, Git 2.38 or later, and two terminals. Fleet also runs on Git 2.31 to
+2.37, but it cannot try a merge in advance there, so what you see differs from the table.
 
 | # | Do this | You should see |
 | --- | --- | --- |
