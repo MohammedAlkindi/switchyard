@@ -16,6 +16,14 @@ CLI, and only when you click.
 ## Run it
 
 ```sh
+npm install -g @switchyardhq/switchyard
+switchyard hq --open      # http://127.0.0.1:7787
+switchyard hq --json      # one snapshot, then exit
+```
+
+From source:
+
+```sh
 npm run build -w contextbill            # cost engine
 npm run build -w @switchyardhq/switchyard  # Fleet, for worktree data (optional)
 node packages/agenthq/agent-dashboard.js --open   # http://127.0.0.1:7787

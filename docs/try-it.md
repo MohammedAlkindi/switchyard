@@ -18,8 +18,9 @@ You need Node.js 18.17 or later, Git 2.38 or later, and two terminals. Fleet als
 | 8 | `fleet merge one` | `Merged fleet/one into` your branch |
 | 9 | `fleet undo` | Your branch back where it was, and the folder for `one` restored |
 
-Cost report, on its own: `npx contextbill` in any folder. It reads the logs Claude Code keeps on
-your computer and sends nothing anywhere.
+Cost report: `switchyard cost` in any folder. It reads the logs Claude Code keeps on your computer
+and sends nothing anywhere. With Node.js 22.12 or later, `switchyard hq --open` shows your agent
+sessions on a local page.
 
 ## What to report
 

@@ -27,7 +27,6 @@ body:
       value: |
         OS:
         fleet --version:
-        contextbill --version:
         node --version:
         git --version:
     validations:

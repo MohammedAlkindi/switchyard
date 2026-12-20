@@ -68,7 +68,7 @@ describe('documentation', () => {
     const text = execFileSync(process.execPath, [COST_CLI, '--help'], { encoding: 'utf8' });
     const wrong = PAGES.flatMap((page) =>
       pageCode(read(`apps/site/public/${page}`))
-        .filter((line) => /^(?:\$ )?contextbill /.test(line.trim()))
+        .filter((line) => /^(?:\$ )?(?:contextbill|switchyard cost) /.test(line.trim()))
         .flatMap((line) => line.match(/--[a-z-]+/g) ?? [])
         .filter((flag) => !text.includes(flag))
         .map((flag) => `${page}: ${flag}`),

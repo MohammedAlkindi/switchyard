@@ -16,9 +16,9 @@
 | Part | What it does | Status |
 | --- | --- | --- |
 | **Fleet** (`fleet`) | Gives each agent its own worktree and branch, and reports conflicts between agents before you merge | Released on npm, before 1.0 |
-| **[ContextBill](https://github.com/MohammedAlkindi/switchyard/blob/main/packages/contextbill/README.md)** (`contextbill`) | Reads your agents' session logs and works out what they would cost at API prices | Released on npm, before 1.0 |
+| **[ContextBill](https://github.com/MohammedAlkindi/switchyard/blob/main/packages/contextbill/README.md)** (`switchyard cost`) | Reads your agents' session logs and works out what they would cost at API prices | Released on npm, before 1.0 |
 | **[Review viewer](https://switchyardhq.vercel.app/review.html)** | Shows a Fleet report in your browser. Nothing is uploaded | Available |
-| **[AgentHQ](https://github.com/MohammedAlkindi/switchyard/blob/main/packages/agenthq/README.md)** | A local page showing each session, whether it is waiting for you, and its estimated cost | Not released. Runs from source |
+| **[AgentHQ](https://github.com/MohammedAlkindi/switchyard/blob/main/packages/agenthq/README.md)** (`switchyard hq`) | A local page showing each session, whether it is waiting for you, and its estimated cost | Released on npm from 0.7.0, before 1.0 |
 | [ContextBill web app](https://github.com/MohammedAlkindi/switchyard/blob/main/apps/web/README.md) | The same cost report in a browser | Not deployed. Source only |
 | [CortexAI and its gateway](https://github.com/MohammedAlkindi/switchyard/blob/main/packages/cortexai/README.md) | Experiments. The gateway can answer with made-up text, so do not use it for real work | Not released |
 
@@ -31,10 +31,12 @@ This README describes the source on `main`, which can be ahead of npm. The [docu
 You need Node.js 18.17 or later and Git 2.31 or later. Git 2.38 or later is better: it lets Fleet test whether two branches would really conflict. Fleet's tests run on Windows, macOS and Linux.
 
 ```sh
-npm install -g @switchyardhq/switchyard contextbill
+npm install -g @switchyardhq/switchyard
 fleet --version
-contextbill --version
+switchyard --version
 ```
+
+That one package has all three tools. Only AgentHQ needs a newer Node.js: 22.12 or later. If you already use the `contextbill` package, its command keeps working: it now installs this package and forwards to it.
 
 The commands are the same in PowerShell, macOS Terminal and Linux shells.
 
@@ -76,7 +78,7 @@ fleet merge claude     # merge into your current branch and remove the worktree
 fleet undo             # roll that merge back if it was a mistake
 ```
 
-To see what your sessions would cost, run `contextbill`. It reads Claude Code logs by default and writes `contextbill-report.html`; add `--source all` to include Codex. The figures are estimates at published API prices, not your bill.
+To see what your sessions would cost, run `switchyard cost`. It reads Claude Code logs by default and writes `contextbill-report.html`; add `--source all` to include Codex. The figures are estimates at published API prices, not your bill.
 
 ## Which agents it works with
 
@@ -199,7 +201,7 @@ fleet check --json > collisions.json
 | `fleet list` and your folders disagree | Run `fleet doctor`. Commit your work before `fleet doctor --fix` |
 | `fleet undo` refuses | Something changed since the merge, such as a new commit, or a file it would overwrite. The message says which |
 | A `fleet` command was killed part-way | Run `fleet doctor`. It says what was left behind and how to finish or go back |
-| `contextbill: no transcripts at` | Claude Code keeps its logs in `~/.claude/projects`. If yours are elsewhere, use `--root <dir>` |
+| `contextbill: no transcripts at`, from `switchyard cost` | Claude Code keeps its logs in `~/.claude/projects`. If yours are elsewhere, use `--root <dir>` |
 
 ## Uninstall
 
@@ -207,11 +209,15 @@ fleet check --json > collisions.json
 
 1. Merge or save each agent's work, then run `fleet remove <agent>` for each one. Branches are kept unless you add `--delete-branch`.
 2. Delete `.fleet/`, `.fleetrc.json`, `.claude/skills/switchyard/` and the block between the `switchyard:begin` and `switchyard:end` markers in `AGENTS.md`.
-3. Delete `~/.switchyard/`, which holds the commands you approved with `fleet trust`.
+3. Delete `~/.switchyard/` if it exists. It holds the commands you approved with `fleet trust`, and the token AgentHQ makes for scripts that call it.
 
-## Run AgentHQ from source
+## AgentHQ
 
-AgentHQ needs Node.js 22.12 or later.
+```sh
+switchyard hq --open
+```
+
+It needs Node.js 22.12 or later. To run it from source instead:
 
 ```sh
 git clone https://github.com/MohammedAlkindi/switchyard.git

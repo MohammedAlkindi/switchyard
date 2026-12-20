@@ -9,13 +9,19 @@ this package.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
+One package now has all three tools: Fleet, ContextBill and AgentHQ.
+
 ### Added
 
 - ContextBill and AgentHQ are part of this package. The new `switchyard` command runs
   them: `switchyard cost` and `switchyard hq` (Node 22.12 or later). `fleet` is unchanged,
   and `switchyard` passes any other command to it.
 - The `contextbill` package now forwards to this one. Its command, import and
-  `prices.json` work as before; installing it installs this package.
+  `prices.json` work as before. Installing it installs this package, which is larger and
+  needs Node 18.17 instead of 18.0.
+- `mcpName` in `package.json`, which the MCP Registry asks for. It changes nothing when you run it.
 
 ### Fixed
 
@@ -394,7 +400,8 @@ Some commands now stop where 0.5.0 went ahead:
   even though unscoped `switchyard` is taken). The installed binary is
   `fleet`.
 
-[Unreleased]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MohammedAlkindi/Switchyard/compare/v0.3.0...v0.4.0

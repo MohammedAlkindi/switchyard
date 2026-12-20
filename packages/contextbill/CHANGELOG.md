@@ -8,6 +8,11 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-20
+
+ContextBill now ships inside `@switchyardhq/switchyard` and shares its version, so there is
+no 0.6.0. The `contextbill` package forwards to it.
+
 ### Fixed
 
 - An invalid `--cache-ttl` or `--top` value is named on stderr. It was dropped without a
@@ -368,7 +373,8 @@ The CLI and its output are unaffected; these matter only if you import the packa
 Initial release. CLI with zero runtime dependencies that reads Claude Code transcripts,
 prices them, and writes a self-contained HTML report, plus the hosted app.
 
-[Unreleased]: https://github.com/MohammedAlkindi/switchyard/compare/contextbill-v0.5.0...HEAD
+[Unreleased]: https://github.com/MohammedAlkindi/switchyard/compare/contextbill-v0.7.0...HEAD
+[0.7.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.7.0
 [0.5.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.5.0
 [0.4.1]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.4.1
 [0.4.0]: https://github.com/MohammedAlkindi/switchyard/releases/tag/contextbill-v0.4.0

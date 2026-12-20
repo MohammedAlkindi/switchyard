@@ -72,8 +72,11 @@ That information is already on your disk, in the transcripts. contextbill reads 
 ## Run it
 
 ```bash
-npx contextbill
+npm install -g @switchyardhq/switchyard
+switchyard cost
 ```
+
+`npx contextbill` runs the same code.
 
 Or from source:
 
