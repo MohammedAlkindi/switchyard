@@ -26,9 +26,10 @@ this package.
 - Running `fleet merge` again after `--no-clean` keeps the undo point of the first run.
 - `fleet undo` works when `fleet sync` came right before the merge. It refused, because the
   agent's branch then ends in a merge commit.
-- `fleet undo` also checks that the branch's reflog names the merge it is undoing, so a stale or
-  planted record alone cannot take your own last commit, or a merge you made by hand, off the
-  branch. An agent that also edits or deletes the reflog can still get past this.
+- `fleet undo` also checks that the branch's reflog ends with a merge of that agent's branch, so a
+  stale or planted record alone cannot take other work of yours off the branch. A plain
+  `git merge` of that branch that you ran yourself looks the same. An agent that also edits or
+  deletes the reflog can still get past this.
 - `fleet undo` lists the commits it takes off the branch. All but a merge commit stay on the
   agent's branch. A merge refused because an earlier one was interrupted lists that one's
   commits too.

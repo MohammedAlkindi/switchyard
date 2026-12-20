@@ -178,8 +178,8 @@ does not trust:
   waives the check for every repository and command, and fleet prints a
   notice when it relies on it.
 - `fleet merge` re-runs validation, and `fleet undo` checks its record against
-  the merge commit and the branch reflog, whose last entry must name that
-  agent's merge, before moving the branch back.
+  the merge commit and the branch reflog, whose last entry must be a merge of
+  that agent's branch, before moving the branch back.
 - Files under `.fleet/` are written through `writeFileAtomic`
   (`src/lib/safefs.ts`): the content goes to a new file with an unpredictable
   name, opened so the call fails if anything is already there, and is renamed
@@ -203,8 +203,10 @@ What this does not do:
   hook file that the merge itself changes runs in its new form.
 - The reflog is in `.git`, where agents can write. So `fleet undo` catches a
   stale or careless record, not one whose author also edited or deleted the
-  reflog. It lists the commits it takes off the target branch: check that list
-  for commits of your own. All but a merge commit stay on the agent's branch.
+  reflog. Nor can it tell `fleet merge` from a plain `git merge` of the same
+  branch that the operator ran. It lists the commits it takes off the target
+  branch: check that list for commits of your own. All but a merge commit stay
+  on the agent's branch.
 - Approving `validate` or `preMerge` approves the command line. The code it
   runs comes from the agent's branch.
 - `FLEET_ALLOW_GIT_CONFIG` accepts a key by name whatever its value, so a key
