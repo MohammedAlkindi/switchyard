@@ -261,11 +261,16 @@ function refreshWin(now) {
         if (!Array.isArray(rows)) rows = [rows];
         winTasks.rows = rows
           .filter((r) => /claude|antigravity|codex|node(\.exe)?\b|github|\\wt\\|agent|python/i.test(r.a || "") || /claude|agent/i.test(r.n || ""))
-          .map((r) => ({ name: r.n, state: r.s, last: Date.parse(r.last) || 0, next: Date.parse(r.next) || 0,
+          .map((r) => ({ name: r.n, state: r.s, last: taskTime(r.last), next: taskTime(r.next),
             res: r.res, resText: resultText(r.res), action: one(r.a, 160) }));
         winTasks.err = "";
       } catch { winTasks.err = "could not read Task Scheduler output"; }
     });
+}
+// Task Scheduler reports a task that never ran as last run on 1999-11-30.
+function taskTime(iso) {
+  const t = Date.parse(iso) || 0;
+  return t < Date.UTC(2000, 0, 1) ? 0 : t;
 }
 function resultText(code) {
   const c = Number(code) >>> 0;
@@ -889,7 +894,7 @@ function render(d){
   if(d.tasks.win.length){sc.append(h("h2",{style:"margin-top:16px"},"Windows Task Scheduler",h("span",{class:"n",text:d.tasks.winAt?"checked "+when(d.tasks.winAt,now):""})),
     h("table",{},h("thead",{},h("tr",{},["Task","State","Last run","Result","Next run"].map(x=>h("th",{text:x})))),
       h("tbody",{},d.tasks.win.map(t=>h("tr",{},h("td",{title:t.action,text:t.name}),h("td",{class:"m",text:t.state}),h("td",{class:"m",text:when(t.last,now)}),
-        h("td",{},t.resText==="ok"||t.resText==="running"?h("span",{class:"meta",text:t.resText}):h("span",{class:"chip err",text:t.resText})),
+        h("td",{},t.resText==="ok"||t.resText==="running"||t.resText==="never run"?h("span",{class:"meta",text:t.resText}):h("span",{class:"chip err",text:t.resText})),
         h("td",{class:"m",text:until(t.next,now)}))))))}
   else sc.append(h("div",{class:"empty",text:d.tasks.winErr||(d.tasks.winAt?"No Windows tasks run Claude, node or Github scripts.":"Checking Windows Task Scheduler…")}));
   // worktrees
@@ -1254,4 +1259,5 @@ module.exports = {
   printHelp,
   broadcastLogLine,
   sanitizeStream,
+  taskTime,
 };

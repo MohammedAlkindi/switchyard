@@ -50,7 +50,9 @@ test("repoLifecycle reads state.json at once and Fleet's own listing on the next
   assert.equal(first.agents.length, 1);
   assert.equal(first.agents[0].name, "claude");
   assert.equal(first.agents[0].ahead, null, "not measured until Fleet answers");
-  for (let i = 0; i < 100 && !(fleet._cache.get(root) || {}).listings; i++) await new Promise((r) => setTimeout(r, 50));
+  // Until Fleet answers, however slow the machine is at starting git.
+  for (let i = 0; i < 6000 && !(fleet._cache.get(root) || {}).at; i++) await new Promise((r) => setTimeout(r, 50));
+  assert.equal((fleet._cache.get(root) || {}).error, "");
   const second = fleet.repoLifecycle(root);
   const a = second.agents[0];
   assert.equal(a.ahead, 1);
