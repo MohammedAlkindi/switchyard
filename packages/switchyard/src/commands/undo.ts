@@ -1,7 +1,7 @@
 import { existsSync, lstatSync } from 'node:fs';
 import path from 'node:path';
 import { FleetError } from '../lib/errors.js';
-import { dim, ok, plural } from '../lib/format.js';
+import { dim, ok, plural, warn } from '../lib/format.js';
 import {
   addWorktreeForBranch,
   branchExists,
@@ -17,6 +17,7 @@ import {
   uncommittedFiles,
 } from '../lib/git.js';
 import type { SimpleGit } from 'simple-git';
+import { mergeProgress, recordMatchesMerge } from '../lib/interrupted.js';
 import { withLock } from '../lib/lock.js';
 import { readState, worktreeAbsPath, writeState } from '../lib/state.js';
 import { clearUndoRecord, readUndoRecord, UNDO_BRANCH_REF, UNDO_HEAD_REF } from '../lib/undo.js';
@@ -44,36 +45,52 @@ export async function undo(options: UndoOptions = {}): Promise<UndoResult> {
   return withLock(repoRoot, 'undo', () => undoLocked(repoRoot));
 }
 
-/**
- * Whether `headBefore` really is where the target branch stood before the
- * recorded merge, judged from git history instead of the record alone.
- */
-async function recordMatchesMerge(git: SimpleGit, record: UndoRecord): Promise<boolean> {
-  // "Already up to date": nothing moved, so the reset is a no-op.
-  if (record.headBefore === record.headAfter) return true;
-
-  const line = (await git.raw(['rev-list', '--parents', '-n', '1', record.headAfter])).trim();
-  const parents = line.split(/\s+/).slice(1);
-  if (parents.length >= 2) {
-    // A real merge commit names both sides itself.
-    return parents[0] === record.headBefore && parents[1] === record.branchTip;
+/** The record to undo, completed from git history if its merge was killed. */
+async function recordToUndo(
+  git: SimpleGit,
+  repoRoot: string,
+): Promise<UndoRecord & { headAfter: string }> {
+  const record = readUndoRecord(repoRoot);
+  if (!record) {
+    const headBefore = await revParseOid(git, UNDO_HEAD_REF);
+    throw new FleetError(
+      'Nothing to undo: no fleet merge has been recorded.' +
+        (headBefore
+          ? `\nA merge by fleet 0.6.0 or earlier may have been interrupted here. ` +
+            `Its target branch stood at ${headBefore} before the merge.`
+          : ''),
+    );
   }
-
-  // Fast-forward: the target simply moved to the agent's tip.
-  if (record.headAfter !== record.branchTip) return false;
-  if (!(await isMergedInto(git, record.headBefore, record.headAfter))) return false;
-  // The branch reflog's previous entry is the pre-merge commit. When there is
-  // no reflog to consult, the ancestry check above is all git can offer.
-  const previous = await revParseOid(git, `${record.into}@{1}`);
-  return previous === null || previous === record.headBefore;
+  const progress = await mergeProgress(git, record);
+  switch (progress.kind) {
+    case 'done':
+      return record as UndoRecord & { headAfter: string };
+    case 'merged':
+      console.log(
+        warn(`The merge of ${record.agent.branch} into ${record.into} was interrupted; undoing it.`),
+      );
+      return progress.record as UndoRecord & { headAfter: string };
+    case 'mid-merge':
+      throw new FleetError(
+        `The merge of ${record.agent.branch} into ${record.into} was interrupted while git was merging.\n` +
+          'Run `git merge --abort` in the main worktree to go back, then re-run the merge.',
+      );
+    case 'not-moved':
+      throw new FleetError(
+        `Nothing to undo: the merge of ${record.agent.branch} was interrupted before ${record.into} moved.\n` +
+          'Check `git status` in the main worktree for files git had already written.',
+      );
+    case 'moved-on':
+      throw new FleetError(
+        `The merge of ${record.agent.branch} into ${record.into} was interrupted, and ${record.into} has changed since.\n` +
+          `Undo would discard newer work — refusing. Before the merge it stood at ${record.headBefore}.`,
+      );
+  }
 }
 
 async function undoLocked(repoRoot: string): Promise<UndoResult> {
   const git = gitAt(repoRoot);
-  const record = readUndoRecord(repoRoot);
-  if (!record) {
-    throw new FleetError('Nothing to undo: no fleet merge has been recorded.');
-  }
+  const record = await recordToUndo(git, repoRoot);
   // The undo record is persisted input. Resolve and validate its path before
   // reset --hard or ref restoration touches anything.
   const abs = worktreeAbsPath(repoRoot, record.agent);

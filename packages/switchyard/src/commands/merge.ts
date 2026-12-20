@@ -19,16 +19,19 @@ import {
   verifyBranch,
 } from '../lib/git.js';
 import { offAgentBranch, readWorktreeHead, removeEmptyLeftover, worktreeOnDisk } from '../lib/head.js';
+import { mergeProgress, recordMatchesMerge } from '../lib/interrupted.js';
 import { withLock } from '../lib/lock.js';
 import { runShell } from '../lib/proc.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
 import { assertHooksTrusted } from '../lib/trust.js';
 import {
   clearUndoRecord,
+  readUndoRecord,
   UNDO_BRANCH_REF,
   UNDO_HEAD_REF,
   writeUndoRecord,
 } from '../lib/undo.js';
+import type { UndoRecord } from '../lib/undo.js';
 import { assertValidationResultClean } from '../lib/validation.js';
 import { check } from './check.js';
 import { clean } from './clean.js';
@@ -109,6 +112,22 @@ async function mergeLocked(
     throw new FleetError(
       'HEAD is detached in the main worktree. Check out the branch you want to merge into first.',
     );
+  }
+
+  // An earlier merge that was killed can still be undone. Starting another one
+  // would overwrite the only record of it. Re-running the same merge finishes it.
+  const previous = readUndoRecord(repoRoot);
+  const progress = previous && (await mergeProgress(git, previous));
+  if (previous && progress?.kind === 'merged') {
+    const same =
+      previous.agent.name === name &&
+      previous.branchTip === (await revParseOid(git, record.branch));
+    if (!same) {
+      throw new FleetError(
+        `The merge of ${previous.agent.branch} into ${previous.into} was interrupted and is not settled.\n` +
+          'Roll it back with `fleet undo`, or keep it with `fleet doctor --fix`. Then re-run this merge.',
+      );
+    }
   }
 
   const mainStatus = await git.status();
@@ -220,11 +239,11 @@ async function mergeLocked(
     }
   }
 
-  // Record the pre-merge world for `fleet undo`: refs now (GC-safe even after
-  // the branch is deleted), the JSON record immediately after Git succeeds.
-  // Any merge attempt invalidates the previous single-slot record.
-  const headBefore = await revParseOid(git, 'HEAD');
   const branchTip = await revParseOid(git, record.branch);
+  const head = await revParseOid(git, 'HEAD');
+  // Re-running a merge that already landed (killed before cleanup, or kept with
+  // --no-clean): the undo point is still where the branch stood before it.
+  const headBefore = (await landedFrom(git, previous, name, into, branchTip, head)) ?? head;
   if (!headBefore || !branchTip) {
     throw new FleetError(
       'Could not resolve HEAD or the agent branch; refusing to merge without undo state.',
@@ -252,27 +271,45 @@ async function mergeLocked(
     );
   }
 
-  clearUndoRecord(repoRoot);
+  // Everything `fleet undo` needs goes to disk before git moves the branch, so a
+  // merge killed at any later point can be rolled back. `headAfter` is filled in
+  // once git is done. The refs keep the commits after the branch is deleted.
+  // Any merge attempt replaces the previous single-slot record.
+  const pendingUndo: UndoRecord = {
+    version: 1,
+    agent: record,
+    into,
+    headBefore,
+    branchTip,
+    headAfter: null,
+    cleaned: false,
+    branchDeleted: false,
+    mergedAt: new Date().toISOString(),
+  };
+  writeUndoRecord(repoRoot, pendingUndo);
   await updateRef(git, UNDO_HEAD_REF, headBefore);
   await updateRef(git, UNDO_BRANCH_REF, branchTip);
+  const forgetUndo = async (): Promise<void> => {
+    clearUndoRecord(repoRoot);
+    await deleteRef(git, UNDO_HEAD_REF);
+    await deleteRef(git, UNDO_BRANCH_REF);
+  };
 
   try {
     await git.merge([record.branch]);
   } catch (err) {
     const status = await git.status();
     if (status.conflicted.length > 0) {
-      await deleteRef(git, UNDO_HEAD_REF);
-      await deleteRef(git, UNDO_BRANCH_REF);
       // Never leave the repo mid-merge: abort before reporting.
       await git.raw(['merge', '--abort']);
+      await forgetUndo();
       throw new FleetError(
         `Merging ${record.branch} into ${into} conflicts in ${plural(status.conflicted.length, 'file')}:\n` +
           status.conflicted.map((f) => `  ${f}`).join('\n') +
           `\nThe merge was aborted — ${into} is unchanged. Resolve manually with \`git merge ${record.branch}\` when ready.`,
       );
     }
-    await deleteRef(git, UNDO_HEAD_REF);
-    await deleteRef(git, UNDO_BRANCH_REF);
+    await forgetUndo();
     const message = err instanceof Error ? err.message : String(err);
     throw new FleetError(`git merge failed before starting: ${message}`);
   }
@@ -284,17 +321,7 @@ async function mergeLocked(
         `Undo refs were kept at ${UNDO_HEAD_REF} and ${UNDO_BRANCH_REF} for manual recovery.`,
     );
   }
-  const provisionalUndo = {
-    version: 1 as const,
-    agent: record,
-    into,
-    headBefore,
-    branchTip,
-    headAfter,
-    cleaned: false,
-    branchDeleted: false,
-    mergedAt: new Date().toISOString(),
-  };
+  const provisionalUndo: UndoRecord = { ...pendingUndo, headAfter };
   try {
     // Persist before cleanup: remove-worktree, delete-branch, or state writes
     // can fail independently after the target branch has already moved.
@@ -368,6 +395,24 @@ async function mergeLocked(
   }
 
   return { branch: record.branch, into, cleaned, branchDeleted, autoCleaned };
+}
+
+/**
+ * Where `into` stood before this agent's branch was merged, when the previous
+ * undo record shows that merge is the last thing that happened to it.
+ */
+async function landedFrom(
+  git: SimpleGit,
+  previous: UndoRecord | null,
+  name: string,
+  into: string,
+  branchTip: string | null,
+  head: string | null,
+): Promise<string | null> {
+  if (!previous || !head || previous.agent.name !== name) return null;
+  if (previous.into !== into || previous.branchTip !== branchTip) return null;
+  if (previous.headAfter !== null && previous.headAfter !== head) return null;
+  return (await recordMatchesMerge(git, { ...previous, headAfter: head })) ? previous.headBefore : null;
 }
 
 /**

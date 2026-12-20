@@ -16,7 +16,8 @@ export interface UndoRecord {
   into: string;
   headBefore: string;
   branchTip: string;
-  headAfter: string;
+  /** Null from just before git moves the branch until the merge is recorded. */
+  headAfter: string | null;
   /** Whether merge's cleanup removed the worktree (and state entry). */
   cleaned: boolean;
   branchDeleted: boolean;
@@ -27,6 +28,10 @@ export function undoPath(repoRoot: string): string {
   return path.join(fleetDir(repoRoot), 'undo.json');
 }
 
+/** Agents can write the record, and the ids in it reach git and the terminal. */
+const isOid = (value: unknown): boolean =>
+  typeof value === 'string' && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(value);
+
 export function readUndoRecord(repoRoot: string): UndoRecord | null {
   const file = undoPath(repoRoot);
   if (!existsSync(file)) return null;
@@ -34,7 +39,12 @@ export function readUndoRecord(repoRoot: string): UndoRecord | null {
     // Strip a UTF-8 BOM, same as readState: Windows editors add one.
     const parsed = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')) as UndoRecord;
     if (parsed.version !== 1) return null;
-    if (typeof parsed.headBefore !== 'string' || typeof parsed.agent?.name !== 'string') {
+    if (
+      !isOid(parsed.headBefore) ||
+      !isOid(parsed.branchTip) ||
+      typeof parsed.agent?.name !== 'string' ||
+      (parsed.headAfter !== null && !isOid(parsed.headAfter))
+    ) {
       return null;
     }
     return parsed;

@@ -17,6 +17,14 @@ this package.
 - The `contextbill` package now forwards to this one. Its command, import and
   `prices.json` work as before; installing it installs this package.
 
+### Fixed
+
+- A `fleet merge` killed after git moved the branch can be undone. `fleet undo` said there
+  was nothing to undo and `fleet doctor` found no problem, because the undo record was
+  written last. It is now written first. Running the same merge again finishes it, and
+  another merge is refused until this one is settled.
+- Running `fleet merge` again after `--no-clean` keeps the undo point of the first run.
+
 ### Removed
 
 - The experimental gateway code, which no command could reach, is no longer in the package.

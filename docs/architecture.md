@@ -220,21 +220,24 @@ Separate OS users or containers are the real boundary.
 
 ## Undo model
 
-`fleet merge` records its pre-merge world before touching anything: two refs —
-`refs/fleet/undo-head` (target branch HEAD) and `refs/fleet/undo-branch`
-(agent branch tip) — pin the commits against GC even after the branch is
-deleted. Immediately after Git succeeds — before worktree removal, branch
-deletion, or state writes — `.fleet/undo.json` stores the agent record, target
-branch, and post-merge HEAD. Cleanup finalizes its historical flags, but undo
+`fleet merge` records its pre-merge world before touching anything.
+`.fleet/undo.json` stores the agent record, the target branch and both commits,
+and two refs — `refs/fleet/undo-head` (target branch HEAD) and
+`refs/fleet/undo-branch` (agent branch tip) — pin the commits against GC even
+after the branch is deleted. Immediately after Git succeeds — before worktree
+removal, branch deletion, or state writes — the post-merge HEAD is added. Cleanup finalizes its historical flags, but undo
 inspects live branch/worktree state so even the provisional record recovers an
 interrupted cleanup. A failed or aborted Git merge deletes the refs and writes
-no record, so `fleet undo` can never act on a failed merge. Undo refuses unless
+no record, so `fleet undo` can never act on a failed merge. A merge
+that was killed leaves a record without a post-merge HEAD: undo, merge and doctor
+then work out from the named target branch and its history how far git got
+(`src/lib/interrupted.ts`). Undo refuses unless
 the current branch, HEAD, and refs all match the record, the main worktree
 has no tracked changes, no recreated file would be overwritten, and the agent
 name is not in use again; then it hard-resets the target branch, recreates any
 missing agent branch/worktree, restores the state entry, and clears the record.
 Single-level by design: any new merge overwrites the slot. `fleet doctor`
-reports a pending record.
+reports a pending record and an interrupted merge.
 
 ## MCP surface
 
@@ -357,7 +360,7 @@ An optional `.fleetrc.json` at the repo root (committed or not — the user's ch
 | `copyOnSpawn` | string[] (repo-root-relative) | `fleet spawn` copies these into every new worktree (gitignored essentials: `.env`, local config). Absolute paths and `..` segments are rejected at parse time | none |
 | `postSpawn` | string (shell command) | `fleet spawn` runs it inside the new worktree after copying. Failure is reported, worktree kept | none |
 | `preMerge` | string (shell command) | `fleet merge` runs it inside the agent's worktree after the collision gate; non-zero exit aborts before the merge starts | none |
-| `validate` | string (shell command) | `fleet validate` runs it inside the agent's worktree and records the result for that commit. When set, `fleet merge` requires a passing record at the agent's tip and runs the command if the record is missing or stale | none |
+| `validate` | string (shell command) | `fleet validate` runs it inside the agent's worktree and records the result for that commit. When set, `fleet merge` also runs it every time and stops if it fails, whatever the record says | none |
 
 Precedence is always CLI flag > `.fleetrc.json` > built-in default. Unknown keys and wrong types are hard errors (typo protection), a missing file is not. Note the distinction around merge cleanup: removing the merged agent itself is `fleet merge`'s default behavior (opt out per-invocation with `--no-clean`); `autoClean` only controls the *additional* sweep of other fully merged agents.
 

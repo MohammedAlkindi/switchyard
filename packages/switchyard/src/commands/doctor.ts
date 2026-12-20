@@ -6,6 +6,7 @@ import {
   atLeast,
   currentBranch,
   defaultBaseBranch,
+  deleteRef,
   executionConfig,
   getMainRepoRoot,
   gitAt,
@@ -15,11 +16,18 @@ import {
   unapprovedGitConfig,
   unapprovedGitHooks,
 } from '../lib/git.js';
+import { mergeProgress } from '../lib/interrupted.js';
 import { holdingLock, lockPath, lockStatus, withLock } from '../lib/lock.js';
 import { assertDirNotRedirected } from '../lib/safefs.js';
 import { readState, worktreeAbsPath, worktreesDir, writeState } from '../lib/state.js';
 import type { AgentRecord, FleetState } from '../lib/state.js';
-import { readUndoRecord } from '../lib/undo.js';
+import {
+  clearUndoRecord,
+  readUndoRecord,
+  UNDO_BRANCH_REF,
+  UNDO_HEAD_REF,
+  writeUndoRecord,
+} from '../lib/undo.js';
 import { listGitWorktrees } from '../lib/worktrees.js';
 import type { GitWorktree } from '../lib/worktrees.js';
 
@@ -182,17 +190,9 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
   }
 
   // --- pending undo ----------------------------------------------------------
-  const undoRec = readUndoRecord(repoRoot);
-  checks.push({
-    name: 'undo-record',
-    ok: true, // informational
-    detail: undoRec
-      ? `fleet undo available: merge of ${undoRec.agent.branch} into ${undoRec.into} (${relativeTime(undoRec.mergedAt)})`
-      : 'no pending undo record',
-    fixed: false,
-  });
-
   const git = gitAt(repoRoot);
+  checks.push(await checkUndo(git, repoRoot, fix));
+
   const worktrees = await listGitWorktrees(git);
   const fleetWorktrees = worktrees.filter((w) => isManagedFleetWorktree(repoRoot, w));
 
@@ -328,6 +328,65 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
   }
 
   return finish(checks, options.json ?? false);
+}
+
+/** A pending undo is information. A merge that was killed part-way is a problem. */
+async function checkUndo(git: SimpleGit, repoRoot: string, fix: boolean): Promise<DoctorCheck> {
+  const check = (healthy: boolean, detail: string, fixed = false): DoctorCheck => ({
+    name: 'undo-record',
+    ok: healthy,
+    detail,
+    fixed,
+  });
+  const record = readUndoRecord(repoRoot);
+  if (!record) return check(true, 'no pending undo record');
+  const { agent, into } = record;
+  // A merge that is running right now looks the same as one that was killed.
+  if (record.headAfter === null && !holdingLock() && lockStatus(repoRoot).state === 'live') {
+    return check(true, `a merge of ${agent.branch} into ${into} is running`);
+  }
+  const progress = await mergeProgress(git, record);
+  switch (progress.kind) {
+    case 'done':
+      return check(
+        true,
+        `fleet undo available: merge of ${agent.branch} into ${into} (${relativeTime(record.mergedAt)})`,
+      );
+    case 'merged':
+      if (fix) writeUndoRecord(repoRoot, progress.record);
+      return check(
+        false,
+        `the merge of ${agent.branch} into ${into} was interrupted after ${into} moved: ` +
+          (fix
+            ? 'kept, and `fleet undo` can still roll it back'
+            : `\`fleet merge ${agent.name}\` finishes it, \`fleet undo\` rolls it back, --fix keeps it as it is`),
+        fix,
+      );
+    case 'mid-merge':
+      return check(
+        false,
+        `the merge of ${agent.branch} into ${into} was interrupted while git was merging: ` +
+          'run `git merge --abort` in the main worktree',
+      );
+    case 'not-moved':
+      if (fix) {
+        clearUndoRecord(repoRoot);
+        await deleteRef(git, UNDO_HEAD_REF);
+        await deleteRef(git, UNDO_BRANCH_REF);
+      }
+      return check(
+        false,
+        `the merge of ${agent.branch} was interrupted before ${into} moved: check \`git status\` in the ` +
+          `main worktree for files git had already written (${fix ? 'record cleared' : '--fix clears the record'})`,
+        fix,
+      );
+    case 'moved-on':
+      return check(
+        true,
+        `the merge of ${agent.branch} into ${into} was interrupted and ${into} has changed since, ` +
+          `so it cannot be undone automatically. Before it, ${into} stood at ${record.headBefore}`,
+      );
+  }
 }
 
 function finish(checks: DoctorCheck[], json: boolean): DoctorResult {
