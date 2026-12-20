@@ -151,8 +151,16 @@ async function initLocked(options: InitOptions, repoRoot: string): Promise<InitR
     const label = step.action.padEnd(9);
     console.log(`  ${label} ${step.path}${step.note ? ` ${dim(`(${step.note})`)}` : ''}`);
   }
+  const toCommit = steps
+    .filter((s) => s.path !== '.git/info/exclude' && (s.action === 'created' || s.action === 'updated'))
+    .map((s) => s.path);
   console.log('');
   console.log('Next:');
+  if (toCommit.length > 0) {
+    // Worktrees start from a commit, so an agent only sees these once they are in one.
+    console.log(`  git add ${toCommit.join(' ')}`);
+    console.log(`  git commit                      ${dim('so every new agent gets these files')}`);
+  }
   console.log(`  fleet spawn claude              ${dim('give an agent its own worktree')}`);
   console.log(`  fleet check                     ${dim('see what two agents both touched')}`);
   console.log('');

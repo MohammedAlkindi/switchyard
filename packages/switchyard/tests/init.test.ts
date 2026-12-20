@@ -55,6 +55,17 @@ describe('fleet init', () => {
     expect(read('AGENTS.md')).toContain('fleet check');
   });
 
+  it('names the files to commit, and only when it wrote some', async () => {
+    const printed = () => vi.mocked(console.log).mock.calls.map((c) => String(c[0])).join('\n');
+    await init({ cwd: repo.root });
+    expect(printed()).toContain(`git add .fleetrc.json ${SKILL_INSTALL_PATH} AGENTS.md`);
+
+    vi.mocked(console.log).mockClear();
+    await init({ cwd: repo.root });
+    expect(printed()).toContain('fleet spawn');
+    expect(printed()).not.toContain('git add');
+  });
+
   it('adds .fleet/ to .git/info/exclude without a spawn', async () => {
     const first = await init({ cwd: repo.root });
     expect(read('.git/info/exclude')).toContain('.fleet/');

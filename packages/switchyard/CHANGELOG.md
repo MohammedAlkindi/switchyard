@@ -25,6 +25,10 @@ this package.
   another merge is refused until this one is settled.
 - Running `fleet merge` again after `--no-clean` keeps the undo point of the first run.
 
+### Changed
+
+- `fleet init` says which files to commit, so that new worktrees contain them.
+
 ### Removed
 
 - The experimental gateway code, which no command could reach, is no longer in the package.
