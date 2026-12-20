@@ -37,6 +37,13 @@ describe('parseArgs', () => {
     expect(parseArgs(['--top=abc'], HOME).top).toBe(20);
   });
 
+  it('names an invalid --cache-ttl or --top value instead of dropping it', () => {
+    // `--cache-ttl 1hr` used to price at 5m and say nothing.
+    expect(parseArgs(['--cache-ttl=1hr'], HOME).unknown).toEqual(['--cache-ttl 1hr']);
+    expect(parseArgs(['--top', 'abc'], HOME).unknown).toEqual(['--top abc']);
+    expect(parseArgs(['--cache-ttl=1h', '--top=5'], HOME).unknown).toEqual([]);
+  });
+
   it('collects unrecognised flags so a typo is not silently ignored', () => {
     // The failure this prevents: `--show-path` (singular) quietly doing nothing
     // and the user believing their paths were shown.

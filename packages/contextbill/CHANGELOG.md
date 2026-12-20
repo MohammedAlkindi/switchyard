@@ -8,6 +8,11 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
 
 ## [Unreleased]
 
+### Fixed
+
+- An invalid `--cache-ttl` or `--top` value is named on stderr. It was dropped without a
+  word, so `--cache-ttl 1hr` priced at the 5-minute rate and looked like it had worked.
+
 ## [0.5.0] - 2026-12-15
 
 Totals change for the same logs. They can rise, because 1-hour cache writes, long prompts,

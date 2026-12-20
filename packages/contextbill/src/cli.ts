@@ -243,12 +243,16 @@ export function parseArgs(argv: readonly string[], home: string): Options {
       case '--cache-ttl': {
         const v = next();
         if (v === '1h' || v === '5m') opts.ttl = v;
+        // Named like any other typo: the total would otherwise use the default rate
+        // while the command line says another one.
+        else if (v !== undefined) opts.unknown.push(`--cache-ttl ${v}`);
         break;
       }
       case '--top': {
         const v = next();
         const parsedTop = v === undefined ? NaN : Number.parseInt(v, 10);
         if (Number.isFinite(parsedTop) && parsedTop > 0) opts.top = parsedTop;
+        else if (v !== undefined) opts.unknown.push(`--top ${v}`);
         break;
       }
       case '--json':
