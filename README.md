@@ -7,7 +7,7 @@
 
 # Switchyard
 
-> Local tools for running several coding agents on one Git repository: keep their work apart, see conflicts before you merge, and see what each session is doing and what it would cost.
+> Local tools for running several coding agents on one Git repository: give each agent its own worktree, see conflicts and run your tests before you merge, and see what each session is doing and what it would cost.
 
 [![npm version](https://img.shields.io/npm/v/@switchyardhq/switchyard)](https://www.npmjs.com/package/@switchyardhq/switchyard)
 [![license](https://img.shields.io/github/license/MohammedAlkindi/Switchyard)](LICENSE)
@@ -118,6 +118,7 @@ To see what your sessions would cost, run `contextbill`. It reads Claude Code lo
 
 - With Git 2.38 or later, Fleet merges every pair of agents in memory. A file both changed that merges cleanly is listed but does not fail the check.
 - Uncommitted changes cannot be merged in memory, so a shared file with uncommitted changes always counts as a collision.
+- Two agents changing the same file is often fine, so Fleet tries the merge instead of warning about every shared file. [A replay of real merges](scripts/merge-replay/README.md) shows how many false alarms that saves.
 - A clean check means the text merges. It does not mean the code works: one agent can change a function while another adds a call to the old version. Set `validate` to your tests so `fleet merge` runs them.
 - Three agents can be clean in pairs and still conflict when you merge them one after another. Run `fleet check` again after each merge.
 - Fleet checks only the worktrees it made. It names the others but does not check them.
@@ -197,7 +198,16 @@ fleet check --json > collisions.json
 | `fleet list` shows no agents, but you have worktrees | Fleet tracks only folders made with `fleet spawn` |
 | `fleet list` and your folders disagree | Run `fleet doctor`. Commit your work before `fleet doctor --fix` |
 | `fleet undo` refuses | Something changed since the merge, such as a new commit, or a file it would overwrite. The message says which |
+| A `fleet` command was killed part-way | Run `fleet doctor`. It says what was left behind and how to finish or go back |
 | `contextbill: no transcripts at` | Claude Code keeps its logs in `~/.claude/projects`. If yours are elsewhere, use `--root <dir>` |
+
+## Uninstall
+
+`npm uninstall -g @switchyardhq/switchyard contextbill` removes the commands. It leaves your repositories alone, so clean those up first, while you still have `fleet`:
+
+1. Merge or save each agent's work, then run `fleet remove <agent>` for each one. Branches are kept unless you add `--delete-branch`.
+2. Delete `.fleet/`, `.fleetrc.json`, `.claude/skills/switchyard/` and the block between the `switchyard:begin` and `switchyard:end` markers in `AGENTS.md`.
+3. Delete `~/.switchyard/`, which holds the commands you approved with `fleet trust`.
 
 ## Run AgentHQ from source
 
@@ -213,6 +223,10 @@ node packages/agenthq/agent-dashboard.js --open
 ```
 
 It opens `http://127.0.0.1:7787`, which only your computer can reach. It does not start agents or answer their approval prompts.
+
+## Try it and tell me
+
+The most useful thing you can send is where you got stuck. [docs/try-it.md](docs/try-it.md) is a 10-minute test with the expected result of each step, and [scripts/demo.sh](scripts/demo.sh) runs the same story in a temporary folder. Report [a bug, a confusing first run, or a missing feature](https://github.com/MohammedAlkindi/switchyard/issues/new/choose).
 
 ## Contributing
 
