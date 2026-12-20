@@ -61,7 +61,7 @@
       <div class="docs-nav-group">
               <span class="docs-group-title">On this page</span>
               <ul class="docs-nav-links">
-                <li><a class="docs-nav-link" href="#agenthq">Run it from source</a></li>
+                <li><a class="docs-nav-link" href="#agenthq">Run it</a></li>
                 <li><a class="docs-nav-link" href="#reads">What it reads and changes</a></li>
               </ul>
             </div>
@@ -71,27 +71,24 @@
           <main class="docs-content" id="main" tabindex="-1">
             <section class="docs-section">
               <h1>AgentHQ</h1>
-              <p>A local page showing each Claude Code, Codex and Antigravity session, whether it is waiting for you, and its estimated cost. It marks each state as measured or inferred. It does not start agents or answer their approval prompts. <strong>Not released:</strong> it runs from source.</p>
+              <p>A local page showing each Claude Code, Codex and Antigravity session, whether it is waiting for you, and its estimated cost. It marks each state as measured or inferred. It does not start agents or answer their approval prompts. Released on npm as part of <code>@switchyardhq/switchyard</code> <!-- v:switchyard -->0.7.0<!-- /v -->.</p>
 
-              <h2 id="agenthq">Run it from source</h2>
+              <h2 id="agenthq">Run it</h2>
               <p>
-                You need Node.js 22.12 or later and Git.
+                You need Node.js 22.12 or later.
               </p>
               <div class="code-block">
                 <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
-                <pre><code>git clone https://github.com/MohammedAlkindi/switchyard.git
-cd switchyard
-npm install
-npm run build --workspace=packages/contextbill
-npm run build --workspace=packages/switchyard
-node packages/agenthq/agent-dashboard.js --open</code></pre>
+                <pre><code>npm install -g @switchyardhq/switchyard
+switchyard hq --open</code></pre>
               </div>
-              <p>It opens <code>http://127.0.0.1:7787</code>, which only your computer can reach.</p>
+              <p>It opens <code>http://127.0.0.1:7787</code>, which only your computer can reach. The server stops by itself after 20 minutes with no page open, unless a message is still waiting for an agent.</p>
 
               <h2 id="reads">What it reads and changes</h2>
               <ul>
                 <li>It reads your agents' session logs, Fleet's records and Git. On Windows it also lists your scheduled tasks.</li>
                 <li>It listens only on <code>127.0.0.1</code>.</li>
+                <li>It saves messages you queue for an agent in your Claude settings folder. If a script on your computer calls its controls, it also saves an access token in <code>.switchyard/agenthq</code> in your home folder.</li>
                 <li>It can send a message to, stop, or open a running Claude Code background session through the <code>claude</code> command, and only when you click.</li>
               </ul>
             </section>

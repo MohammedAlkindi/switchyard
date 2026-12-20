@@ -1,5 +1,5 @@
 // Fails on what a visitor would hit: a link or anchor that goes nowhere, a repeated id,
-// a page without a title, description, canonical address or single h1.
+// a page without a title, description, canonical address or single h1, raw Markdown.
 import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -21,6 +21,9 @@ export async function checkPages(dir) {
     if (!/<link\s+rel="canonical"\s+href="https:\/\//.test(html)) bad("no canonical address");
     const h1 = html.match(/<h1[\s>]/g)?.length ?? 0;
     if (h1 !== 1) bad(`${h1} h1 headings`);
+    const prose = html.replace(/<(pre|code|script|style)[\s>][\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, "");
+    const raw = /\]\(|\[[^\]\n]+\]: *\S|\*\*\S/.exec(prose);
+    if (raw) bad(`raw Markdown: ${prose.slice(raw.index, raw.index + 60)}`);
     for (const [, target] of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
       if (/^(https?:|mailto:|data:)/.test(target)) continue;
       const [address, anchor] = target.split("#");

@@ -75,6 +75,42 @@
               <!-- gen:changelog -->
       <h2 id="switchyard">Switchyard (Fleet)</h2>
 <details class="release" open>
+<summary id="switchyard-0.7.0">0.7.0 <span>2026-12-20</span></summary>
+<p>One package now has all three tools: Fleet, ContextBill and AgentHQ.</p>
+<h4>Added</h4>
+<ul>
+<li>ContextBill and AgentHQ are part of this package. The new <code>switchyard</code> command runs them: <code>switchyard cost</code> and <code>switchyard hq</code> (Node 22.12 or later). <code>fleet</code> is unchanged, and <code>switchyard</code> passes any other command to it.
+</li>
+<li>The <code>contextbill</code> package now forwards to this one. Its command, import and <code>prices.json</code> work as before. Installing it installs this package, which is larger and needs Node 18.17 instead of 18.0.
+</li>
+<li><code>mcpName</code> in <code>package.json</code>, which the MCP Registry asks for. It changes nothing when you run it.
+</li></ul>
+<h4>Fixed</h4>
+<ul>
+<li>A <code>fleet merge</code> killed after git moved the branch can be undone. <code>fleet undo</code> said there was nothing to undo and <code>fleet doctor</code> found no problem, because the undo record was written last. It is now written first. Running the same merge again finishes it, and another merge is refused until this one is settled.
+</li>
+<li>Running <code>fleet merge</code> again after <code>--no-clean</code> keeps the undo point of the first run.
+</li>
+<li><code>fleet undo</code> works when <code>fleet sync</code> came right before the merge. It refused, because the agent's branch then ends in a merge commit.
+</li>
+<li><code>fleet undo</code> also checks that the branch's reflog ends with a merge of that agent's branch, so a stale or planted record alone cannot take other work of yours off the branch. A plain <code>git merge</code> of that branch that you ran yourself looks the same. An agent that also edits or deletes the reflog can still get past this.
+</li>
+<li><code>fleet undo</code> lists the commits it takes off the branch. All but a merge commit stay on the agent's branch. A merge refused because an earlier one was interrupted lists that one's commits too.
+</li>
+<li><code>fleet undo</code> no longer says it undid a merge that had changed nothing.
+</li>
+<li>ContextBill's help and the status line it suggests name <code>switchyard cost</code> when you run it that way, not a <code>contextbill</code> command you may not have.
+</li></ul>
+<h4>Changed</h4>
+<ul>
+<li><code>fleet init</code> says which files to commit, so that new worktrees contain them.
+</li></ul>
+<h4>Removed</h4>
+<ul>
+<li>The experimental gateway code, which no command could reach, is no longer in the package.
+</li></ul>
+</details>
+<details class="release">
 <summary id="switchyard-0.6.0">0.6.0 <span>2026-12-15</span></summary>
 <p>Upgrade from 0.5.0 or earlier. Those versions can delete files outside a worktree, drop commits, miss collisions, and run commands that an agent or a repository planted.</p>
 <h4>Before you upgrade</h4>
@@ -290,6 +326,16 @@
 </details>
 <h2 id="contextbill">ContextBill</h2>
 <details class="release" open>
+<summary id="contextbill-0.7.0">0.7.0 <span>2026-12-20</span></summary>
+<p>ContextBill now ships inside <code>@switchyardhq/switchyard</code> and shares its version, so there is no 0.6.0. The <code>contextbill</code> package forwards to it.</p>
+<h4>Fixed</h4>
+<ul>
+<li>An invalid <code>--cache-ttl</code> or <code>--top</code> value is named on stderr. It was dropped without a word, so <code>--cache-ttl 1hr</code> priced at the 5-minute rate and looked like it had worked.
+</li>
+<li>So is any option that is missing its value.
+</li></ul>
+</details>
+<details class="release">
 <summary id="contextbill-0.5.0">0.5.0 <span>2026-12-15</span></summary>
 <p>Totals change for the same logs. They can rise, because 1-hour cache writes, long prompts, Fast mode and newer models are now priced, and they can fall, because a continued Codex thread is counted once.</p>
 <h4>Fixed</h4>

@@ -1,10 +1,10 @@
 {
   "name": "@switchyardhq/site",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build-site.mjs"
   },
-  "releasedContextbill": "0.5.0"
+  "releasedContextbill": "0.7.0"
 }

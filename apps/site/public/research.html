@@ -75,7 +75,12 @@
               <p>Method, measurements and design notes, kept in the repository next to the code.</p>
               <h2 id="evaluation">Measurements</h2>
               <ul>
-                <li><a href="https://github.com/MohammedAlkindi/switchyard/tree/main/scripts/p3">How well the <code>--semantic</code> check predicts breaks</a>: a reproducible evaluation on test cases built from SWE-bench Lite, with its results.</li>
+                <li>
+                  <a href="https://github.com/MohammedAlkindi/switchyard/tree/main/scripts/merge-replay">How many needless warnings does trying the merge save?</a> We replayed 5,168 merges from six public projects. Git can merge 5,058 of them by itself. Blocking on every shared file would have stopped 21.5% to 50.8% of those, depending on the project, or 6.8% to 35.1% when each side is a single branch. Only 12 pairs of single branches conflict, and in 7 of those the branches share no changed file, so listing shared files misses them. This does not show how often agents conflict: people wrote most of these merges, and only ones that landed are counted.
+                </li>
+                <li>
+                  <a href="https://github.com/MohammedAlkindi/switchyard/tree/main/scripts/p3">Does the <code>--semantic</code> check find broken calls?</a> On 1,682 Python cases built from SWE-bench Lite it found all 412 breaks and raised 176 false alarms in 1,270 harmless cases. The breaks were planted and the second agent's edit was generated. Almost all the false alarms are planted changes that happened not to break the call. In the 806 cases where the first edit is an unmodified real patch, it raised 2 false alarms, and only 2 of those cases contain a break.
+                </li>
               </ul>
               <h2 id="design">Design and limits</h2>
               <ul>

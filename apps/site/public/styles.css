@@ -1243,8 +1243,9 @@ code,pre,.mono { font-family:var(--mono); }
 
 .site-shell { max-width:1088px; padding:0 32px; }
 .topbar { position:relative; }
-/* Extend only the header fill; clip keeps the document within the viewport. */
-.topbar:before { content:""; position:absolute; inset:0 calc((min(100vw,1088px) - 100vw)/2 - 32px); background:var(--panel); border-bottom:1px solid var(--line); z-index:-1; }
+/* Extends the header fill to the full width. Not with 100vw: that counts the scroll bar,
+   so the page would scroll sideways. */
+.topbar:before { content:""; position:absolute; inset:0; border-image:linear-gradient(var(--panel) calc(100% - 1px), var(--line) 0) fill 0 // 0 100vw; z-index:-1; }
 
 .button,.copy { border-color:var(--control); border-radius:999px; padding:10px 20px; min-height:42px; font-size:13px; background:var(--panel); box-shadow:var(--lift); }
 .button.primary { background:var(--ink); border-color:var(--ink); color:var(--paper); }
@@ -1318,7 +1319,6 @@ dialog { background:var(--panel); border-color:var(--line); }
 @media(max-width:620px) {
  .site-shell { padding:0 20px; }
  .topbar { flex-wrap:wrap; gap:12px; padding:18px 0; }
- .topbar:before { inset:0 -20px; }
  .topbar nav { gap:14px; }
  .topbar nav a { font-size:11px; }
  .topbar nav a:first-child { display:inline-flex; }
@@ -1966,6 +1966,7 @@ pre:has(code.box-output) {
 .doc-table a,
 .legal-content a {
   text-decoration: underline;
+  overflow-wrap: anywhere;
 }
 .review-actions {
   display: flex;

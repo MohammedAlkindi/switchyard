@@ -61,6 +61,7 @@
       <div class="docs-nav-group">
               <span class="docs-group-title">On this page</span>
               <ul class="docs-nav-links">
+                <li><a class="docs-nav-link" href="#worktrees">What it adds to git worktree</a></li>
                 <li><a class="docs-nav-link" href="#collision-engine">What a check tells you</a></li>
                 <li><a class="docs-nav-link" href="#fleet-cli">Commands</a></li>
                 <li><a class="docs-nav-link" href="#configuration">Configuration</a></li>
@@ -76,6 +77,14 @@
               <p>Fleet gives each agent its own folder and branch, shows which agents changed the same files and whether Git can merge them, then merges and cleans up. Released on npm, before 1.0.</p>
               <p><a href="docs.html#install">Install</a>, then follow the <a href="docs.html#quickstart">first run</a>.</p>
 
+              <h2 id="worktrees">What it adds to git worktree</h2>
+              <p>
+                Git and several coding agents can already make a worktree for each task. That keeps files apart while the agents work. Fleet is for what comes next: it checks whether the branches will merge, refuses a merge that would conflict, runs your tests first if you set them up, and can undo the last merge.
+              </p>
+              <p>
+                It does not start agents, and it does not separate databases, ports or anything else outside the folder. Other tools check worktrees for conflicts too: <a href="https://github.com/MohammedAlkindi/switchyard/blob/main/research/2026-11-switchyard-landscape.md" target="_blank" rel="noopener noreferrer">a survey of them ↗</a>.
+              </p>
+
               <h2 id="collision-engine">What a check tells you</h2>
               <p>
                 <code>fleet check</code> lists files changed by more than one agent. With Git 2.38 or later it also merges each pair of branches in memory and reports whether they conflict. Nothing on disk changes. It exits with code 1 when it finds a risk, so you can use it in scripts.
@@ -84,6 +93,9 @@
                 <li><strong>will conflict:</strong> Git could not merge the two branches' committed changes to that file.</li>
                 <li><strong>uncommitted edits:</strong> an agent has work in that file that is not committed, so Fleet cannot test it and treats it as a risk.</li>
               </ul>
+              <p>
+                Two agents changing the same file is often fine. In a <a href="research.html#evaluation">replay of real merges</a>, two branches that Git could merge by itself still shared a file in 6.8% to 35.1% of cases, depending on the project. That is why Fleet tries the merge instead of warning about every shared file.
+              </p>
               <p>
                 A clear check means Git found no text conflict. It does not mean the code works together: one agent can rename a function that another still calls. Run your tests before merging.
               </p>

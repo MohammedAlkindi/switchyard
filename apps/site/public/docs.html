@@ -7,13 +7,13 @@
     <title>Docs | Switchyard</title>
     <meta
       name="description"
-      content="Install Fleet and ContextBill, run your first conflict check, and see what each Switchyard tool is for."
+      content="Install Switchyard, run your first conflict check, and see what each of its three tools is for."
     />
     <link rel="canonical" href="https://switchyardhq.vercel.app/docs" />
     <meta property="og:title" content="Docs | Switchyard" />
     <meta
       property="og:description"
-      content="Install Fleet and ContextBill, run your first conflict check, and see what each Switchyard tool is for."
+      content="Install Switchyard, run your first conflict check, and see what each of its three tools is for."
     />
     <meta property="og:url" content="https://switchyardhq.vercel.app/docs" />
     <meta property="og:type" content="website" />
@@ -66,6 +66,7 @@
                 <li><a class="docs-nav-link" href="#install">Install</a></li>
                 <li><a class="docs-nav-link" href="#quickstart">First run</a></li>
                 <li><a class="docs-nav-link" href="#troubleshooting">Troubleshooting</a></li>
+                <li><a class="docs-nav-link" href="#uninstall">Uninstall</a></li>
                 <li><a class="docs-nav-link" href="#safety">Safety and privacy</a></li>
               </ul>
             </div>
@@ -76,7 +77,7 @@
             <section class="docs-section">
               <h1>Documentation</h1>
               <p>Switchyard is a set of local tools for running coding agents on a Git repository. <a href="fleet.html">Fleet</a> gives each agent its own folder and branch and reports conflicts before you merge. <a href="contextbill.html">ContextBill</a> reads your agents' session logs and works out what they would cost at API prices. <a href="agenthq.html">AgentHQ</a> is a local page that shows what each session is doing.</p>
-              <p>These pages describe the versions on npm: <code>@switchyardhq/switchyard</code> <!-- v:switchyard -->0.6.0<!-- /v --> and <code>contextbill</code> <!-- v:contextbill -->0.5.0<!-- /v -->. Anything not released yet is marked.</p>
+              <p>These pages describe <code>@switchyardhq/switchyard</code> <!-- v:switchyard -->0.7.0<!-- /v -->, the version on npm. Anything not released yet is marked.</p>
 
               <h2 id="which">Which tool do you need?</h2>
               <div class="doc-table-wrap">
@@ -85,7 +86,7 @@
                   <tbody>
                     <tr><td>Run two or more agents on one repository</td><td><a href="fleet.html">Fleet</a></td></tr>
                     <tr><td>Know what your sessions would cost at API prices, with one agent or many</td><td><a href="contextbill.html">ContextBill</a></td></tr>
-                    <tr><td>See which of your sessions is waiting for you</td><td><a href="agenthq.html">AgentHQ</a> (from source)</td></tr>
+                    <tr><td>See which of your sessions is waiting for you</td><td><a href="agenthq.html">AgentHQ</a></td></tr>
                   </tbody>
                 </table>
               </div>
@@ -98,10 +99,10 @@
                     <tr><th scope="col">Part</th><th scope="col">Status</th><th scope="col">How to get it</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td><a href="fleet.html">Fleet</a> (<code>fleet</code>)</td><td>Released, before 1.0</td><td>npm, version <!-- v:switchyard -->0.6.0<!-- /v --></td></tr>
-                    <tr><td><a href="contextbill.html">ContextBill</a> (<code>contextbill</code>)</td><td>Released, before 1.0</td><td>npm, version <!-- v:contextbill -->0.5.0<!-- /v --></td></tr>
+                    <tr><td><a href="fleet.html">Fleet</a> (<code>fleet</code>)</td><td>Released, before 1.0</td><td>npm, version <!-- v:switchyard -->0.7.0<!-- /v --></td></tr>
+                    <tr><td><a href="contextbill.html">ContextBill</a> (<code>switchyard cost</code>)</td><td>Released, before 1.0</td><td>The same package</td></tr>
+                    <tr><td><a href="agenthq.html">AgentHQ</a> (<code>switchyard hq</code>)</td><td>Released, before 1.0</td><td>The same package. Needs Node.js 22.12 or later</td></tr>
                     <tr><td><a href="review.html">Review viewer</a></td><td>Available</td><td>Runs in your browser on this site</td></tr>
-                    <tr><td><a href="agenthq.html">AgentHQ</a></td><td>Not released</td><td>Run from source</td></tr>
                     <tr><td>ContextBill web app</td><td>Not deployed</td><td>Source only</td></tr>
                   </tbody>
                 </table>
@@ -113,10 +114,11 @@
               </p>
               <div class="code-block">
                 <div class="code-header"><span>Terminal</span><button class="code-copy-btn" type="button">Copy</button></div>
-                <pre><code>npm install -g @switchyardhq/switchyard contextbill
+                <pre><code>npm install -g @switchyardhq/switchyard
 fleet --version
-contextbill --version</code></pre>
+switchyard --version</code></pre>
               </div>
+              <p>That one package has all three tools. Only AgentHQ needs a newer Node.js: 22.12 or later.</p>
               <p>The commands are the same in PowerShell, macOS Terminal and Linux shells.</p>
               <div class="callout callout-warning">
                 <div class="callout-title">Upgrade Fleet from 0.5.0 or earlier</div>
@@ -175,17 +177,27 @@ fleet merge claude</code></pre>
                     <tr><td><code>Refusing to merge</code></td><td>The message gives the reason. Usually another agent changed the same file: merge or remove that agent first, or resolve the overlap, then try again.</td></tr>
                     <tr><td><code>No "validate" command configured</code></td><td>Add <code>"validate"</code> to <code>.fleetrc.json</code>. See <a href="fleet.html#configuration">Configuration</a>.</td></tr>
                     <tr><td><code>fleet list</code> and your folders disagree</td><td>Run <code>fleet doctor</code> to see what is wrong. <code>fleet doctor --fix</code> can remove folders, so commit your work first.</td></tr>
-                    <tr><td><code>contextbill: no transcripts at</code></td><td>Claude Code keeps its logs in <code>~/.claude/projects</code>. If yours are elsewhere, pass the folder with <code>--root</code>.</td></tr>
+                    <tr><td>A <code>fleet</code> command was killed part-way</td><td>Run <code>fleet doctor</code>. It says what was left behind and how to finish or go back.</td></tr>
+                    <tr><td><code>contextbill: no transcripts at</code>, from <code>switchyard cost</code></td><td>Claude Code keeps its logs in <code>~/.claude/projects</code>. If yours are elsewhere, pass the folder with <code>--root</code>.</td></tr>
                   </tbody>
                 </table>
               </div>
               <p>
-                Still stuck? <a href="https://github.com/MohammedAlkindi/switchyard/issues" target="_blank" rel="noopener noreferrer">Open an issue on GitHub ↗</a> with your operating system, <code>fleet --version</code> and the full message.
+                Still stuck, or was something confusing? <a href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose" target="_blank" rel="noopener noreferrer">Tell me on GitHub ↗</a>. Include your operating system, <code>fleet --version</code> and the full message. <a href="https://github.com/MohammedAlkindi/switchyard/blob/main/docs/try-it.md" target="_blank" rel="noopener noreferrer">A 10-minute test ↗</a> lists what each step should show.
               </p>
+
+              <h2 id="uninstall">Uninstall</h2>
+              <p>Clean up your repositories first, while you still have <code>fleet</code>:</p>
+              <ol>
+                <li>Merge or save each agent's work, then run <code>fleet remove &lt;agent&gt;</code> for each one. Branches are kept unless you add <code>--delete-branch</code>.</li>
+                <li>Delete <code>.fleet/</code>, <code>.fleetrc.json</code>, <code>.claude/skills/switchyard/</code> and the block between the <code>switchyard:begin</code> and <code>switchyard:end</code> markers in <code>AGENTS.md</code>.</li>
+                <li>Run <code>npm uninstall -g @switchyardhq/switchyard contextbill</code>.</li>
+                <li>Delete <code>.switchyard</code> in your home folder if it exists. It holds the commands you approved with <code>fleet trust</code>, and the token AgentHQ makes for scripts that call it.</li>
+              </ol>
 
               <h2 id="safety">Safety and privacy</h2>
               <ul>
-                <li>Fleet and ContextBill run on your computer and send no usage data. Fleet uses the network only when you ask it to, such as <code>fleet pr</code>, or when a command you configured does.</li>
+                <li>The tools run on your computer and send no usage data. Fleet uses the network only when you ask it to, such as <code>fleet pr</code>, or when a command you configured does.</li>
                 <li>Separate folders stop agents from overwriting each other by accident. They are not a security barrier: an agent can still reach anything your user account can.</li>
                 <li>These tools are early. Commit or push anything you care about before <code>fleet remove</code>, <code>fleet clean</code>, <code>fleet merge</code> or <code>fleet undo</code>.</li>
                 <li>To report a security problem, follow <a href="https://github.com/MohammedAlkindi/switchyard/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md ↗</a>.</li>

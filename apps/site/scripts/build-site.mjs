@@ -100,6 +100,16 @@ for (const file of (await readdir(publicDir)).filter((f) => f.endsWith(".html"))
   await writeFile(url, html);
 }
 
+// Search engines: every page, at its address without the extension.
+const pages = (await readdir(publicDir)).filter((f) => f.endsWith(".html")).map((f) => f.slice(0, -5));
+const address = (page) => (page === "index" ? `${c.SITE}/` : `${c.SITE}/${page}`);
+await writeFile(new URL("sitemap.xml", publicDir), `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${pages.sort().map((p) => `  <url><loc>${address(p)}</loc></url>`).join("\n")}
+</urlset>
+`);
+await writeFile(new URL("robots.txt", publicDir), `User-agent: *\nAllow: /\nSitemap: ${c.SITE}/sitemap.xml\n`);
+
 const tsc = ["node_modules/typescript/bin/tsc", "../../node_modules/typescript/bin/tsc"]
   .map((p) => fileURLToPath(new URL(p, root)))
   .find((p) => fs.existsSync(p));
