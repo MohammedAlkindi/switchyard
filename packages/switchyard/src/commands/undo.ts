@@ -18,10 +18,10 @@ import {
 } from '../lib/git.js';
 import type { SimpleGit } from 'simple-git';
 import { mergedCommits, mergeProgress, recordMatchesMerge } from '../lib/interrupted.js';
+import type { MergedRecord } from '../lib/interrupted.js';
 import { withLock } from '../lib/lock.js';
 import { readState, worktreeAbsPath, writeState } from '../lib/state.js';
 import { clearUndoRecord, readUndoRecord, UNDO_BRANCH_REF, UNDO_HEAD_REF } from '../lib/undo.js';
-import type { UndoRecord } from '../lib/undo.js';
 
 export interface UndoOptions {
   cwd?: string;
@@ -46,10 +46,7 @@ export async function undo(options: UndoOptions = {}): Promise<UndoResult> {
 }
 
 /** The record to undo, completed from git history if its merge was killed. */
-async function recordToUndo(
-  git: SimpleGit,
-  repoRoot: string,
-): Promise<UndoRecord & { headAfter: string }> {
+async function recordToUndo(git: SimpleGit, repoRoot: string): Promise<MergedRecord> {
   const record = readUndoRecord(repoRoot);
   if (!record) {
     const headBefore = await revParseOid(git, UNDO_HEAD_REF);
@@ -64,12 +61,12 @@ async function recordToUndo(
   const progress = await mergeProgress(git, record);
   switch (progress.kind) {
     case 'done':
-      return record as UndoRecord & { headAfter: string };
+      return record as MergedRecord;
     case 'merged':
       console.log(
         warn(`The merge of ${record.agent.branch} into ${record.into} was interrupted; undoing it.`),
       );
-      return progress.record as UndoRecord & { headAfter: string };
+      return progress.record;
     case 'mid-merge':
       throw new FleetError(
         `The merge of ${record.agent.branch} into ${record.into} was interrupted while git was merging.\n` +
@@ -189,7 +186,8 @@ async function undoLocked(repoRoot: string): Promise<UndoResult> {
   }
 
   if (record.headBefore !== record.headAfter) {
-    console.log(`Taking these commits off ${record.into}. They stay on ${record.agent.branch}:`);
+    const which = record.headAfter === record.branchTip ? 'They' : 'All but the merge commit';
+    console.log(`Taking these commits off ${record.into}. ${which} stay on ${record.agent.branch}:`);
     console.log(await mergedCommits(git, record));
   }
   await resetHardTo(git, record.headBefore);

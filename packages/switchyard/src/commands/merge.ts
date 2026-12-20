@@ -125,7 +125,7 @@ async function mergeLocked(
     if (!same) {
       throw new FleetError(
         `The merge of ${previous.agent.branch} into ${previous.into} was interrupted and is not settled. ` +
-          `It put these commits on ${previous.into}:\n${await mergedCommits(git, previous)}\n` +
+          `It put these commits on ${previous.into}:\n${await mergedCommits(git, progress.record)}\n` +
           `Take them off with \`fleet undo\`, which resets ${previous.into} to ${previous.headBefore.slice(0, 12)}, ` +
           'or keep them with `fleet doctor --fix`. Then re-run this merge.',
       );

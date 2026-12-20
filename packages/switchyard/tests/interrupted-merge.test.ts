@@ -85,6 +85,7 @@ describe('a fleet merge that was killed after git moved the branch', () => {
 
     await undo({ cwd: repo.root });
 
+    expect(printed()).toMatch(/They stay on fleet\/alice:\n {2}[0-9a-f]{7,} feat: from alice/);
     expect(await oid('main')).toBe(before);
     expect(existsSync(worktreePath(repo.root, 'alice'))).toBe(true);
     expect(readState(repo.root).agents['alice']).toBeDefined();
@@ -199,27 +200,40 @@ describe('a fleet merge that was killed before git moved the branch', () => {
   });
 });
 
-it.each(['pending', 'complete'])(
-  'a forged %s record does not pass the last commit off as a merge',
-  async (kind) => {
-    // Agents can write the record and the refs. Here they claim that the
-    // operator's own commit on main was a fast-forward of alice's branch.
+it.each([
+  ['pending', 'commit'],
+  ['complete', 'commit'],
+  ['pending', 'hand-made merge'],
+  ['complete', 'hand-made merge'],
+])(
+  "a forged %s record does not pass the operator's own %s off as a fleet merge",
+  async (kind, last) => {
+    // Agents can write the record and the refs. Here they claim that fleet made
+    // the last change to main, when the operator did.
     await spawn('bob', { cwd: repo.root });
     await work('bob');
     const headBefore = await oid('main');
-    await commitFile(repo.root, 'mine.txt', 'm\n', 'feat: the operator');
+    if (last === 'commit') {
+      await commitFile(repo.root, 'mine.txt', 'm\n', 'feat: the operator');
+      await gitAt(worktreePath(repo.root, 'alice')).raw(['reset', '--hard', 'main']);
+    } else {
+      // The operator merges alice by hand and adds work of their own to the merge.
+      await work();
+      await repo.git.raw(['merge', '--no-ff', '--no-commit', 'fleet/alice']);
+      await commitFile(repo.root, 'mine.txt', 'm\n', 'feat: the operator');
+    }
     const mine = await oid('main');
-    await gitAt(worktreePath(repo.root, 'alice')).raw(['reset', '--hard', 'main']);
+    const branchTip = await oid('fleet/alice');
     const agent = readState(repo.root).agents['alice'];
     if (!agent) throw new Error('fixture unresolved');
     await updateRef(gitAt(repo.root), UNDO_HEAD_REF, headBefore);
-    await updateRef(gitAt(repo.root), UNDO_BRANCH_REF, mine);
+    await updateRef(gitAt(repo.root), UNDO_BRANCH_REF, branchTip);
     writeUndoRecord(repo.root, {
       version: 1,
       agent,
       into: 'main',
       headBefore,
-      branchTip: mine,
+      branchTip,
       headAfter: kind === 'pending' ? null : mine,
       cleaned: false,
       branchDeleted: false,
@@ -248,7 +262,7 @@ it('does not claim to undo a merge that changed nothing', async () => {
   expect(await oid('main')).toBe(tip);
 });
 
-it('undo lists the commits it takes off, without the escape codes in their subjects', async () => {
+it('undo lists the commits it takes off and the merge commit, without escape codes', async () => {
   await commitFile(worktreePath(repo.root, 'alice'), 'a.txt', 'x\n', 'feat: \x1b[2Jfrom alice');
   await commitFile(repo.root, 'other.txt', 'o\n', 'feat: meanwhile on main');
   await merge('alice', { cwd: repo.root });
@@ -256,7 +270,9 @@ it('undo lists the commits it takes off, without the escape codes in their subje
 
   await undo({ cwd: repo.root });
 
-  expect(printed()).toMatch(/off main[^]*on fleet\/alice[^]*[0-9a-f]{7,} feat: from alice/);
+  expect(printed()).toMatch(
+    /All but the merge commit stay on fleet\/alice:\n {2}[0-9a-f]{7,} Merge branch[^\n]*\n {2}[0-9a-f]{7,} feat: from alice/,
+  );
   expect(printed()).not.toContain('meanwhile on main');
 });
 

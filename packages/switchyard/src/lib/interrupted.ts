@@ -3,6 +3,9 @@ import { isMergedInto, revParseOid } from './git.js';
 import { sanitizeText } from './mcp.js';
 import type { UndoRecord } from './undo.js';
 
+/** A record of a merge that git finished. */
+export type MergedRecord = UndoRecord & { headAfter: string };
+
 /**
  * Where a `fleet merge` got to. Merge writes its undo record before git moves
  * the branch and fills in `headAfter` afterwards, so a record without one
@@ -12,7 +15,7 @@ export type MergeProgress =
   /** The record is complete: the merge finished. */
   | { kind: 'done' }
   /** Git finished; only the bookkeeping is missing. `record` is complete. */
-  | { kind: 'merged'; record: UndoRecord }
+  | { kind: 'merged'; record: MergedRecord }
   /** Git stopped inside the merge: MERGE_HEAD is still there. */
   | { kind: 'mid-merge' }
   /** The target branch never moved. */
@@ -43,12 +46,12 @@ export async function mergeProgress(git: SimpleGit, record: UndoRecord): Promise
 const MAX_COMMITS_SHOWN = 10;
 
 /**
- * The agent's commits that `fleet undo` takes off the target branch, one per
- * line. Git cannot prove a fast-forward was a merge, so showing them is how the
- * operator notices a commit of their own. Agents write these subjects.
+ * The commits `fleet undo` takes off the target branch, one per line, the tip
+ * first. The checks below can be fooled by whoever writes to `.git`, so this is
+ * how the operator notices a commit of their own. Agents write these subjects.
  */
-export async function mergedCommits(git: SimpleGit, record: UndoRecord): Promise<string> {
-  const raw = await git.raw(['rev-list', '--oneline', `${record.headBefore}..${record.branchTip}`]);
+export async function mergedCommits(git: SimpleGit, record: MergedRecord): Promise<string> {
+  const raw = await git.raw(['rev-list', '--oneline', `${record.headBefore}..${record.headAfter}`]);
   const commits = raw.split('\n').filter(Boolean);
   const shown = commits.slice(0, MAX_COMMITS_SHOWN).map((line) => `  ${sanitizeText(line)}`);
   if (commits.length > shown.length) shown.push(`  and ${commits.length - shown.length} more`);
@@ -59,27 +62,24 @@ export async function mergedCommits(git: SimpleGit, record: UndoRecord): Promise
  * Whether `headBefore` really is where the target branch stood before the
  * recorded merge, judged from git history instead of the record alone.
  */
-export async function recordMatchesMerge(
-  git: SimpleGit,
-  record: UndoRecord & { headAfter: string },
-): Promise<boolean> {
+export async function recordMatchesMerge(git: SimpleGit, record: MergedRecord): Promise<boolean> {
   // "Already up to date": nothing moved, so the reset is a no-op.
   if (record.headBefore === record.headAfter) return true;
 
-  const line = (await git.raw(['rev-list', '--parents', '-n', '1', record.headAfter])).trim();
-  const parents = line.split(/\s+/).slice(1);
-  if (parents.length >= 2) {
-    // A real merge commit names both sides itself.
-    return parents[0] === record.headBefore && parents[1] === record.branchTip;
+  if (record.headAfter === record.branchTip) {
+    // Fast-forward: the target simply moved to the agent's tip, which can be a
+    // merge commit itself (`fleet sync` makes one).
+    if (!(await isMergedInto(git, record.headBefore, record.headAfter))) return false;
+  } else {
+    // A merge commit names both sides itself.
+    const line = await git.raw(['rev-list', '--parents', '-n', '1', record.headAfter]);
+    if (line.trim() !== `${record.headAfter} ${record.headBefore} ${record.branchTip}`) return false;
   }
 
-  // Fast-forward: the target simply moved to the agent's tip.
-  if (record.headAfter !== record.branchTip) return false;
-  if (!(await isMergedInto(git, record.headBefore, record.headAfter))) return false;
-  // A fast-forward leaves no merge commit, so an operator's own last commit
-  // looks the same to the checks above. The reflog tells them apart: its last
-  // entry names the merge, and the one before it is the pre-merge commit. With
-  // no reflog to consult, the ancestry check is all git can offer.
+  // An operator's own commit, or a merge they made by hand and added work to,
+  // passes the checks above. The reflog tells them apart: its last entry names
+  // the merge, and the one before it is the pre-merge commit. With no reflog to
+  // consult, those checks are all git can offer.
   const target = `refs/heads/${record.into}`;
   const previous = await revParseOid(git, `${target}@{1}`);
   if (previous === null) return true;

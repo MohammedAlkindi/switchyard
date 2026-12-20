@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { merge } from '../src/commands/merge.js';
 import { spawn } from '../src/commands/spawn.js';
+import { sync } from '../src/commands/sync.js';
 import { undo } from '../src/commands/undo.js';
 import { branchExists, gitAt, revParseOid } from '../src/lib/git.js';
 import { readState, statePath } from '../src/lib/state.js';
@@ -106,6 +107,20 @@ describe('fleet undo', () => {
     expect(await revParseOid(gitAt(repo.root), 'HEAD')).toBe(headBefore);
     expect(await branchExists(gitAt(repo.root), 'fleet/alice')).toBe(true);
     expect(readState(repo.root).agents['alice']).toBeDefined();
+  });
+
+  it('undoes a merge that came right after fleet sync', async () => {
+    // The branch tip is then a merge commit itself, and the merge fast-forwards to it.
+    await spawn('alice', { cwd: repo.root });
+    await commitFile(worktreePath(repo.root, 'alice'), 'feature.txt', 'f\n', 'feat: feature');
+    await commitFile(repo.root, 'other.txt', 'o\n', 'feat: meanwhile on main');
+    await sync('alice', { cwd: repo.root });
+    const headBefore = await revParseOid(gitAt(repo.root), 'HEAD');
+    await merge('alice', { cwd: repo.root });
+
+    await undo({ cwd: repo.root });
+
+    expect(await revParseOid(gitAt(repo.root), 'HEAD')).toBe(headBefore);
   });
 
   it('validates the recorded worktree path before resetting the target branch', async () => {
