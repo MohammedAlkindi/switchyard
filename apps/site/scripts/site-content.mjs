@@ -128,6 +128,8 @@ export function markdown(source, base, heading) {
       } else code.push(line);
       continue;
     }
+    // A link definition, like the list of version links that ends a changelog, is not text.
+    if (/^\[[^\]]+\]: *\S/.test(line)) continue;
     const fence = /^\s*```/.test(line);
     const head = /^(#{1,4})\s+(.*)$/.exec(line);
     const bullet = /^(\s*)([-*]|\d+\.)\s+(.*)$/.exec(line);
