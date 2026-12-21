@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { GlobalSetupContext } from 'vitest/node';
+import type { TestProject } from 'vitest/node';
 
 declare module 'vitest' {
   export interface ProvidedContext {
@@ -18,7 +18,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
  * publish. Packing during the tests would rewrite dist/ while other test files
  * run the CLI from it, and they would fail at random.
  */
-export default function pack({ provide }: GlobalSetupContext): void {
+export default function pack(project: TestProject): void {
   // A stray file of the kind AgentHQ keeps its secrets in. It must not be packed.
   const state = path.join(ROOT, '..', 'agenthq', '.state');
   const stray = path.join(state, 'package-test-secret');
@@ -32,7 +32,7 @@ export default function pack({ provide }: GlobalSetupContext): void {
     const raw = execSync('npm pack --dry-run --json', { cwd: ROOT, encoding: 'utf8' });
     const [result] = JSON.parse(raw) as { files: { path: string }[] }[];
     if (result === undefined) throw new Error('npm pack returned no tarball description');
-    provide('packedFiles', result.files.map((f) => f.path.replace(/\\/g, '/')));
+    project.provide('packedFiles', result.files.map((f) => f.path.replace(/\\/g, '/')));
   } finally {
     rmSync(stray, { force: true });
   }

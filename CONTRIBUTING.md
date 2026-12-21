@@ -14,7 +14,7 @@ npm install     # also builds dist/ via the prepare hook
 npm test
 ```
 
-Requires Node.js >= 18.17 and git >= 2.31.
+The CLI needs Node.js >= 18.17 and git >= 2.31. The tests and lint need Node.js >= 20.
 
 ## Before you open a PR
 

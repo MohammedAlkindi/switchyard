@@ -50,6 +50,7 @@ jobs:
         run: npm run build --workspace=packages/contextbill
 
       - name: Lint switchyard
+        if: matrix.node-version != 18
         run: npm run lint --workspace=packages/switchyard
 
       - name: Typecheck switchyard
@@ -71,6 +72,10 @@ jobs:
         run: npm pack --dry-run
 
       - name: Test switchyard
+        # Vitest 4 needs Node 20 or later. Node 18 still installs, typechecks,
+        # builds and smoke-tests the CLI here, and pack-smoke.yml installs and
+        # runs the packed CLI on Node 18.17.
+        if: matrix.node-version != 18
         run: npm run test --workspace=packages/switchyard
 
   contextbill-core:

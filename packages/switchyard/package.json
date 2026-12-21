@@ -66,11 +66,11 @@
     "@eslint/js": "^9.9.0",
     "@types/node": "^22.5.0",
     "@types/tmp": "^0.2.6",
-    "@vitest/coverage-v8": "^2.1.9",
+    "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^9.9.0",
     "tmp": "^0.2.3",
     "typescript": "^5.5.4",
     "typescript-eslint": "^8.2.0",
-    "vitest": "^2.1.0"
+    "vitest": "^4.1.12"
   }
 }
