@@ -9,6 +9,13 @@ this package.
 
 ## [Unreleased]
 
+### Added
+
+- `fleet check` says to sync first when an agent in a conflict is behind its base
+  branch. Each pair is merged from the commit where the two branches split, so a
+  conflict with the base's newer commits showed up as a conflict with an agent that
+  started later, and named that agent. `check --json` lists these agents in `syncFirst`.
+
 ## [0.7.0] - 2026-12-20
 
 One package now has all three tools: Fleet, ContextBill and AgentHQ.

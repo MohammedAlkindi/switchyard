@@ -481,6 +481,51 @@ describe('conflicts a filename match misses (merge-tree mode)', () => {
     ]);
   });
 
+  it('says to sync first when a conflict involves an agent behind its base', async () => {
+    await commitFile(repo.root, 'a.txt', TWENTY, 'chore: seed');
+    await spawn('alice', { cwd: repo.root });
+    await commitFile(alice(), 'a.txt', line5('A5'), 'feat: a');
+    // main moves on after alice started; bob starts from the new main and
+    // never touches a.txt, yet the pair simulation names him.
+    await commitFile(repo.root, 'a.txt', line5('M5'), 'feat: main');
+    await spawn('bob', { cwd: repo.root });
+    await commitFile(bob(), 'other.txt', 'x\n', 'feat: unrelated');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([
+      { file: 'a.txt', agents: ['alice', 'bob'], verdict: 'conflicts' },
+    ]);
+    expect(result.syncFirst).toEqual([{ agent: 'alice', base: 'main', behind: 1 }]);
+    const report = buildCheckReport(result, { capable: true });
+    expect(report).toContain('alice is 1 commit behind main');
+    expect(report).toContain('fleet sync alice');
+  });
+
+  it('gives no sync hint when the agents in a conflict are up to date', async () => {
+    await seedAndSpawn();
+    await commitFile(alice(), 'a.txt', line5('A5'), 'feat: a');
+    await commitFile(bob(), 'a.txt', line5('B5'), 'feat: b');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toHaveLength(1);
+    expect(result.syncFirst).toBeUndefined();
+    expect(buildCheckReport(result, { capable: true })).not.toContain('fleet sync');
+  });
+
+  it('gives no sync hint for an agent that is behind but in no conflict', async () => {
+    await seedAndSpawn();
+    await commitFile(alice(), 'b.txt', 'a\n', 'feat: a');
+    await commitFile(repo.root, 'c.txt', 'main\n', 'feat: main');
+    await commitFile(bob(), 'd.txt', 'b\n', 'feat: b');
+
+    const result = await collectCheck({ cwd: repo.root });
+
+    expect(result.collisions).toEqual([]);
+    expect(result.syncFirst).toBeUndefined();
+  });
+
   it('reports a conflict carried in by a different base branch', async () => {
     await commitFile(repo.root, 'a.txt', TWENTY, 'chore: seed');
     await repo.git.raw(['switch', '-c', 'dev']);

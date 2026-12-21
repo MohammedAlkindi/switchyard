@@ -123,6 +123,7 @@ To see what your sessions would cost, run `switchyard cost`. It reads Claude Cod
 - Two agents changing the same file is often fine, so Fleet tries the merge instead of warning about every shared file. [A replay of real merges](scripts/merge-replay/README.md) shows how many false alarms that saves.
 - A clean check means the text merges. It does not mean the code works: one agent can change a function while another adds a call to the old version. Set `validate` to your tests so `fleet merge` runs them.
 - Three agents can be clean in pairs and still conflict when you merge them one after another. Run `fleet check` again after each merge.
+- Fleet merges each pair from the commit where the two branches split. If the base branch moved after one agent started, that agent's conflict with the new base commits shows up as a conflict with any agent that started later. Fleet then says which agent is behind: run `fleet sync` on it and check again.
 - Fleet checks only the worktrees it made. It names the others but does not check them.
 
 ## Configuration

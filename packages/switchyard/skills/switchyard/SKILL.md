@@ -55,6 +55,9 @@ Other fields worth reading:
   checked, so a clean result says nothing about them.
 - `cleanMerges` — shared files whose committed changes merge cleanly. Awareness,
   not a blocker.
+- `syncFirst` — agents in a `conflicts` entry whose branch is behind its base.
+  Their conflict may be with the base's newer commits, not with the other agent
+  named. Ask for `fleet sync <name>` on each, then check again.
 - `disjoint` (with `lines: true`) — same file, non-overlapping line ranges.
 - `prediction` — `merge-tree` when simulation ran, `files` when it fell back to
   flagging any shared file (git older than 2.38). Under `files`, an entry is a

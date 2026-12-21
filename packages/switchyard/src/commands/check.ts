@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import type { SimpleGit } from 'simple-git';
 import { dim, fail, ok, plural, table, warn } from '../lib/format.js';
 import {
+  aheadBehind,
   branchExists,
   changedFilesVsBase,
   getMainRepoRoot,
@@ -50,6 +51,14 @@ export interface Collision {
   verdict?: 'conflicts' | 'uncommitted';
 }
 
+/** An agent to catch up before trusting a conflict it is named in. */
+export interface SyncFirst {
+  agent: string;
+  base: string;
+  /** Commits on the base branch that the agent's work does not have. */
+  behind: number;
+}
+
 export interface CheckResult {
   collisions: Collision[];
   /** --lines only: multi-agent files whose edits touch disjoint lines. */
@@ -73,6 +82,15 @@ export interface CheckResult {
    * when there are some.
    */
   uncheckedWorktrees?: string[];
+  /**
+   * merge-tree mode only: agents named in a `conflicts` collision whose work is
+   * behind their base branch. Each pair is merged from the commit where the two
+   * branches split, so when the base moved after one agent started, that
+   * agent's conflict with the new base commits is reported against any agent
+   * that started later. Syncing it first tells the two apart. Present only
+   * when there are some.
+   */
+  syncFirst?: SyncFirst[];
 }
 
 /**
@@ -219,6 +237,19 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
     working = verdicted;
   }
 
+  // An agent named in a simulated conflict may only be behind its base: the
+  // pair was merged from where the two branches split, not from the base now.
+  const syncFirst: SyncFirst[] = [];
+  if (useMergeTree) {
+    const named = new Set(working.filter((c) => c.verdict === 'conflicts').flatMap((c) => c.agents));
+    for (const record of agents) {
+      const ref = refByAgent.get(record.name);
+      if (!named.has(record.name) || !ref || baseMissing.has(record.name)) continue;
+      const { behind } = await aheadBehind(git, record.baseBranch, ref);
+      if (behind > 0) syncFirst.push({ agent: record.name, base: record.baseBranch, behind });
+    }
+  }
+
   /** Overlapping edited ranges for one file, or undefined when disjoint. */
   const lineOverlap = (file: string, names: string[]): string | undefined => {
     const perAgent = rangesByFile.get(file);
@@ -280,6 +311,7 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
   if (cleanMerges !== undefined) result.cleanMerges = cleanMerges;
   if (semanticHazards !== undefined) result.semanticHazards = semanticHazards;
   if (unchecked.length > 0) result.uncheckedWorktrees = unchecked;
+  if (syncFirst.length > 0) result.syncFirst = syncFirst;
   return result;
 }
 
@@ -346,6 +378,14 @@ export function buildCheckReport(
               (opts.capable ? '' : ' (file-level only: git < 2.38 lacks merge-tree)'),
       ),
     );
+    for (const s of result.syncFirst ?? []) {
+      out.push(
+        warn(
+          `${s.agent} is ${plural(s.behind, 'commit')} behind ${s.base}: its conflicts above may come ` +
+            `from ${s.base}, not another agent. Sync first: fleet sync ${s.agent}, then fleet check again.`,
+        ),
+      );
+    }
   }
   if (cleanMerges && cleanMerges.length > 0) {
     out.push(
