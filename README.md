@@ -7,7 +7,7 @@
 
 # Switchyard
 
-> Local tools for running several coding agents on one Git repository: give each agent its own worktree, see conflicts and run your tests before you merge, and see what each session is doing and what it would cost.
+> Switchyard is an independent, research-driven, open-source AI infrastructure project: local tools for running several coding agents on one Git repository. Give each agent its own worktree, see conflicts and run your tests before you merge, and see what each session is doing and what it would cost.
 
 [![npm version](https://img.shields.io/npm/v/@switchyardhq/switchyard)](https://www.npmjs.com/package/@switchyardhq/switchyard)
 [![license](https://img.shields.io/github/license/MohammedAlkindi/Switchyard)](LICENSE)
