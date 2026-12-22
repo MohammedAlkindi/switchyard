@@ -20,8 +20,8 @@ for (const [name, version] of Object.entries(released)) {
   if (c.newer(version, source)) throw new Error(`the site says ${name} ${version}, the source is ${source}`);
 }
 
-const table = (head, rows) => `<div class="doc-table-wrap">
-        <table class="doc-table command-table">
+const table = (cls, head, rows) => `<div class="table-wrap">
+        <table class="${cls}">
           <thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join("")}</tr></thead>
           <tbody>
             ${rows.map((r) => `<tr>${r.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("\n            ")}
@@ -29,6 +29,11 @@ const table = (head, rows) => `<div class="doc-table-wrap">
         </table>
       </div>`;
 const code = (s) => `<code>${c.escapeHtml(s)}</code>`;
+// Every command's usage line in one block, above the table that explains them.
+const synopsis = (usages) => `<div class="code">
+        <div class="code-bar"><span>Usage of every command</span></div>
+<pre tabindex="0" aria-label="Usage of every fleet command"><code><span class="out">${usages.map((u) => c.escapeHtml(u)).join("\n")}</span></code></pre>
+      </div>`;
 
 // The tables are read from the source build. A command or option that is on main but not
 // on npm yet goes in `sourceOnly` (such as "fleet export" or "--since <date>") so it is marked.
@@ -45,17 +50,23 @@ const help = (file) => (args) =>
   });
 const references = {};
 if (fs.existsSync(cli("switchyard"))) {
-  references["fleet-commands"] = table(
-    ["Command", "What it does", "Options"],
-    c.fleetCommands(help(cli("switchyard"))).map((x) => [
-      mark(`fleet ${x.name}`, code(x.usage)),
-      c.escapeHtml(x.summary),
-      x.options.map((o) => mark(o, code(o))).join(" "),
-    ]),
-  );
+  const commands = c.fleetCommands(help(cli("switchyard")));
+  references["fleet-commands"] =
+    synopsis(commands.map((x) => x.usage)) +
+    "\n      " +
+    table(
+      "t-cmd",
+      ["Command", "What it does", "Options"],
+      commands.map((x) => [
+        mark(`fleet ${x.name}`, code(x.usage)),
+        c.escapeHtml(x.summary),
+        x.options.map((o) => mark(o, code(o))).join(" "),
+      ]),
+    );
 } else console.warn("Fleet is not built: keeping the committed command table");
 if (fs.existsSync(cli("contextbill"))) {
   references["contextbill-options"] = table(
+    "t-opt",
     ["Option", "What it does"],
     c.contextbillOptions(help(cli("contextbill"))(["--help"])).map((x) => [mark(x.option, code(x.option)), c.escapeHtml(x.text)]),
   );
@@ -78,17 +89,26 @@ ${body}
   }
 }
 
+// The page has its own title, so the file's first heading is left out.
 const security = c.markdown(await read(new URL("SECURITY.md", repo)), "", (level, html) =>
-  level === 1 ? `<h1>${html}</h1>` : `<h2 id="${c.slug(html)}">${html}</h2>`,
+  level === 1 ? "" : `<h2 id="${c.slug(html)}">${html}</h2>`,
 );
 
 const publicDir = new URL("public/", root);
 for (const file of (await readdir(publicDir)).filter((f) => f.endsWith(".html"))) {
   const page = file.replace(/\.html$/, "");
+  if (!c.PAGES[page]) throw new Error(`${file} is not listed in PAGES (site-content.mjs)`);
   const url = new URL(file, publicDir);
   let html = await read(url);
+  html = c.region(html, "head", c.head(page));
   html = c.region(html, "header", c.header(page));
   html = c.region(html, "footer", c.footer(page));
+  if (c.DOC_PAGES.includes(page)) {
+    html = c.region(html, "docsnav", c.docsNav(page));
+    html = c.region(html, "crumbs", c.crumbs(page));
+    html = c.region(html, "pagetools", c.pageTools(page, released.switchyard));
+    html = c.region(html, "pager", c.pager(page));
+  }
   for (const [name, content] of Object.entries(references)) html = c.region(html, name, content);
   html = c.region(html, "changelog", changelog.join("\n"));
   html = c.region(html, "security", security);
@@ -97,11 +117,11 @@ for (const file of (await readdir(publicDir)).filter((f) => f.endsWith(".html"))
     /(<!-- v:(switchyard|contextbill) -->)[^<]*(<!-- \/v -->)/g,
     (_, open, name, close) => `${open}${released[name]}${close}`,
   );
-  await writeFile(url, html);
+  await writeFile(url, c.labelCells(html));
 }
 
 // Search engines: every page, at its address without the extension.
-const pages = (await readdir(publicDir)).filter((f) => f.endsWith(".html")).map((f) => f.slice(0, -5));
+const pages = (await readdir(publicDir)).filter((f) => f.endsWith(".html")).map((f) => f.slice(0, -5)).filter((p) => p !== "404");
 const address = (page) => (page === "index" ? `${c.SITE}/` : `${c.SITE}/${page}`);
 await writeFile(new URL("sitemap.xml", publicDir), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

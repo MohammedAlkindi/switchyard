@@ -1,5 +1,7 @@
-// Fails on what a visitor would hit: a link or anchor that goes nowhere, a repeated id,
-// a page without a title, description, canonical address or single h1, raw Markdown.
+// Fails on what a visitor would hit: a link or anchor that goes nowhere, an internal link that
+// still ends in .html (it would cost a redirect), a repeated id, a page without a title,
+// description, canonical address or single h1, raw Markdown, a table rule that leaks to every
+// table, and a second :root.
 import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -27,12 +29,28 @@ export async function checkPages(dir) {
     for (const [, target] of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
       if (/^(https?:|mailto:|data:)/.test(target)) continue;
       const [address, anchor] = target.split("#");
-      const name = address.split("?")[0];
-      const to = name === "" ? file : name === "/" ? "index.html" : name.replace(/^\//, "");
+      const name = (address ?? "").split("?")[0] ?? "";
+      if (/\.html$/.test(name)) bad(`internal link ends in .html: ${target}`);
+      const clean = name === "" ? file.replace(/\.html$/, "") : name === "/" ? "index" : name.replace(/^\//, "");
+      const to = pages.has(`${clean}.html`) ? `${clean}.html` : clean;
       if (pages.has(to)) {
         if (anchor && !pages.get(to).ids.includes(anchor)) bad(`no anchor ${target}`);
       } else if (!existsSync(path.join(dir, to))) bad(`no file ${target}`);
     }
+  }
+  try {
+    const css = (await readFile(path.join(dir, "styles.css"), "utf8")).replace(/\/\*[\s\S]*?\*\//g, "");
+    // One block of tokens. A media query may change a token, so only a top-level :root counts.
+    if ((css.match(/^:root\s*\{/gm) ?? []).length !== 1) problems.push("styles.css: not exactly one top-level :root");
+    for (const rule of css.matchAll(/([^{}]+)\{/g)) {
+      for (const selector of (rule[1] ?? "").split(",")) {
+        const s = selector.trim();
+        if (/(^|\s)(td|th)(:first-child|:last-child)/.test(s) && !/\.(t-[a-z]+|table-wrap|board|viewer)\b/.test(s))
+          problems.push(`styles.css: "${s}" is not scoped to a table class`);
+      }
+    }
+  } catch {
+    problems.push("styles.css is missing");
   }
   return problems;
 }

@@ -1,0 +1,49 @@
+<!doctype html>
+<!-- Source of public/og.png (1200 by 630). Serve apps/site and capture /scripts/og.html at width 1200. Not part of the site. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Switchyard social image</title>
+<style>
+@font-face { font-family: "DM Sans"; src: url(/public/fonts/dm-sans-latin.woff2) format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "DM Mono"; src: url(/public/fonts/dm-mono-400-latin.woff2) format("woff2"); font-weight: 400; }
+html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #fff; color: #111214; font-family: "DM Sans", system-ui, sans-serif; }
+.card { box-sizing: border-box; width: 1200px; height: 630px; padding: 64px; display: flex; flex-direction: column; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 14px; font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
+.brand svg { width: 40px; height: 40px; }
+h1 { margin: 0; font-size: 64px; line-height: 1.05; letter-spacing: -0.032em; font-weight: 600; max-width: 520px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 32px; }
+.row svg.yard { width: 560px; height: auto; flex: none; }
+.rail { fill: none; stroke: #111214; stroke-width: 2.25; stroke-linecap: round; }
+.main { stroke-width: 2.75; }
+.stop { fill: #111214; } .commit { fill: #fff; stroke: #111214; stroke-width: 2.25; }
+.name { font: 600 15px "DM Sans"; fill: #111214; } .label { font: 400 13px "DM Mono"; fill: #5e636b; }
+.ring { fill: #fff; stroke: #b86e00; stroke-width: 2.5; } .core { fill: #b86e00; }
+.leader { stroke: #b86e00; stroke-width: 1.5; fill: none; }
+.verdict { font: 600 14px "DM Sans"; fill: #8f5600; } .file { font: 400 13px "DM Mono"; fill: #111214; }
+.foot { font-size: 24px; color: #3d4148; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="brand"><svg viewBox="0 0 26 26" fill="none" stroke="#111214" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13h6"/><path d="M8 13c4 0 5.5-6.5 9.5-6.5H24"/><path d="M8 13h16"/><path d="M8 13c4 0 5.5 6.5 9.5 6.5H24"/><circle cx="8" cy="13" r="1.6" fill="#111214" stroke="none"/></svg>Switchyard</div>
+  <div class="row">
+    <h1>Run several coding agents on one repository.</h1>
+    <svg class="yard" viewBox="0 104 640 290" aria-hidden="true">
+      <text class="label" x="24" y="322">main</text>
+      <path class="rail main" d="M24 340H616"/>
+      <path class="rail" d="M88 340C138 340 148 150 198 150H360C420 150 432 340 470 340"/>
+      <path class="rail" d="M136 340C176 340 186 250 226 250H380C415 250 440 340 470 340"/>
+      <circle class="stop" cx="88" cy="340" r="4.5"/><circle class="stop" cx="136" cy="340" r="4.5"/>
+      <text class="name" x="212" y="136">codex</text><text class="label" x="262" y="136">fleet/codex</text>
+      <text class="name" x="240" y="236">claude</text><text class="label" x="296" y="236">fleet/claude</text>
+      <circle class="commit" cx="300" cy="150" r="6"/><circle class="commit" cx="330" cy="250" r="6"/>
+      <circle class="ring" cx="470" cy="340" r="11"/><circle class="core" cx="470" cy="340" r="5"/>
+      <path class="leader" d="M479 331L500 302H508"/>
+      <text class="file" x="512" y="296">src/routes.ts</text><text class="verdict" x="512" y="316">will conflict</text>
+    </svg>
+  </div>
+  <div class="foot">Free, open source and local. No account, no telemetry.</div>
+</div>
+</body>
+</html>

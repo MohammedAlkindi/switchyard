@@ -1,16 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-label="Fleet logo: a hexagonal hub with six connected nodes">
-  <g stroke="#E6EDF3" stroke-width="7" fill="none">
-    <line x1="100" y1="12" x2="100" y2="188"/>
-    <line x1="176.21" y1="56" x2="23.79" y2="144"/>
-    <line x1="176.21" y1="144" x2="23.79" y2="56"/>
-    <polygon points="100,48 145.03,74 145.03,126 100,152 54.97,126 54.97,74"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26" width="200" height="200" role="img" aria-label="Switchyard logo: one lead track that fans out into three tracks">
+  <g fill="none" stroke="#edeef0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2 13h6"/>
+    <path d="M8 13c4 0 5.5-6.5 9.5-6.5H24"/>
+    <path d="M8 13h16"/>
+    <path d="M8 13c4 0 5.5 6.5 9.5 6.5H24"/>
   </g>
-  <g fill="#E6EDF3">
-    <circle cx="100" cy="12" r="11"/>
-    <circle cx="176.21" cy="56" r="11"/>
-    <circle cx="176.21" cy="144" r="11"/>
-    <circle cx="100" cy="188" r="11"/>
-    <circle cx="23.79" cy="144" r="11"/>
-    <circle cx="23.79" cy="56" r="11"/>
-  </g>
+  <circle cx="8" cy="13" r="1.6" fill="#edeef0"/>
 </svg>
