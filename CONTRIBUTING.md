@@ -3,7 +3,8 @@
 Thanks for helping out. This is the short version — the full ground rules live
 in [CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) (AI agents follow the same
 rules you do), and the design rationale lives in
-[docs/architecture.md](docs/architecture.md).
+[docs/architecture.md](docs/architecture.md). Who decides and how to propose a change is in
+[GOVERNANCE.md](GOVERNANCE.md).
 
 ## Setup
 
