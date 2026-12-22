@@ -14,7 +14,7 @@ You need Node.js 18.17 or later, Git 2.38 or later, and two terminals. Fleet als
 | 4 | Ask an agent in each folder to change the same function, or edit it yourself. Commit in both folders | |
 | 5 | `fleet check` | The shared file, marked `will conflict` |
 | 6 | `fleet merge one` | A refusal that names the file |
-| 7 | `fleet remove two --force`, which throws away the second agent's uncommitted work and keeps its branch | `Removed agent two` |
+| 7 | `fleet remove two`. It keeps the branch. Add `--force` only if the folder still has uncommitted changes, which it would throw away | `Removed agent two` |
 | 8 | `fleet merge one` | `Merged fleet/one into` your branch |
 | 9 | `fleet undo` | Your branch back where it was, and the folder for `one` restored |
 

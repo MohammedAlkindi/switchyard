@@ -24,7 +24,7 @@
 
 Each part works alone. Together, Fleet owns the worktrees, ContextBill owns the prices, and AgentHQ reads both. There is no account and no telemetry.
 
-This README describes the source on `main`, which can be ahead of npm. The [documentation](https://switchyardhq.vercel.app/docs.html) describes the released versions.
+This README describes the source on `main`, which can be ahead of npm. The [documentation](https://switchyardhq.vercel.app/docs) describes the released versions.
 
 ## Install
 
@@ -36,7 +36,7 @@ fleet --version
 switchyard --version
 ```
 
-That one package has all three tools. Only AgentHQ needs a newer Node.js: 22.12 or later. If you already use the `contextbill` package, its command keeps working: it now installs this package and forwards to it.
+That one package has all three tools and both commands, `fleet` and `switchyard`. The npm package named `fleet` is a different project. Only AgentHQ needs a newer Node.js: 22.12 or later. If you already use the `contextbill` package, its command keeps working: it now installs this package and forwards to it.
 
 The commands are the same in PowerShell, macOS Terminal and Linux shells.
 
@@ -45,11 +45,15 @@ The commands are the same in PowerShell, macOS Terminal and Linux shells.
 ```sh
 cd your-repo
 fleet init
+git add .fleetrc.json .claude/skills/switchyard/SKILL.md AGENTS.md
+git commit -m "Add Switchyard files"
 fleet spawn claude
 fleet spawn codex
 ```
 
-`fleet init` adds a `.fleetrc.json`, a Claude Code skill and a short block in `AGENTS.md`. `fleet spawn` prints the folder it made for each agent. Start each agent in its own folder, then let them work and commit.
+`fleet init` adds a `.fleetrc.json`, a Claude Code skill and a short block in `AGENTS.md`. Commit them before you spawn: each agent's folder starts from your last commit, so files you have not committed are not in it. `fleet spawn` prints the folder it made for each agent. Start each agent in its own folder, then let them work and commit.
+
+No agent at hand? Play both yourself: in each agent's folder, change the same line of the same file and commit it (`git commit -am "change"`), then run `fleet check` in your repository. [docs/try-it.md](docs/try-it.md) walks through it step by step, and [scripts/demo.sh](scripts/demo.sh) does it in a temporary folder.
 
 ```console
 $ fleet list
@@ -68,7 +72,10 @@ $ fleet check
 ├───────────────┼───────────────┼───────────────┤
 │ src/routes.ts │ claude, codex │ will conflict │
 └───────────────┴───────────────┴───────────────┘
+Verdicts from git merge-tree simulation of each agent pair's committed work; uncommitted edits can't be simulated and stay blocking.
 ```
+
+`fleet check` exits with code 1 when it finds a collision, so scripts can stop on it.
 
 When the check is clear, merge one agent at a time:
 
@@ -201,8 +208,9 @@ fleet check --json > collisions.json
 | `fleet list` shows no agents, but you have worktrees | Fleet tracks only folders made with `fleet spawn` |
 | `fleet list` and your folders disagree | Run `fleet doctor`. Commit your work before `fleet doctor --fix` |
 | `fleet undo` refuses | Something changed since the merge, such as a new commit, or a file it would overwrite. The message says which |
+| A `fleet` command seems stuck | `fleet check` and `fleet merge` run Git for every pair of agents, which can take minutes on a slow or busy machine. Look for running `git` processes before you stop one |
 | A `fleet` command was killed part-way | Run `fleet doctor`. It says what was left behind and how to finish or go back |
-| `contextbill: no transcripts at`, from `switchyard cost` | Claude Code keeps its logs in `~/.claude/projects`. If yours are elsewhere, use `--root <dir>` |
+| `contextbill: no transcripts at`, from `switchyard cost` | The message names ContextBill even when you ran `switchyard cost`. Claude Code keeps its logs in `~/.claude/projects`. If yours are elsewhere, use `--root <dir>` |
 
 ## Uninstall
 
