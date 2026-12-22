@@ -1,78 +1,109 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
+    <!-- gen:head -->
+      <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#fafaf9" />
+    <meta name="theme-color" content="#ffffff" />
     <title>Security | Switchyard</title>
-    <meta
-      name="description"
-      content="How to report a security problem in Switchyard, which versions get fixes, and what is in scope."
-    />
+    <meta name="description" content="How to report a security problem in Switchyard, which versions get fixes, and what is in scope." />
     <link rel="canonical" href="https://switchyardhq.vercel.app/security" />
     <meta property="og:title" content="Security | Switchyard" />
-    <meta
-      property="og:description"
-      content="How to report a security problem in Switchyard, which versions get fixes, and what is in scope."
-    />
+    <meta property="og:description" content="How to report a security problem in Switchyard, which versions get fixes, and what is in scope." />
     <meta property="og:url" content="https://switchyardhq.vercel.app/security" />
     <meta property="og:type" content="website" />
-    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link
-      rel="preload"
-      href="fonts/instrument-serif-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link rel="stylesheet" href="styles.css" />
-    <script type="module" src="docs.js"></script>
+    <meta property="og:image" content="https://switchyardhq.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Two coding agents on separate tracks that join at one file marked will conflict." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/site.js"></script>
+      <!-- /gen:head -->
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
-    <div class="site-shell">
-      <!-- gen:header -->
-      <header class="topbar">
-        <a class="brand" href="/" translate="no">
-          <svg class="brand-icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M5 3v10a4 4 0 0 0 4 4h6M15 3v4a4 4 0 0 1-4 4H5" fill="none" stroke="currentColor" stroke-width="2" />
-            <circle cx="5" cy="3" r="2" />
-            <circle cx="15" cy="3" r="2" />
-            <circle cx="15" cy="17" r="2" />
-          </svg>
-          Switchyard
-        </a>
-        <nav aria-label="Primary">
-          <a href="fleet.html">Fleet</a>
-          <a href="contextbill.html">ContextBill</a>
-          <a href="agenthq.html">AgentHQ</a>
-          <a href="docs.html">Docs</a>
-          <a href="review.html">Review</a>
-          <a href="changelog.html">Changelog</a>
-          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-        </nav>
+    <!-- gen:header -->
+      <header class="site-header">
+        <div class="wrap header-row">
+          <a class="brand" href="/" translate="no">
+            <svg viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13h6"/><path d="M8 13c4 0 5.5-6.5 9.5-6.5H24"/><path d="M8 13h16"/><path d="M8 13c4 0 5.5 6.5 9.5 6.5H24"/><circle cx="8" cy="13" r="1.6" fill="currentColor" stroke="none"/></svg>
+            <span>Switchyard</span>
+          </a>
+          <nav class="nav-desktop" aria-label="Primary">
+            <a href="/fleet">Fleet</a>
+            <a href="/contextbill">ContextBill</a>
+            <a href="/agenthq">AgentHQ</a>
+            <a href="/docs">Docs</a>
+            <a href="/changelog">Changelog</a>
+          </nav>
+          <details class="nav-mobile" data-menu>
+            <summary><svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 5h14M2 9h14M2 13h14"/></svg>Menu</summary>
+            <nav class="menu-panel" aria-label="Primary menu">
+              <a href="/fleet">Fleet</a>
+              <a href="/contextbill">ContextBill</a>
+              <a href="/agenthq">AgentHQ</a>
+              <a href="/docs">Docs</a>
+              <a href="/changelog">Changelog</a>
+              <a class="ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
+            </nav>
+          </details>
+          <div class="header-actions">
+            <a class="text-link ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
+            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+          </div>
+        </div>
       </header>
       <!-- /gen:header -->
 
-      <div class="docs-shell">
-        <div class="docs-layout">
-          <aside class="docs-sidebar" aria-label="On this page">
-            <!-- gen:sidenav -->
-      <div class="docs-nav-group">
-              <span class="docs-group-title">On this page</span>
-              <ul class="docs-nav-links">
-                <li><a class="docs-nav-link" href="#supported-versions">Supported versions</a></li>
-                <li><a class="docs-nav-link" href="#reporting-a-vulnerability">Reporting a vulnerability</a></li>
-                <li><a class="docs-nav-link" href="#scope">Scope</a></li>
-              </ul>
-            </div>
-      <!-- /gen:sidenav -->
-          </aside>
+    <div class="wrap docs">
+      <nav class="docs-nav" aria-label="Documentation">
+        <!-- gen:docsnav -->
+      <h2>Get started</h2>
+      <ul><li><a href="/docs">Overview</a></li><li><a href="/docs#install">Install</a></li><li><a href="/docs#quickstart">First run</a></li><li><a href="/ten-minute-test">Ten-minute test</a></li><li><a href="/docs#troubleshooting">Troubleshooting</a></li><li><a href="/docs#uninstall">Uninstall</a></li></ul>
+      <h2>Fleet</h2>
+      <ul><li><a href="/fleet">What it adds to git worktree</a></li><li><a href="/fleet#collision-engine">What a check tells you</a></li><li><a href="/fleet#fleet-cli">Commands</a></li><li><a href="/fleet#configuration">Configuration</a></li><li><a href="/fleet#mcp-server">Connect an agent (MCP)</a></li><li><a href="/review">Review viewer</a></li></ul>
+      <h2>ContextBill</h2>
+      <ul><li><a href="/contextbill">Run it</a></li><li><a href="/contextbill#contextbill-limits">What the figures mean</a></li><li><a href="/contextbill#options">Options</a></li></ul>
+      <h2>AgentHQ</h2>
+      <ul><li><a href="/agenthq">Run it</a></li><li><a href="/agenthq#reads">What it reads and changes</a></li></ul>
+      <h2>Project</h2>
+      <ul><li><a href="/changelog">Changelog</a></li><li><a href="/research">Research</a></li><li><a href="/security" aria-current="page">Security</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li></ul>
+      <!-- /gen:docsnav -->
+      </nav>
 
-          <main class="docs-content" id="main" tabindex="-1">
-            <section class="docs-section">
-              <!-- gen:security -->
-      <h1>Security Policy</h1>
+      <main id="main" class="article" tabindex="-1">
+        <details class="docs-menu mobile-only" data-menu>
+          <summary>Documentation menu <span aria-hidden="true">+</span></summary>
+          <nav class="docs-nav" aria-label="Documentation menu">
+            <!-- gen:docsnav -->
+      <h2>Get started</h2>
+      <ul><li><a href="/docs">Overview</a></li><li><a href="/docs#install">Install</a></li><li><a href="/docs#quickstart">First run</a></li><li><a href="/ten-minute-test">Ten-minute test</a></li><li><a href="/docs#troubleshooting">Troubleshooting</a></li><li><a href="/docs#uninstall">Uninstall</a></li></ul>
+      <h2>Fleet</h2>
+      <ul><li><a href="/fleet">What it adds to git worktree</a></li><li><a href="/fleet#collision-engine">What a check tells you</a></li><li><a href="/fleet#fleet-cli">Commands</a></li><li><a href="/fleet#configuration">Configuration</a></li><li><a href="/fleet#mcp-server">Connect an agent (MCP)</a></li><li><a href="/review">Review viewer</a></li></ul>
+      <h2>ContextBill</h2>
+      <ul><li><a href="/contextbill">Run it</a></li><li><a href="/contextbill#contextbill-limits">What the figures mean</a></li><li><a href="/contextbill#options">Options</a></li></ul>
+      <h2>AgentHQ</h2>
+      <ul><li><a href="/agenthq">Run it</a></li><li><a href="/agenthq#reads">What it reads and changes</a></li></ul>
+      <h2>Project</h2>
+      <ul><li><a href="/changelog">Changelog</a></li><li><a href="/research">Research</a></li><li><a href="/security" aria-current="page">Security</a></li><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li></ul>
+      <!-- /gen:docsnav -->
+          </nav>
+        </details>
+
+        <!-- gen:crumbs -->
+      <p class="crumbs"><a href="/docs">Docs</a><span aria-hidden="true">/</span><span>Project</span><span aria-hidden="true">/</span><span>Security</span></p>
+      <!-- /gen:crumbs -->
+        <h1>Security policy</h1>
+        <p class="summary">How to report a security problem, which versions get fixes, and what is in scope.</p>
+        <!-- gen:pagetools -->
+      <div class="page-tools"><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Report a problem with this page</a></div>
+      <!-- /gen:pagetools -->
+
+          <!-- gen:security -->
+      
 <h2 id="supported-versions">Supported versions</h2>
 <p>Switchyard is pre-1.0. Only the latest published version of <a href="https://www.npmjs.com/package/@switchyardhq/switchyard"><code>@switchyardhq/switchyard</code></a> receives security fixes.</p>
 <h2 id="reporting-a-vulnerability">Reporting a vulnerability</h2>
@@ -97,27 +128,32 @@
 <p>Worktrees are not a security boundary. An agent that is not sandboxed runs as the operator, and can do directly what these checks stop fleet from doing on its behalf. &quot;Trust boundary&quot; in <code>docs/architecture.md</code> lists what is and is not covered.</p>
 <p>A missed collision in <code>fleet check</code> is a correctness bug, not a vulnerability — please file a regular issue for those.</p>
       <!-- /gen:security -->
-            </section>
-          </main>
-        </div>
-      </div>
 
-      <!-- gen:footer -->
-      <footer class="footer">
-        <a class="brand" href="/">Switchyard</a>
-        <p>Local tools for running several coding agents on one repository.</p>
-        <div class="footer-links">
-          <a href="docs.html">Docs</a>
-          <a href="changelog.html">Changelog</a>
-          <a href="security.html" aria-current="page">Security</a>
-          <a href="research.html">Research</a>
-          <a href="privacy.html">Privacy</a>
-          <a href="terms.html">Terms</a>
-          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <!-- gen:pager -->
+      <nav class="pager" aria-label="Previous and next page"><a class="prev" href="/research"><small>Previous</small><strong>Research</strong></a><a class="next" href="/privacy"><small>Next</small><strong>Privacy</strong></a></nav>
+      <!-- /gen:pager -->
+      </main>
+
+      <aside class="toc" aria-label="On this page">
+        <!-- gen:sidenav -->
+      <h2>On this page</h2>
+        <ul>
+          <li><a href="#supported-versions">Supported versions</a></li>
+          <li><a href="#reporting-a-vulnerability">Reporting a vulnerability</a></li>
+          <li><a href="#scope">Scope</a></li>
+        </ul>
+        <div class="toc-extra"><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Report a problem</a></div>
+      <!-- /gen:sidenav -->
+      </aside>
+    </div>
+
+    <!-- gen:footer -->
+      <footer class="site-footer slim">
+        <div class="wrap">
+          <div class="footer-base flush"><span>MIT license · Early release, before 1.0</span><span><a href="/changelog">Changelog</a> · <a href="/security">Security</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></span></div>
         </div>
       </footer>
+      <p id="live" class="sr-only" role="status"></p>
       <!-- /gen:footer -->
-    </div>
-    <p id="copy-status" class="sr-only" role="status"></p>
   </body>
 </html>
