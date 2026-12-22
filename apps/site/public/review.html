@@ -1,200 +1,148 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
+    <!-- gen:head -->
+      <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#fafaf9" />
+    <meta name="theme-color" content="#ffffff" />
     <title>Fleet review | Switchyard</title>
-    <meta
-      name="description"
-      content="Inspect agent worktrees, collision evidence and validation states. Build a deliberate review plan from a synthetic example or local fleet JSON reports."
-    />
+    <meta name="description" content="Inspect agent worktrees, collision evidence and validation states. Build a deliberate review plan from a synthetic example or local fleet JSON reports." />
     <link rel="canonical" href="https://switchyardhq.vercel.app/review" />
-    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-    <link
-      rel="preload"
-      href="fonts/instrument-serif-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link rel="stylesheet" href="styles.css" />
-    <script type="module" src="review.js"></script>
+    <meta property="og:title" content="Fleet review | Switchyard" />
+    <meta property="og:description" content="Inspect agent worktrees, collision evidence and validation states. Build a deliberate review plan from a synthetic example or local fleet JSON reports." />
+    <meta property="og:url" content="https://switchyardhq.vercel.app/review" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://switchyardhq.vercel.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Two coding agents on separate tracks that join at one file marked will conflict." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/review.js"></script>
+      <!-- /gen:head -->
   </head>
   <body>
-    <a class="skip" href="#main">Skip to review</a>
-    <div class="site-shell">
-      <!-- gen:header -->
-      <header class="topbar">
-        <a class="brand" href="/" translate="no">
-          <svg class="brand-icon" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M5 3v10a4 4 0 0 0 4 4h6M15 3v4a4 4 0 0 1-4 4H5" fill="none" stroke="currentColor" stroke-width="2" />
-            <circle cx="5" cy="3" r="2" />
-            <circle cx="15" cy="3" r="2" />
-            <circle cx="15" cy="17" r="2" />
-          </svg>
-          Switchyard
-        </a>
-        <nav aria-label="Primary">
-          <a href="fleet.html">Fleet</a>
-          <a href="contextbill.html">ContextBill</a>
-          <a href="agenthq.html">AgentHQ</a>
-          <a href="docs.html">Docs</a>
-          <a href="review.html" aria-current="page">Review</a>
-          <a href="changelog.html">Changelog</a>
-          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
-        </nav>
+    <a class="skip" href="#main">Skip to content</a>
+    <!-- gen:header -->
+      <header class="site-header">
+        <div class="wrap header-row">
+          <a class="brand" href="/" translate="no">
+            <svg viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13h6"/><path d="M8 13c4 0 5.5-6.5 9.5-6.5H24"/><path d="M8 13h16"/><path d="M8 13c4 0 5.5 6.5 9.5 6.5H24"/><circle cx="8" cy="13" r="1.6" fill="currentColor" stroke="none"/></svg>
+            <span>Switchyard</span>
+          </a>
+          <nav class="nav-desktop" aria-label="Primary">
+            <a href="/fleet">Fleet</a>
+            <a href="/contextbill">ContextBill</a>
+            <a href="/agenthq">AgentHQ</a>
+            <a href="/docs">Docs</a>
+            <a href="/changelog">Changelog</a>
+          </nav>
+          <details class="nav-mobile" data-menu>
+            <summary><svg viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 5h14M2 9h14M2 13h14"/></svg>Menu</summary>
+            <nav class="menu-panel" aria-label="Primary menu">
+              <a href="/fleet">Fleet</a>
+              <a href="/contextbill">ContextBill</a>
+              <a href="/agenthq">AgentHQ</a>
+              <a href="/docs">Docs</a>
+              <a href="/changelog">Changelog</a>
+              <a class="ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
+            </nav>
+          </details>
+          <div class="header-actions">
+            <a class="text-link ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
+            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+          </div>
+        </div>
       </header>
       <!-- /gen:header -->
 
-      <main class="review-shell" id="main" tabindex="-1">
-        <div class="review-intro">
+    <main id="main" class="wrap review" tabindex="-1">
+      <div class="review-head">
+        <div>
+          <h1>Fleet review</h1>
+          <p>Inspect agent changes before bringing them together.</p>
+        </div>
+        <div class="review-actions">
+          <button class="btn btn-primary" type="button" id="open-import">Open local reports</button>
+          <button class="btn btn-secondary" type="button" id="load-demo">Load example</button>
+        </div>
+      </div>
+      <p class="data-line" id="data-notice" role="status">Loading the example…</p>
+      <div id="workspace" aria-busy="true">
+        <div class="skeleton" aria-hidden="true"><div></div><div></div><div></div></div>
+      </div>
+      <details class="plan-panel" id="plan-panel" hidden>
+        <summary>
+          <span id="plan-title">Review plan</span>
+          <span class="meta" id="plan-count" role="status">No agents selected.</span>
+        </summary>
+        <div class="plan-content">
           <div>
-            <h1>Fleet review</h1>
-            <p class="lede">
-              Inspect agent changes before bringing them together.
-            </p>
+            <p>Select agents to prepare a handoff.</p>
+            <p class="meta">Selections and notes stay in this tab. Download the plan before leaving.</p>
           </div>
-          <div class="review-actions">
-            <button class="button quiet" id="load-demo">Load example</button>
-            <button class="button primary" id="open-import">Open local reports</button>
+          <div>
+            <label for="handoff-note">Your handoff note <span class="meta">Optional</span></label>
+            <textarea id="handoff-note" name="handoff-note" autocomplete="off" maxlength="2000" rows="3" placeholder="What should the next person check?…"></textarea>
+            <button class="btn btn-primary" type="button" id="download-plan" disabled>Download review plan</button>
+            <p id="download-status" role="status"></p>
           </div>
         </div>
-        <p class="source-line" id="data-notice" role="status">
-          Loading the example…
-        </p>
-        <div id="workspace" aria-busy="true"></div>
-        <details class="plan-panel" id="plan-panel">
-          <summary>
-            <span id="plan-title">Review plan</span>
-            <span class="meta" id="plan-count" role="status">No agents selected.</span>
-            <span class="disclosure" aria-hidden="true">+</span>
-          </summary>
-          <div class="plan-content">
-            <div>
-              <p>Select agents to prepare a handoff.</p>
-              <p class="meta">
-                Selections and notes stay in this tab. Download the plan before leaving.
-              </p>
-            </div>
-            <div>
-              <label for="handoff-note">
-                Your handoff note <span class="meta">Optional</span>
-              </label>
-              <textarea
-                id="handoff-note"
-                name="handoff-note"
-                autocomplete="off"
-                maxlength="2000"
-                rows="3"
-                placeholder="What should the next person check?…"
-              ></textarea>
-              <button class="button primary" id="download-plan" disabled>
-                Download review plan
-              </button>
-              <p id="download-status" role="status"></p>
-            </div>
-          </div>
-        </details>
-        <details class="report-help">
-          <summary>About this report</summary>
-          <div>
-            <p>
-              The example uses synthetic data from a throwaway Git repository.
-              Imported reports are read in this tab and never uploaded or stored.
-              Refresh both exports after changes.
-            </p>
-            <p>
-              Validation applies to a recorded commit and command. A review
-              candidate is not merge approval. This viewer executes no repository
-              commands.
-            </p>
-            <a
-              href="fleet.html#collision-engine"
-              >What collision checks can and cannot find</a
-            >
-          </div>
-        </details>
-      </main>
+      </details>
+      <details class="report-help">
+        <summary>About this report</summary>
+        <div>
+          <p>The example uses synthetic data from a throwaway Git repository. Imported reports are read in this tab and never uploaded or stored. Refresh both exports after changes.</p>
+          <p>Validation applies to a recorded commit and command. A review candidate is not merge approval. This viewer executes no repository commands.</p>
+          <p><a href="/fleet#collision-engine">What collision checks can and cannot find</a></p>
+        </div>
+      </details>
+    </main>
 
-      <!-- gen:footer -->
-      <footer class="footer">
-        <a class="brand" href="/">Switchyard</a>
-        <p>Local tools for running several coding agents on one repository.</p>
-        <div class="footer-links">
-          <a href="docs.html">Docs</a>
-          <a href="changelog.html">Changelog</a>
-          <a href="security.html">Security</a>
-          <a href="research.html">Research</a>
-          <a href="privacy.html">Privacy</a>
-          <a href="terms.html">Terms</a>
-          <a href="https://github.com/MohammedAlkindi/switchyard" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    <!-- gen:footer -->
+      <footer class="site-footer">
+        <div class="wrap">
+          <div class="footer-grid">
+            <div>
+              <a class="brand" href="/"><svg viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13h6"/><path d="M8 13c4 0 5.5-6.5 9.5-6.5H24"/><path d="M8 13h16"/><path d="M8 13c4 0 5.5 6.5 9.5 6.5H24"/><circle cx="8" cy="13" r="1.6" fill="currentColor" stroke="none"/></svg><span>Switchyard</span></a>
+              <p>Switchyard is an independent, research-driven, open-source AI infrastructure project. Local tools for running several coding agents on one repository. No account, no telemetry.</p>
+            </div>
+            <div><h2>Tools</h2><ul><li><a href="/fleet">Fleet</a></li><li><a href="/contextbill">ContextBill</a></li><li><a href="/agenthq">AgentHQ</a></li><li><a href="/review">Review viewer</a></li></ul></div>
+          <div><h2>Docs</h2><ul><li><a href="/docs#install">Install</a></li><li><a href="/docs#quickstart">First run</a></li><li><a href="/fleet#fleet-cli">Commands</a></li><li><a href="/docs#troubleshooting">Troubleshooting</a></li></ul></div>
+          <div><h2>Project</h2><ul><li><a href="/changelog">Changelog</a></li><li><a href="/research">Research</a></li><li><a href="/security">Security</a></li><li><a class="ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a></li></ul></div>
+          <div><h2>Legal</h2><ul><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li></ul></div>
+          </div>
+          <div class="footer-base"><span>MIT license · Early release, before 1.0</span><span>No account, no telemetry.</span></div>
         </div>
       </footer>
+      <p id="live" class="sr-only" role="status"></p>
       <!-- /gen:footer -->
-    </div>
 
     <dialog id="import-dialog" aria-labelledby="import-title">
-      <button
-        class="dialog-close button"
-        data-close="import-dialog"
-        aria-label="Close report import"
-      >
-        ×
-      </button>
-      <p class="eyebrow">Use your repository’s evidence</p>
+      <button class="dialog-close" type="button" data-close="import-dialog" aria-label="Close report import">×</button>
       <h2 id="import-title">Open local fleet reports</h2>
-      <p>
-        Run these commands together in the same repository using Switchyard
-        0.5.0 or later. A collision check may exit 1 and still write a valid
-        report.
-      </p>
-      <div class="code-panel">
-        <div class="code-head">
-          <span>Export from your terminal</span>
-          <button class="copy" data-copy-target="export-commands">
-            Copy commands
-          </button>
-        </div>
-        <pre id="export-commands"><code>fleet list --json > agents.json
-fleet check --json > collisions.json</code></pre>
+      <p>Run these commands together in the same repository using Switchyard 0.5.0 or later. A collision check may exit 1 and still write a valid report.</p>
+      <div class="code">
+        <div class="code-bar"><span>Export from your terminal</span><button class="copy" type="button" data-copy="export-commands">Copy commands</button></div>
+<pre id="export-commands" tabindex="0"><code><span class="prompt no-copy">$ </span>fleet list --json &gt; agents.json
+<span class="prompt no-copy">$ </span>fleet check --json &gt; collisions.json</code></pre>
       </div>
-      <p class="notice">
-        Files are read in this browser only. Reports contain branch names and
-        paths. Nothing is uploaded or stored by this viewer.
-      </p>
+      <p>Files are read in this browser only. Reports contain branch names and paths. Nothing is uploaded or stored by this viewer.</p>
       <form id="import-form">
         <label for="agents-file">Agent report · agents.json</label>
-        <input
-          id="agents-file"
-          name="agents-file"
-          type="file"
-          accept=".json,application/json"
-          required
-        />
+        <input id="agents-file" name="agents-file" type="file" accept=".json,application/json" required />
         <label for="check-file">Collision report · collisions.json</label>
-        <input
-          id="check-file"
-          name="check-file"
-          type="file"
-          accept=".json,application/json"
-          required
-        />
+        <input id="check-file" name="check-file" type="file" accept=".json,application/json" required />
         <p class="error" id="import-error" role="alert"></p>
-        <button class="button primary" type="submit">Inspect reports</button>
+        <button class="btn btn-primary" type="submit">Inspect reports</button>
       </form>
     </dialog>
 
     <dialog id="evidence-dialog" aria-labelledby="evidence-title">
-      <button
-        class="dialog-close button"
-        data-close="evidence-dialog"
-        aria-label="Close agent evidence"
-      >
-        ×
-      </button>
+      <button class="dialog-close" type="button" data-close="evidence-dialog" aria-label="Close agent evidence">×</button>
       <div id="evidence-body"></div>
     </dialog>
-    <p id="copy-status" class="sr-only" role="status"></p>
   </body>
 </html>

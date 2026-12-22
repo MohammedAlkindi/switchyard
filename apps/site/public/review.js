@@ -1,4 +1,4 @@
-import "./main.js";
+import "./site.js";
 import { gateFor, parseJSON, parseReports, planMarkdown } from "./report.js";
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] || c);
@@ -8,6 +8,17 @@ const date = (value) => value && Number.isFinite(Date.parse(value))
         timeStyle: "short",
     }).format(new Date(value))
     : "Not recorded";
+/** A state word: a colored mark and the word, never color alone. */
+const state = (tone, word) => `<span class="state ${tone}">${esc(word)}</span>`;
+const gateState = (tone, label) => state(tone === "hold" ? "conflict" : "clear", label);
+const validationState = (value) => state(value === "passed"
+    ? "clear"
+    : value === "failed"
+        ? "failed"
+        : value === "stale"
+            ? "conflict"
+            : "quiet", value);
+const EXAMPLE_FAILED = "Could not load the example. Check your connection, then try again.";
 let report;
 let synthetic = true;
 let selected = new Set();
@@ -56,9 +67,9 @@ function progress() {
 function overlapRows(rows, clean = false) {
     return rows.length
         ? rows
-            .map((row) => `<article class="overlap"><div class="item-heading"><code>${esc(row.file)}</code><span class="tag ${clean ? "good" : "warn"}">${clean ? "Committed overlap auto-merges" : row.verdict === "conflicts" ? "Predicted conflict" : row.verdict === "uncommitted" ? "Uncommitted / incomplete evidence" : "Shared file · no simulation"}</span></div><p class="meta">Agents: ${row.agents.map(esc).join(", ")}</p></article>`)
+            .map((row) => `<article class="overlap"><div class="item-heading"><code>${esc(row.file)}</code>${clean ? state("clear", "Committed overlap auto-merges") : row.verdict === "conflicts" ? state("conflict", "Predicted conflict") : row.verdict === "uncommitted" ? state("conflict", "Uncommitted / incomplete evidence") : state("quiet", "Shared file · no simulation")}</div><p>Agents: ${row.agents.map(esc).join(", ")}</p></article>`)
             .join("")
-        : '<p class="meta">No shared files recorded for this agent.</p>';
+        : "<p>No shared files recorded for this agent.</p>";
 }
 function showEvidence(name, restore = true) {
     if (!report)
@@ -70,14 +81,14 @@ function showEvidence(name, restore = true) {
     const collisions = report.check.collisions.filter((row) => row.agents.includes(name));
     const clean = (report.check.cleanMerges || []).filter((row) => row.agents.includes(name));
     $("evidence-body").innerHTML =
-        `<div class="evidence-heading"><h2 id="evidence-title">${esc(agent.name)}</h2><p class="mono">${esc(agent.branch)} <span aria-hidden="true">→</span> ${esc(agent.baseBranch)}</p><span class="tag ${gate.tone === "hold" ? "warn" : "good"}">${gate.label}</span></div>
+        `<div class="evidence-heading"><h2 id="evidence-title">${esc(agent.name)}</h2><p>${esc(agent.branch)} <span aria-hidden="true">→</span> ${esc(agent.baseBranch)}</p>${gateState(gate.tone, gate.label)}</div>
     <section class="gate-reasons" aria-label="Review findings"><ul>${gate.reasons.map((reason) => `<li>${esc(reason)}</li>`).join("")}</ul></section>
     <dl class="evidence-summary"><div><dt>Validation</dt><dd>${esc(agent.validation)}</dd></div><div><dt>Commits</dt><dd>${agent.ahead ?? "?"} ahead · ${agent.behind ?? "?"} behind</dd></div><div><dt>Uncommitted</dt><dd>${agent.uncommitted} files</dd></div></dl>
     <h3>Shared files</h3>${overlapRows(collisions)}${clean.length ? overlapRows(clean, true) : ""}
-    <h3>Next checks</h3>${gate.commands.map((command, index) => `<div class="command-row"><code id="next-command-${index}">${esc(command)}</code><button class="copy" data-copy-target="next-command-${index}">Copy</button></div>`).join("")}
-    <p class="meta">Run in the original repository. This page executes nothing.</p>
-    <details class="report-help"><summary>Snapshot details</summary><dl class="evidence-facts"><div><dt>Worktree</dt><dd><code>${esc(agent.worktreePath)}</code>${agent.worktreeMissing ? " · missing" : ""}</dd></div><div><dt>Validated</dt><dd>${esc(date(agent.validatedAt))}</dd></div><div><dt>Last activity</dt><dd>${esc(date(agent.lastActivity))}</dd></div><div><dt>Files touched</dt><dd>${report.check.agentFiles[name]} vs base</dd></div></dl><p>${report.check.prediction === "merge-tree" ? "Merge-tree compares committed changes. Uncommitted overlaps stay unresolved." : "File-only detection cannot predict committed conflicts."} Rerun checks after changes.</p></details>
-    <label class="selection"><input type="checkbox" data-select="${esc(name)}" ${selected.has(name) ? "checked" : ""}>Include ${esc(name)} in the review plan</label>`;
+    <h3>Next checks</h3>${gate.commands.map((command, index) => `<div class="command-row"><code id="next-command-${index}">${esc(command)}</code><button class="copy" type="button" data-copy="next-command-${index}" aria-label="Copy ${esc(command)}">Copy</button></div>`).join("")}
+    <p>Run in the original repository. This page executes nothing.</p>
+    <details class="report-help"><summary>Snapshot details</summary><div><dl class="evidence-facts"><div><dt>Worktree</dt><dd><code>${esc(agent.worktreePath)}</code>${agent.worktreeMissing ? " · missing" : ""}</dd></div><div><dt>Validated</dt><dd>${esc(date(agent.validatedAt))}</dd></div><div><dt>Last activity</dt><dd>${esc(date(agent.lastActivity))}</dd></div><div><dt>Files touched</dt><dd>${report.check.agentFiles[name]} vs base</dd></div></dl><p>${report.check.prediction === "merge-tree" ? "Merge-tree compares committed changes. Uncommitted overlaps stay unresolved." : "File-only detection cannot predict committed conflicts."} Rerun checks after changes.</p></div></details>
+    <label class="selection"><input type="checkbox" data-select="${esc(name)}" ${selected.has(name) ? "checked" : ""}>Add to plan</label>`;
     if (synthetic) {
         const url = new URL(location.href);
         url.searchParams.set("agent", name);
@@ -90,7 +101,20 @@ function agentRow(agent) {
     if (!report)
         return "";
     const gate = gateFor(agent, report);
-    return `<tr><td><label class="checkbox-hit"><input aria-label="Include ${esc(agent.name)} in review plan" type="checkbox" data-select="${esc(agent.name)}" ${selected.has(agent.name) ? "checked" : ""}></label></td><th scope="row"><button class="agent-link" data-agent="${esc(agent.name)}">${esc(agent.name)} <span aria-hidden="true">›</span></button><span class="row-sub mono">${esc(agent.branch)}</span></th><td><span class="tag ${gate.tone === "hold" ? "warn" : "good"}">${gate.label}</span></td><td>${agent.worktreeMissing ? '<span class="tag warn">Missing worktree</span>' : agent.uncommitted ? `${agent.uncommitted} uncommitted` : "Clean worktree"}<span class="row-sub">${agent.ahead ?? "?"} ahead / ${agent.behind ?? "?"} behind</span></td><td><span class="tag ${agent.validation === "passed" ? "good" : agent.validation === "failed" ? "bad" : ""}">${esc(agent.validation)}</span></td><td>${report.check.agentFiles[agent.name]}</td></tr>`;
+    const changes = agent.worktreeMissing
+        ? state("conflict", "Missing worktree")
+        : agent.uncommitted
+            ? `${agent.uncommitted} uncommitted`
+            : "Clean worktree";
+    return `<tr><td class="gutter" aria-hidden="true"><span class="node ${gate.tone === "hold" ? "hold" : ""}"></span></td><th scope="row"><button type="button" class="agent-link" data-agent="${esc(agent.name)}">${esc(agent.name)}</button><span class="row-sub">${esc(agent.branch)}</span></th><td data-label="Review state">${gateState(gate.tone, gate.label)}</td><td data-label="Changes">${changes}<span class="row-sub">${agent.ahead ?? "?"} ahead / ${agent.behind ?? "?"} behind</span></td><td data-label="Validation">${validationState(agent.validation)}</td><td data-label="Files">${report.check.agentFiles[agent.name]}</td><td data-label="Plan"><label class="plan-add"><input type="checkbox" aria-label="Add to plan: ${esc(agent.name)}" data-select="${esc(agent.name)}" ${selected.has(agent.name) ? "checked" : ""}>Add to plan</label></td></tr>`;
+}
+function collisionStrip(current) {
+    const rows = current.check.collisions;
+    if (!rows.length)
+        return "";
+    return `<ul class="strip" aria-label="Files changed by more than one agent">${rows
+        .map((row) => `<li>${state("conflict", row.verdict === "conflicts" ? "Will conflict" : row.verdict === "uncommitted" ? "Uncommitted edits" : "Shared file")}<code>${esc(row.file)}</code><span>changed by ${row.agents.map(esc).join(" and ")}</span></li>`)
+        .join("")}</ul>`;
 }
 function renderRows() {
     if (!report)
@@ -103,11 +127,18 @@ function renderRows() {
             .join(" ")
             .toLowerCase()
             .includes(query.toLowerCase()));
-    $("agent-rows").innerHTML =
-        rows.map(agentRow).join("") ||
-            '<tr><td colspan="6" class="empty">No agents match this view. Change the filter or search.</td></tr>';
-    $("row-count").textContent =
-        `${rows.length} of ${report.agents.length} agents shown`;
+    const empty = $("board-empty");
+    $("agent-rows").innerHTML = rows.map(agentRow).join("");
+    $("board-table").hidden = rows.length === 0;
+    empty.hidden = rows.length > 0;
+    if (!rows.length) {
+        empty.innerHTML = report.agents.length
+            ? '<p>No agents match this view.</p><button type="button" class="btn btn-secondary" id="clear-filters">Clear filters</button>'
+            : "<p>This report has no agents. Run <code>fleet spawn &lt;name&gt;</code> in your repository, then export both reports again.</p>";
+    }
+    $("row-count").textContent = report.agents.length
+        ? `${rows.length} of ${report.agents.length} agents shown`
+        : "No agents in this report.";
 }
 function render() {
     if (!report)
@@ -118,9 +149,9 @@ function render() {
         : "Imported snapshot · Kept in this tab. Refresh exports after changes.";
     $("workspace").setAttribute("aria-busy", "false");
     $("workspace").innerHTML =
-        `<h2 class="sr-only">Agent worktrees</h2><div class="filter-bar"><label><span class="sr-only">Show</span><select id="review-filter"><option value="all">All agents (${report.agents.length})</option><option value="attention">Needs attention (${report.agents.length - candidates})</option><option value="review">Review candidates (${candidates})</option></select></label><label><span class="sr-only">Find an agent</span><input id="agent-search" name="agent-search" autocomplete="off" type="search" placeholder="Find an agent…" value="${esc(query)}"></label><span class="detection-mode">${report.check.prediction === "merge-tree" ? "Merge-tree simulation" : "File-only detection"}</span></div>
-  <div class="table-wrap" role="region" aria-label="Agent worktree snapshot" tabindex="0"><table><caption class="sr-only">Agent worktrees and evidence states. Select an agent name to inspect its recorded evidence.</caption><thead><tr><th scope="col"><span class="sr-only">Plan selection</span></th><th scope="col">Agent</th><th scope="col">Review state</th><th scope="col">Changes</th><th scope="col">Validation</th><th scope="col">Files</th></tr></thead><tbody id="agent-rows"></tbody></table></div>
-  <div class="table-footer"><p class="meta" id="row-count" role="status"></p><p class="meta">Select an agent to inspect evidence.</p></div>`;
+        `<h2 class="sr-only">Agent worktrees</h2><div class="filter-bar"><label><span class="sr-only">Show</span><select id="review-filter"><option value="all">All agents (${report.agents.length})</option><option value="attention">Needs attention (${report.agents.length - candidates})</option><option value="review">Review candidates (${candidates})</option></select></label><label><span class="sr-only">Find an agent</span><input id="agent-search" name="agent-search" autocomplete="off" type="search" placeholder="Find an agent…" value="${esc(query)}"></label><span class="detection-mode">${report.check.prediction === "merge-tree" ? "Git tried each merge" : "Shared files only"}</span></div>
+  <div class="board"><div role="region" aria-label="Agent worktree snapshot" id="board-table" tabindex="0"><table><caption class="sr-only">Agent worktrees and evidence states. Select an agent name to inspect its recorded evidence.</caption><thead><tr><th scope="col"><span class="sr-only">Branch graph</span></th><th scope="col">Agent</th><th scope="col">Review state</th><th scope="col">Changes</th><th scope="col">Validation</th><th scope="col">Files</th><th scope="col">Plan</th></tr></thead><tbody id="agent-rows"></tbody></table></div><div class="board-empty" id="board-empty" hidden></div>${collisionStrip(report)}<div class="table-footer"><p id="row-count" role="status"></p><p>Select an agent to inspect evidence.</p></div></div>`;
+    $("plan-panel").hidden = false;
     if (!["all", "attention", "review"].includes(filter))
         filter = "all";
     $("review-filter").value = filter;
@@ -140,14 +171,26 @@ function render() {
         $("plan-panel").open = false;
     progress();
 }
+function showLoadError() {
+    $("data-notice").textContent = EXAMPLE_FAILED;
+    $("workspace").setAttribute("aria-busy", "false");
+    if (!report) {
+        $("workspace").innerHTML =
+            '<div class="state-box"><p>The example is not loaded.</p><button type="button" class="btn btn-secondary" id="retry-example">Try again</button></div>';
+        $("plan-panel").hidden = true;
+    }
+}
 async function loadExample() {
     if (changed() &&
         !confirm("Replace this review? Download your plan first if you want to keep it."))
         return;
+    $("data-notice").textContent = "Loading the example…";
+    if (!report)
+        $("workspace").setAttribute("aria-busy", "true");
     try {
         const response = await fetch("example.json");
         if (!response.ok)
-            throw new Error("Could not load the example. Retry Load example, or open local reports.");
+            throw new Error(EXAMPLE_FAILED);
         const data = (await response.json());
         report = parseReports(data.agents, data.check);
         synthetic = true;
@@ -160,12 +203,8 @@ async function loadExample() {
         if (name)
             showEvidence(name);
     }
-    catch (error) {
-        $("data-notice").textContent =
-            error instanceof Error
-                ? error.message
-                : "Could not load example. Retry Load example.";
-        $("workspace").setAttribute("aria-busy", "false");
+    catch {
+        showLoadError();
     }
 }
 $("load-demo").addEventListener("click", () => {
@@ -225,6 +264,19 @@ document.addEventListener("click", (event) => {
     const agent = target.closest("[data-agent]");
     if (agent)
         showEvidence(agent.dataset.agent);
+    if (target.closest("#retry-example"))
+        void loadExample();
+    if (target.closest("#clear-filters")) {
+        filter = "all";
+        query = "";
+        const url = new URL(location.href);
+        url.searchParams.delete("filter");
+        history.replaceState({}, "", url);
+        $("review-filter").value = "all";
+        $("agent-search").value = "";
+        renderRows();
+        $("agent-search").focus();
+    }
 });
 document.addEventListener("change", (event) => {
     const input = event.target;
