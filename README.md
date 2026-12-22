@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | **Fleet** (`fleet`) | Gives each agent its own worktree and branch, and reports conflicts between agents before you merge | Released on npm, before 1.0 |
 | **[ContextBill](packages/contextbill/README.md)** (`switchyard cost`) | Reads your agents' session logs and works out what they would cost at API prices | Released on npm, before 1.0 |
-| **[Review viewer](https://switchyardhq.vercel.app/review.html)** | Shows a Fleet report in your browser. Nothing is uploaded | Available |
+| **[Review viewer](https://switchyardhq.vercel.app/review)** | Shows a Fleet report in your browser. Nothing is uploaded | Available |
 | **[AgentHQ](packages/agenthq/README.md)** (`switchyard hq`) | A local page showing each session, whether it is waiting for you, and its estimated cost | Released on npm from 0.7.0, before 1.0 |
 | [ContextBill web app](apps/web/README.md) | The same cost report in a browser | Not deployed. Source only |
 | [CortexAI and its gateway](packages/cortexai/README.md) | Experiments. The gateway can answer with made-up text, so do not use it for real work | Not released |
@@ -193,7 +193,7 @@ fleet validate --all     # exits 1 unless every agent passes
 fleet dashboard --once   # one snapshot for a CI log
 ```
 
-To look at a report in the [review viewer](https://switchyardhq.vercel.app/review.html), export both files together and open them there:
+To look at a report in the [review viewer](https://switchyardhq.vercel.app/review), export both files together and open them there:
 
 ```sh
 fleet list --json > agents.json
