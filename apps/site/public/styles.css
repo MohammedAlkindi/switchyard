@@ -239,7 +239,9 @@ tbody tr:last-child > * { border-bottom: 0; }
 .article li { margin: 6px 0; }
 .article li > ul, .article li > ol { margin: 6px 0; }
 .article > .code, .article .tabs, .article .table-wrap, .article .callout { margin: 20px 0; }
-.article :not(pre) > code { font-size: 0.9em; background: var(--sunken); border: 1px solid var(--line); padding: 1px 5px; border-radius: 5px; color: var(--ink); }
+.article a { overflow-wrap: anywhere; }
+.crumbs a, .page-tools a, .footer-base a { display: inline-flex; align-items: center; min-height: 24px; }
+.article :not(pre) > code { font-size: 0.93em; background: var(--sunken); border: 1px solid var(--line); padding: 1px 5px; border-radius: 5px; color: var(--ink); }
 .article strong { color: var(--ink); font-weight: 600; }
 .article .table-wrap :not(pre) > code, .article .callout :not(pre) > code { background: transparent; }
 .article .table-wrap :not(pre) > code { background: var(--sunken); }
@@ -268,7 +270,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 .toc ul ul { border-left: 0; }
 .toc ul ul a { padding-left: 26px; font-size: 13px; }
 .toc .toc-extra { margin-top: 24px; display: grid; gap: 8px; }
-.toc .toc-extra a { border: 0; padding: 0; }
+.toc .toc-extra a { border: 0; padding: 0; display: inline-flex; align-items: center; min-height: 24px; }
 .mobile-only { display: none; }
 
 /* Changelog */
@@ -290,7 +292,7 @@ input[type="search"], input[type="file"], select, textarea {
   font: 400 15px/1.4 var(--sans); color: var(--ink); background: var(--bg); border: 1px solid var(--control); border-radius: 8px; padding: 0 12px; min-height: 44px; max-width: 100%; }
 textarea { padding: 10px 12px; width: 100%; resize: vertical; }
 input[type="file"] { padding: 9px 12px; width: 100%; }
-input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--ink); margin: 0; }
+input[type="checkbox"] { width: 24px; height: 24px; accent-color: var(--ink); margin: 0; }
 
 /* Review viewer */
 .review { padding-top: 40px; padding-bottom: 96px; }
@@ -313,7 +315,7 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--ink); ma
 .board .node.hold { background: var(--amber); border-color: var(--amber); }
 .board th[scope="row"] { font-weight: 400; background: transparent; font-size: 15px; color: var(--ink); }
 .board .row-sub { display: block; font: 400 13px var(--mono); color: var(--muted); margin-top: 2px; }
-.agent-link { font: 600 15px var(--sans); background: none; border: 0; padding: 0; min-height: 28px; color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.agent-link { font: 600 15px var(--sans); background: none; border: 0; padding: 0; min-height: 28px; min-width: 24px; text-align: left; color: var(--ink); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .agent-link:hover { text-decoration-thickness: 2px; }
 .plan-add { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; font-weight: 400; font-size: 14px; color: var(--text-2); cursor: pointer; }
 .strip { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line-2); background: var(--sunken); }
@@ -386,6 +388,7 @@ dialog form .btn { margin-top: 16px; }
 }
 @media (max-width: 899px) {
   :root { --pad: 24px; }
+  .btn-sm, .copy { min-height: 44px; }
   .nav-desktop, .header-actions .text-link { display: none; }
   .nav-mobile { display: block; margin-left: auto; }
   .header-actions { order: 3; }
