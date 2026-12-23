@@ -52,7 +52,7 @@
           </details>
           <div class="header-actions">
             <a class="text-link ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
-            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+            <a class="btn btn-primary btn-sm" href="/docs#install">Install</a>
           </div>
         </div>
       </header>
@@ -76,7 +76,7 @@
 
       <main id="main" class="article" tabindex="-1">
         <details class="docs-menu mobile-only" data-menu>
-          <summary>Documentation menu <span aria-hidden="true">+</span></summary>
+          <summary>Documentation menu</summary>
           <nav class="docs-nav" aria-label="Documentation menu">
             <!-- gen:docsnav -->
       <h2>Get started</h2>
@@ -103,13 +103,18 @@
       <!-- /gen:pagetools -->
 
           <div class="code">
-        <div class="code-bar"><span>Output of switchyard cost, from small sample logs</span></div>
-<pre tabindex="0" aria-label="Output of switchyard cost"><code><span class="prompt">$ </span>switchyard cost
+        <div class="code-bar"><span>Output of switchyard cost, from small sample logs. Folder name shortened</span></div>
+<pre tabindex="0" role="group" aria-label="Output of switchyard cost"><code><span class="prompt">$ </span>switchyard cost
 <span class="out">  $0.02 at API rates across 7 turns in 3 sessions
   $0.31 projected per 30 days
   100 median tokens loaded before you type — $0.0076 of that total
 
-  2 run(s) look like they died on startup</span></code></pre>
+  2 run(s) look like they died on startup
+
+  Figures are API-equivalent — what this usage would cost metered at the
+  published Anthropic API rates. A subscription bills a flat fee instead.
+
+  report -> …/contextbill-report.html</span></code></pre>
       </div>
           <p>Install it once, then run it in any folder:</p>
           <div class="code">
@@ -132,14 +137,17 @@
 <span class="prompt no-copy">$ </span>switchyard cost --json</code></pre>
       </div>
           <p>
-            The first command covers every Claude Code project on your computer, whichever folder you run it from. <code>--source all</code> adds Codex. <code>--project</code> keeps only projects whose name contains that text. <code>--json</code> prints the data instead of writing <code>contextbill-report.html</code>. ContextBill has options but no subcommands, so it ignores extra words. Run <code>switchyard cost --help</code> for the rest.
+            The first command covers every Claude Code project on your computer, whichever folder you run it from. <code><span class="nb">--source</span> all</code> adds Codex, and <code><span class="nb">--source</span> codex</code> reads only Codex. <code><span class="nb">--project</span></code> keeps only projects whose name contains that text. <code><span class="nb">--json</span></code> prints the data instead of writing <code>contextbill-report.html</code>. ContextBill has options but no subcommands, so it ignores extra words. Run <code>switchyard cost <span class="nb">--help</span></code> for the rest.
           </p>
 
           <h2 id="contextbill-limits">What the figures mean</h2>
           <ul>
             <li>Token counts come from your logs. Dollar amounts are estimates: what that usage would cost at published API prices. On a subscription you pay a flat fee, so this is not your bill.</li>
+            <li><strong>Projected per 30 days</strong> is the total divided by the days your logs cover, times 30. With only a few days of logs it is a rough guess.</li>
+            <li><strong>Tokens loaded before you type</strong> is what a session starts with: the system prompt, tool definitions, <code>CLAUDE.md</code> files and connectors. The count is the median of your main sessions. The dollar amount is what loading it, and reading it again on every turn, adds to the total.</li>
+            <li><strong>Died on startup</strong> counts Claude Code logs under 32 KB with two turns or fewer.</li>
             <li>Version <!-- v:switchyard -->0.7.0<!-- /v --> has prices for Anthropic and OpenAI models, last read in full on 2026-12-14. It names any model it has no price for and leaves it out of the total, so a total can be too low.</li>
-            <li>Cache writes are priced at the 5-minute or 1-hour rate your log records. Older logs do not record it, and those use the 5-minute rate unless you pass <code>--cache-ttl 1h</code>.</li>
+            <li>Cache writes are priced at the 5-minute or 1-hour rate your log records. Older logs do not record it, and those use the 5-minute rate unless you pass <code><span class="nb">--cache-ttl</span> 1h</code>.</li>
             <li>Codex Fast mode is priced from the tier the session asked for, because the log does not record the tier it got. The report says how much this added.</li>
           </ul>
           <p>
@@ -152,20 +160,21 @@
         <table class="t-opt">
           <thead><tr><th scope="col">Option</th><th scope="col">What it does</th></tr></thead>
           <tbody>
-        <tr><td data-label="Option"><code>--root &lt;dir&gt;</code></td><td data-label="What it does">Claude Code transcript root. Default: ~/.claude/projects</td></tr>
-        <tr><td data-label="Option"><code>--source &lt;which&gt;</code></td><td data-label="What it does">Which agents to read: claude (default), codex, or all. prices.json carries Anthropic and OpenAI rates, so Codex turns are priced in dollars exactly as Claude Code's are. A model with no entry in that table is counted, named, and kept out of every dollar figure — never guessed at. Adding a source never changes what your Claude Code usage costs. --codex-root &lt;dir&gt; OpenAI Codex CLI rollout root. Default: ~/.codex/sessions and ~/.codex/archived_sessions. Naming one reads only it. Compressed rollouts (.jsonl.zst) need Node 22.15 or later. Read only when --source includes codex. It is a separate flag from --root on purpose: the two agents keep their transcripts in different places and in different layouts.</td></tr>
-        <tr><td data-label="Option"><code>--out &lt;file&gt;</code></td><td data-label="What it does">Report path. Default: ./contextbill-report.html</td></tr>
-        <tr><td data-label="Option"><code>--cache-ttl &lt;ttl&gt;</code></td><td data-label="What it does">Billing rate for cache writes whose lifetime the log does not record: 5m (default) or 1h. Current Claude Code logs record it, and those writes use the recorded rate.</td></tr>
-        <tr><td data-label="Option"><code>--plan &lt;id&gt;</code></td><td data-label="What it does">Also report what your subscription returned: the API-equivalent value of the usage, the plan's monthly price, and the break-even multiple, month by month. Run with an unknown id to list the supported ones. The multiple is computed over WHOLE calendar months only — a partial month charged against a full month's fee reports a multiple that is too low, so those months are shown and excluded rather than folded in.</td></tr>
-        <tr><td data-label="Option"><code>--json</code></td><td data-label="What it does">Print the report as JSON to stdout, write no file.</td></tr>
-        <tr><td data-label="Option"><code>--statusline</code></td><td data-label="What it does">Print ONE short line to stdout and write no file, for use as a Claude Code statusLine command. Reads the JSON Claude Code writes to the command's stdin and prices the transcript named there. Exits non-zero and prints nothing if it cannot, because a stack trace inside someone's prompt is worse than a missing line.</td></tr>
-        <tr><td data-label="Option"><code>--limits</code></td><td data-label="What it does">Report your subscription's rate-limit windows: how much of each is consumed, when it resets, and — labelled separately — the pace that implies. Reads the same JSON Claude Code writes to a statusLine command's stdin, which is where those windows arrive; they come from the API, so they are measured rather than inferred from local files. Run without that payload and it says it cannot see a window. It never estimates one: a window guessed from local transcripts cannot see usage from another machine, from the web app, or from a deleted transcript, and that is exactly why guessed ones disagree with the limits you actually hit. Writes no file. Combines with --json.</td></tr>
-        <tr><td data-label="Option"><code>--scope &lt;which&gt;</code></td><td data-label="What it does">What --statusline measures: session (default) or today. session prices one transcript — the one on stdin, or the most recently modified under --root. today prices every transcript modified since local midnight; a session that began yesterday and continued today is counted in FULL, so it is labelled &quot;active today&quot; rather than &quot;today&quot;. Scoping exists because a statusline redraws constantly and a full scan reads the whole corpus. Session scope reads one transcript, today scope reads the files touched since local midnight. Only session scope reads stdin. The rate-limit segment arrives on that payload, so today scope does not carry it, and in exchange today never waits on a pipe a host leaves open. Ignored unless --statusline is given.</td></tr>
-        <tr><td data-label="Option"><code>--project &lt;slug&gt;</code></td><td data-label="What it does">Only transcripts whose project matches this text. Matches a substring, case-insensitively, so --project acme finds C--Users-you-work-acme. Without it, every project is read.</td></tr>
-        <tr><td data-label="Option"><code>--top &lt;n&gt;</code></td><td data-label="What it does">Sessions in the &quot;most expensive&quot; table. Default: 20.</td></tr>
-        <tr><td data-label="Option"><code>--show-paths</code></td><td data-label="What it does">Show full project directory slugs. Off by default: those slugs encode your OS username and directory tree, and the report is meant to be shared.</td></tr>
-        <tr><td data-label="Option"><code>--version</code></td><td data-label="What it does">Print version.</td></tr>
-        <tr><td data-label="Option"><code>--help</code></td><td data-label="What it does">This text.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--root</span> &lt;dir&gt;</code></td><td data-label="What it does">Claude Code transcript root. Default: ~/.claude/projects</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--source</span> &lt;which&gt;</code></td><td data-label="What it does">Which agents to read: claude (default), codex, or all. prices.json carries Anthropic and OpenAI rates, so Codex turns are priced in dollars exactly as Claude Code's are. A model with no entry in that table is counted, named, and kept out of every dollar figure — never guessed at. Adding a source never changes what your Claude Code usage costs.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--codex-root</span> &lt;dir&gt;</code></td><td data-label="What it does">OpenAI Codex CLI rollout root. Default: ~/.codex/sessions and ~/.codex/archived_sessions. Naming one reads only it. Compressed rollouts (.jsonl.zst) need Node 22.15 or later. Read only when --source includes codex. It is a separate flag from --root on purpose: the two agents keep their transcripts in different places and in different layouts.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--out</span> &lt;file&gt;</code></td><td data-label="What it does">Report path. Default: ./contextbill-report.html</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--cache-ttl</span> &lt;ttl&gt;</code></td><td data-label="What it does">Billing rate for cache writes whose lifetime the log does not record: 5m (default) or 1h. Current Claude Code logs record it, and those writes use the recorded rate.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--plan</span> &lt;id&gt;</code></td><td data-label="What it does">Also report what your subscription returned: the API-equivalent value of the usage, the plan's monthly price, and the break-even multiple, month by month. Run with an unknown id to list the supported ones. The multiple is computed over WHOLE calendar months only — a partial month charged against a full month's fee reports a multiple that is too low, so those months are shown and excluded rather than folded in.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--json</span></code></td><td data-label="What it does">Print the report as JSON to stdout, write no file.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--statusline</span></code></td><td data-label="What it does">Print ONE short line to stdout and write no file, for use as a Claude Code statusLine command. Reads the JSON Claude Code writes to the command's stdin and prices the transcript named there. Exits non-zero and prints nothing if it cannot, because a stack trace inside someone's prompt is worse than a missing line.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--limits</span></code></td><td data-label="What it does">Report your subscription's rate-limit windows: how much of each is consumed, when it resets, and — labelled separately — the pace that implies. Reads the same JSON Claude Code writes to a statusLine command's stdin, which is where those windows arrive; they come from the API, so they are measured rather than inferred from local files. Run without that payload and it says it cannot see a window. It never estimates one: a window guessed from local transcripts cannot see usage from another machine, from the web app, or from a deleted transcript, and that is exactly why guessed ones disagree with the limits you actually hit. Writes no file. Combines with --json.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--scope</span> &lt;which&gt;</code></td><td data-label="What it does">What --statusline measures: session (default) or today. session prices one transcript — the one on stdin, or the most recently modified under --root. today prices every transcript modified since local midnight; a session that began yesterday and continued today is counted in FULL, so it is labelled &quot;active today&quot; rather than &quot;today&quot;. Scoping exists because a statusline redraws constantly and a full scan reads the whole corpus. Session scope reads one transcript, today scope reads the files touched since local midnight. Only session scope reads stdin. The rate-limit segment arrives on that payload, so today scope does not carry it, and in exchange today never waits on a pipe a host leaves open. Ignored unless --statusline is given.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--project</span> &lt;slug&gt;</code></td><td data-label="What it does">Only transcripts whose project matches this text. Matches a substring, case-insensitively, so --project acme finds C--Users-you-work-acme. Without it, every project is read.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--top</span> &lt;n&gt;</code></td><td data-label="What it does">Sessions in the &quot;most expensive&quot; table. Default: 20.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--show-paths</span></code></td><td data-label="What it does">Show full project directory slugs. Off by default: those slugs encode your OS username and directory tree, and the report is meant to be shared.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--version</span></code></td><td data-label="What it does">Print version.</td></tr>
+            <tr><td data-label="Option"><code><span class="nb">--help</span></code></td><td data-label="What it does">This text.</td></tr>
           </tbody>
         </table>
       </div>

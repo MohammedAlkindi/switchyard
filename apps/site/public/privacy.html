@@ -52,7 +52,7 @@
           </details>
           <div class="header-actions">
             <a class="text-link ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
-            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+            <a class="btn btn-primary btn-sm" href="/docs#install">Install</a>
           </div>
         </div>
       </header>
@@ -76,7 +76,7 @@
 
       <main id="main" class="article" tabindex="-1">
         <details class="docs-menu mobile-only" data-menu>
-          <summary>Documentation menu <span aria-hidden="true">+</span></summary>
+          <summary>Documentation menu</summary>
           <nav class="docs-nav" aria-label="Documentation menu">
             <!-- gen:docsnav -->
       <h2>Get started</h2>
@@ -97,7 +97,7 @@
       <p class="crumbs"><a href="/docs">Docs</a><span aria-hidden="true">/</span><span>Project</span><span aria-hidden="true">/</span><span>Privacy</span></p>
       <!-- /gen:crumbs -->
         <h1>Privacy Policy</h1>
-        <p class="summary">Last updated: December 15, 2026 · Version: 1.2.0</p>
+        <p class="summary">Last updated: December 22, 2026 · Version: 1.2.1</p>
         <!-- gen:pagetools -->
       <div class="page-tools"><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Report a problem with this page</a></div>
       <!-- /gen:pagetools -->
@@ -111,7 +111,7 @@
           <ul>
         <li><strong>Fleet</strong> reads your Git repository by running <code>git</code>. It keeps its records and each agent's files in a <code>.fleet/</code> folder inside the repository. <code>fleet init</code> also adds <code>.fleetrc.json</code>, a Claude Code skill and a section in <code>AGENTS.md</code>. <code>fleet trust</code> saves a fingerprint of what you approved in a <code>.switchyard</code> folder in your home folder.</li>
         <li><strong>ContextBill</strong> reads the session logs that Claude Code and Codex keep in your home folder. It writes <code>contextbill-report.html</code> in the folder you run it from. The report has project names, dates, token counts and costs, so check it before you share or commit it.</li>
-        <li><strong>AgentHQ</strong> reads the same kind of session logs and shows parts of them, including message text, on a page that only your computer can open. Messages you queue for an agent are saved in your Claude settings folder until they are sent. If a script on your computer calls its controls, it also saves an access token in the same <code>.switchyard</code> folder.</li>
+        <li><strong>AgentHQ</strong> reads the session logs of Claude Code, Codex and Antigravity. In your Claude settings folder it also reads the records of running sessions, scheduled tasks and session notes. It reads Fleet's records and your Git repositories, and looks for worktrees in the <code>worktrees</code> and <code>wt</code> folders of your home folder. On Windows it also lists your scheduled tasks. It shows parts of all this, including message text, on a page that only your computer can open. Messages you queue for an agent are saved in your Claude settings folder until they are sent. If a script on your computer calls its controls, it also saves an access token in the same <code>.switchyard</code> folder.</li>
         <li>The <strong>review viewer</strong> on this site reads the report files you choose inside your browser. It does not upload or save them.</li>
           </ul>
 
@@ -146,10 +146,10 @@
 
           <h2 id="corrections-and-contact">Corrections and contact</h2>
           <p>
-        Version 1.0.0 of this page said that <code>.env</code> files were added to <code>.gitignore</code> automatically, and that a gateway kept a log at <code>.fleet/audit.jsonl</code>. Both were wrong.
+        Version 1.0.0 of this page said that <code>.env</code> files were added to <code>.gitignore</code> automatically, and that a gateway kept a log at <code>.fleet/audit.jsonl</code>. Both were wrong. Version 1.2.0 said only that AgentHQ reads session logs. The list above is the full one.
           </p>
           <p>
-        For questions, <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues">open an issue on GitHub</a>. To report a security problem privately, follow <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/SECURITY.md">SECURITY.md</a>.
+        For questions, <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues">open an issue on GitHub</a>. To report a security problem privately, follow the <a href="/security">security policy</a>.
           </p>
 
         <!-- gen:pager -->

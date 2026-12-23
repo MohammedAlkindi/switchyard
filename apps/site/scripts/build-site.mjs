@@ -29,10 +29,11 @@ const table = (cls, head, rows) => `<div class="table-wrap">
         </table>
       </div>`;
 const code = (s) => `<code>${c.escapeHtml(s)}</code>`;
+const prose = (s) => c.escapeHtml(s).replace(/`([^`]+)`/g, "<code>$1</code>");
 // Every command's usage line in one block, above the table that explains them.
 const synopsis = (usages) => `<div class="code">
         <div class="code-bar"><span>Usage of every command</span></div>
-<pre tabindex="0" aria-label="Usage of every fleet command"><code><span class="out">${usages.map((u) => c.escapeHtml(u)).join("\n")}</span></code></pre>
+<pre tabindex="0" role="group" aria-label="Usage of every fleet command"><code><span class="out">${usages.map((u) => c.escapeHtml(u)).join("\n")}</span></code></pre>
       </div>`;
 
 // The tables are read from the source build. A command or option that is on main but not
@@ -59,7 +60,7 @@ if (fs.existsSync(cli("switchyard"))) {
       ["Command", "What it does", "Options"],
       commands.map((x) => [
         mark(`fleet ${x.name}`, code(x.usage)),
-        c.escapeHtml(x.summary),
+        prose(x.summary),
         x.options.map((o) => mark(o, code(o))).join(" "),
       ]),
     );
@@ -68,7 +69,7 @@ if (fs.existsSync(cli("contextbill"))) {
   references["contextbill-options"] = table(
     "t-opt",
     ["Option", "What it does"],
-    c.contextbillOptions(help(cli("contextbill"))(["--help"])).map((x) => [mark(x.option, code(x.option)), c.escapeHtml(x.text)]),
+    c.contextbillOptions(help(cli("contextbill"))(["--help"])).map((x) => [mark(x.option, code(x.option)), prose(x.text)]),
   );
 } else console.warn("ContextBill is not built: keeping the committed option table");
 
@@ -80,7 +81,7 @@ for (const [name, label] of [
   const notes = c.releasedNotes(await read(new URL(`packages/${name}/CHANGELOG.md`, repo)), released[name]);
   changelog.push(`<h2 id="${name}">${label}</h2>`);
   for (const [i, note] of notes.entries()) {
-    const body = c.markdown(note.body, `packages/${name}/`, (_, html) => `<h4>${html}</h4>`);
+    const body = c.markdown(note.body, `packages/${name}/`, (_, html) => `<h3>${html}</h3>`);
     // The newest release is open; older ones are one step deeper.
     changelog.push(`<details class="release"${i === 0 ? " open" : ""}>
 <summary id="${name}-${note.version}">${note.version} <span>${note.date}</span></summary>
@@ -89,10 +90,12 @@ ${body}
   }
 }
 
-// The page has its own title, so the file's first heading is left out.
-const security = c.markdown(await read(new URL("SECURITY.md", repo)), "", (level, html) =>
-  level === 1 ? "" : `<h2 id="${c.slug(html)}">${html}</h2>`,
-);
+// The page has its own title, so the file's first heading is left out. The address gets a link.
+const security = c
+  .markdown(await read(new URL("SECURITY.md", repo)), "", (level, html) =>
+    level === 1 ? "" : `<h2 id="${c.slug(html)}">${html}</h2>`,
+  )
+  .replace(/\bemail ([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/, 'email <a href="mailto:$1">$1</a>');
 
 const publicDir = new URL("public/", root);
 for (const file of (await readdir(publicDir)).filter((f) => f.endsWith(".html"))) {
@@ -112,12 +115,12 @@ for (const file of (await readdir(publicDir)).filter((f) => f.endsWith(".html"))
   for (const [name, content] of Object.entries(references)) html = c.region(html, name, content);
   html = c.region(html, "changelog", changelog.join("\n"));
   html = c.region(html, "security", security);
-  html = c.region(html, "sidenav", c.sideNav(html));
+  html = c.region(html, "sidenav", c.sideNav(page, html));
   html = html.replace(
     /(<!-- v:(switchyard|contextbill) -->)[^<]*(<!-- \/v -->)/g,
     (_, open, name, close) => `${open}${released[name]}${close}`,
   );
-  await writeFile(url, c.labelCells(html));
+  await writeFile(url, c.keepFlags(c.labelCells(html)));
 }
 
 // Search engines: every page, at its address without the extension.

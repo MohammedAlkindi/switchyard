@@ -63,14 +63,14 @@
         <div class="wrap hero-grid">
           <div>
             <h1>Run several coding agents on one repository.</h1>
-            <p class="positioning">Switchyard is an independent, research-driven, open-source AI infrastructure project.</p>
             <p class="lede">Give each coding agent its own folder and branch. See conflicts and run your tests before you merge, and see what your sessions would cost.</p>
+            <p class="positioning">Switchyard is an independent, <a href="/research">research-driven</a>, open-source AI infrastructure project.</p>
             <div class="install-line">
               <code id="hero-install"><span class="prompt no-copy">$</span>npm install -g @switchyardhq/switchyard</code>
               <button class="copy" type="button" data-copy="hero-install" aria-label="Copy the install command">Copy</button>
             </div>
-            <p class="hero-links"><a href="/review">Try it in your browser first</a><a href="/docs#quickstart">Read the first-run guide</a></p>
-            <p class="meta">Windows, macOS and Linux · Early release, before 1.0 · MIT license</p>
+            <p class="hero-links"><a href="/review">See an example report</a><a href="/docs#quickstart">Read the first-run guide</a></p>
+            <p class="meta">Windows, macOS and Linux · Node.js 18.17 and Git 2.38 or later · Early release, before 1.0 · MIT license</p>
           </div>
           <figure class="yard">
             <svg class="yard-wide" viewBox="0 104 640 290" role="img" aria-labelledby="yard-title yard-desc">
@@ -133,18 +133,18 @@
         <div class="wrap">
           <div class="section-head">
             <h2 id="output-h">What it looks like.</h2>
-            <p>Real output from the released versions. The repository and session logs are test data.</p>
+            <p>The main command is <code>fleet</code>. This is its real output, from the released version and a test repository.</p>
           </div>
           <p class="result"><span class="state conflict">Will conflict</span><code>src/routes.ts</code><span>changed by claude and codex</span></p>
           <div class="code">
             <div class="code-bar"><span>Terminal · your-repo</span><button class="copy" type="button" data-copy="session-cmds">Copy commands</button></div>
-<pre class="box" tabindex="0" aria-label="Output of fleet list and fleet check"><code><span class="cmdline"><span class="prompt">$ </span>fleet list</span>
+<pre class="box" tabindex="0" role="group" aria-label="Output of fleet list and fleet check"><code><span class="cmdline"><span class="prompt">$ </span>fleet list</span>
 <span class="out">┌────────┬──────────────┬──────┬───────┬─────────┬───────────┬───────────────┬─────────────────────────┐
 │ AGENT  │ BRANCH       │ BASE │ +/-   │ CHANGES │ VALIDATED │ LAST ACTIVITY │ WORKTREE                │
 ├────────┼──────────────┼──────┼───────┼─────────┼───────────┼───────────────┼─────────────────────────┤
-│ claude │ fleet/claude │ main │ +1/-0 │ clean   │ —         │ just now      │ .fleet/worktrees/claude │
+│ claude │ fleet/claude │ main │ +1/-0 │ clean   │ —         │ 2m ago        │ .fleet/worktrees/claude │
 ├────────┼──────────────┼──────┼───────┼─────────┼───────────┼───────────────┼─────────────────────────┤
-│ codex  │ fleet/codex  │ main │ +1/-0 │ clean   │ —         │ just now      │ .fleet/worktrees/codex  │
+│ codex  │ fleet/codex  │ main │ +1/-0 │ clean   │ —         │ 2m ago        │ .fleet/worktrees/codex  │
 └────────┴──────────────┴──────┴───────┴─────────┴───────────┴───────────────┴─────────────────────────┘</span>
 
 <span class="cmdline"><span class="prompt">$ </span>fleet check</span>
@@ -153,14 +153,15 @@
 │ FILE          │ AGENTS        │ VERDICT       │
 ├───────────────┼───────────────┼───────────────┤
 │ src/routes.ts │ claude, codex │ <span class="warn">will conflict</span> │
-└───────────────┴───────────────┴───────────────┘</span></code></pre>
+└───────────────┴───────────────┴───────────────┘</span>
+<span class="fine">Verdicts from git merge-tree simulation of each agent pair's committed work; uncommitted edits can't be simulated and stay blocking.</span></code></pre>
             <span id="session-cmds" hidden>fleet list
 fleet check</span>
           </div>
           <p class="scroll-hint">The tables are wider than a phone: scroll them sideways.</p>
           <div class="notes">
-            <div><h3><code>fleet list</code></h3><p>Shows every agent. Also names worktrees Fleet did not create.</p></div>
-            <div><h3><code>fleet check</code></h3><p>Merges each pair of branches in memory and reports whether they conflict. Nothing on disk changes.</p></div>
+            <div><h3><code>fleet list</code></h3><p>Shows every agent. <code>+1/-0</code> means one commit ahead of the base branch and none behind.</p></div>
+            <div><h3><code>fleet check</code></h3><p>Merges each pair of branches in memory and reports whether they conflict. Your files and branches do not change.</p></div>
             <div><h3>Exit code 1</h3><p>It exits with code 1 when it finds a risk, so you can use it in scripts.</p></div>
           </div>
         </div>
@@ -176,7 +177,7 @@ fleet check</span>
             <li><h3>Separate</h3><p>Each agent gets a folder in <code>.fleet/worktrees/</code> on its own branch.</p><code>fleet spawn claude</code></li>
             <li><h3>Work</h3><p>Open your agent in its folder. It edits and commits without touching the others' files.</p><code>fleet list</code></li>
             <li><h3>Check</h3><p>Fleet merges every pair of branches in memory and names the files that would conflict.</p><code>fleet check</code></li>
-            <li><h3>Merge</h3><p>Fleet checks again, runs your tests if you set them up, and merges. You can undo the last merge.</p><code>fleet merge claude</code></li>
+            <li><h3>Merge</h3><p>Fleet checks again, runs your tests if you set them up, and merges. <code>fleet undo</code> takes back the last merge.</p><code>fleet merge claude</code></li>
           </ol>
         </div>
       </section>
@@ -196,15 +197,20 @@ fleet check</span>
             <div class="tool">
               <div><h3>ContextBill</h3><span class="cmd">switchyard cost</span></div>
               <div>
-                <p>Reads the logs Claude Code and Codex keep, and estimates what that usage would cost at published Anthropic and OpenAI prices. It names any model it cannot price.</p>
+                <p>Reads the logs Claude Code keeps and estimates what that usage would cost at published API prices. Add <code><span class="nb">--source</span> all</code> to include Codex. It names any model it cannot price.</p>
                 <div class="code tool-out">
-                  <div class="code-bar"><span>Small sample logs</span></div>
-<pre tabindex="0" aria-label="Output of switchyard cost"><code><span class="prompt">$ </span>switchyard cost
+                  <div class="code-bar"><span>Small sample logs, folder name shortened</span></div>
+<pre tabindex="0" role="group" aria-label="Output of switchyard cost"><code><span class="prompt">$ </span>switchyard cost
 <span class="out">  $0.02 at API rates across 7 turns in 3 sessions
   $0.31 projected per 30 days
   100 median tokens loaded before you type — $0.0076 of that total
 
-  2 run(s) look like they died on startup</span></code></pre>
+  2 run(s) look like they died on startup
+
+  Figures are API-equivalent — what this usage would cost metered at the
+  published Anthropic API rates. A subscription bills a flat fee instead.
+
+  report -> …/contextbill-report.html</span></code></pre>
                 </div>
               </div>
               <a class="more" href="/contextbill">ContextBill docs</a>
@@ -244,20 +250,22 @@ fleet check</span>
           <div class="copy-col">
             <h2 id="install-h">Start in your repository.</h2>
             <p>Install the package, then run the rest inside a Git repository that has at least one commit. The agent names are labels, so use any you like.</p>
-            <p class="meta">Needs Node.js 18.17 and Git 2.31, or later. AgentHQ needs Node.js 22.12 or later.</p>
+            <p class="meta">Needs Node.js 18.17 and Git 2.38, or later. With Git 2.31 to 2.37 Fleet still runs, but it only lists shared files. AgentHQ needs Node.js 22.12 or later.</p>
             <a href="/docs#quickstart">Full first-run guide</a>
           </div>
           <div>
             <div class="code">
               <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="quickstart">Copy commands</button></div>
-<pre id="quickstart" tabindex="0" aria-label="Install and first-run commands"><code><span class="prompt no-copy">$ </span>npm install -g @switchyardhq/switchyard
+<pre id="quickstart" tabindex="0" role="group" aria-label="Install and first-run commands"><code><span class="prompt no-copy">$ </span>npm install -g @switchyardhq/switchyard
 <span class="prompt no-copy">$ </span>fleet init
-<span class="prompt no-copy">$ </span>git add .fleetrc.json .claude/skills/switchyard/SKILL.md AGENTS.md
+<span class="prompt no-copy">$ </span>git add .fleetrc.json AGENTS.md
+<span class="prompt no-copy">$ </span>git add .claude/skills/switchyard/SKILL.md
 <span class="prompt no-copy">$ </span>git commit -m "Add Switchyard files"
 <span class="prompt no-copy">$ </span>fleet spawn claude
 <span class="prompt no-copy">$ </span>fleet spawn codex
-<span class="prompt no-copy">$ </span>fleet check</code></pre>
+<span class="prompt no-copy">$ </span>fleet list</code></pre>
             </div>
+            <p class="after">Now open an agent in each folder and let it commit its work. Then run <code>fleet check</code> in your repository.</p>
             <p class="note">These are early versions. Commit your work before you merge or remove anything.</p>
           </div>
         </div>
@@ -277,7 +285,7 @@ fleet check</span>
           <div><h2>Project</h2><ul><li><a href="/changelog">Changelog</a></li><li><a href="/research">Research</a></li><li><a href="/security">Security</a></li><li><a class="ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a></li></ul></div>
           <div><h2>Legal</h2><ul><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li></ul></div>
           </div>
-          <div class="footer-base"><span>MIT license · Early release, before 1.0</span><span>No account, no telemetry.</span></div>
+          <div class="footer-base"><span>MIT license · Early release, before 1.0</span></div>
         </div>
       </footer>
       <p id="live" class="sr-only" role="status"></p>

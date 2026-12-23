@@ -52,7 +52,7 @@
           </details>
           <div class="header-actions">
             <a class="text-link ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
-            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+            <a class="btn btn-primary btn-sm" href="/docs#install">Install</a>
           </div>
         </div>
       </header>
@@ -76,7 +76,7 @@
 
       <main id="main" class="article" tabindex="-1">
         <details class="docs-menu mobile-only" data-menu>
-          <summary>Documentation menu <span aria-hidden="true">+</span></summary>
+          <summary>Documentation menu</summary>
           <nav class="docs-nav" aria-label="Documentation menu">
             <!-- gen:docsnav -->
       <h2>Get started</h2>
@@ -108,9 +108,9 @@
               <thead><tr><th scope="col">Measurement</th><th scope="col">Result</th></tr></thead>
               <tbody>
                 <tr><td data-label="Measurement">Merges replayed from six public projects</td><td data-label="Result">5,168, of which Git merges 5,058 by itself</td></tr>
-                <tr><td data-label="Measurement">Merges Git can do alone that a shared-file block would stop</td><td data-label="Result">21.5% to 50.8%, or 6.8% to 35.1% when each side is a single branch</td></tr>
-                <tr><td data-label="Measurement">Pairs of single branches that conflict</td><td data-label="Result">12, and in 7 of them the branches share no changed file</td></tr>
-                <tr><td data-label="Measurement">Python cases for <code>--semantic</code> (SWE-bench Lite)</td><td data-label="Result">1,682: all 412 breaks found, 176 false alarms in 1,270 harmless cases</td></tr>
+                <tr><td data-label="Measurement">Merges Git can do alone that a rule against shared files would stop</td><td data-label="Result">21.5% to 50.8%, or 6.8% to 35.1% when each side is a single branch</td></tr>
+                <tr><td data-label="Measurement">Pairs of single branches that conflict</td><td data-label="Result">12. In 7 of them the branches share no changed file, and in 5 of those 7 the conflict is with newer commits on the main branch</td></tr>
+                <tr><td data-label="Measurement">Python cases for <code><span class="nb">--semantic</span></code> (SWE-bench Lite)</td><td data-label="Result">1,682: all 412 breaks found, 176 false alarms in 1,270 harmless cases</td></tr>
                 <tr><td data-label="Measurement">Cases with an unmodified real first patch</td><td data-label="Result">806: 2 false alarms</td></tr>
               </tbody>
             </table>
@@ -118,10 +118,10 @@
           <p>The details and the limits of each measurement:</p>
           <ul>
             <li>
-              <a href="https://github.com/MohammedAlkindi/switchyard/tree/main/scripts/merge-replay">How many needless warnings does trying the merge save?</a> We replayed 5,168 merges from six public projects. Git can merge 5,058 of them by itself. Blocking on every shared file would have stopped 21.5% to 50.8% of those, depending on the project, or 6.8% to 35.1% when each side is a single branch. Only 12 pairs of single branches conflict, and in 7 of those the branches share no changed file, so listing shared files misses them. This does not show how often agents conflict: people wrote most of these merges, and only ones that landed are counted.
+              <a href="https://github.com/MohammedAlkindi/switchyard/tree/main/scripts/merge-replay">How many needless warnings does trying the merge save?</a> We replayed 5,168 merges from six public projects. Git can merge 5,058 of them by itself. Blocking on every shared file would have stopped 21.5% to 50.8% of those, depending on the project, or 6.8% to 35.1% when each side is a single branch. Only 12 pairs of single branches conflict, and in 7 of those the branches share no changed file, so listing shared files misses them. In 5 of the 7, one branch conflicts with newer commits on the main branch that the other already has. Fleet still names both agents there, and <code>fleet sync</code> on the older one is the fix. We did not examine the other two. This does not show how often agents conflict: people wrote most of these merges, and only ones that landed are counted.
             </li>
             <li>
-              <a href="https://github.com/MohammedAlkindi/switchyard/tree/main/scripts/p3">Does the <code>--semantic</code> check find broken calls?</a> On 1,682 Python cases built from SWE-bench Lite it found all 412 breaks and raised 176 false alarms in 1,270 harmless cases. The breaks were planted and the second agent's edit was generated. Almost all the false alarms are planted changes that happened not to break the call. In the 806 cases where the first edit is an unmodified real patch, it raised 2 false alarms, and only 2 of those cases contain a break.
+              <a href="https://github.com/MohammedAlkindi/switchyard/tree/main/scripts/p3">Does the <code><span class="nb">--semantic</span></code> check find broken calls?</a> On 1,682 Python cases built from SWE-bench Lite it found all 412 breaks and raised 176 false alarms in 1,270 harmless cases. The breaks were planted and the second agent's edit was generated. Almost all the false alarms are planted changes that happened not to break the call. In the 806 cases where the first edit is an unmodified real patch, it raised 2 false alarms, and only 2 of those cases contain a break.
             </li>
           </ul>
           <h2 id="design">Design and limits</h2>

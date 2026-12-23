@@ -15,7 +15,7 @@ const COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ['spawn', 'create an isolated worktree + branch for an agent'],
   ['list', 'show all active agents'],
   ['status', 'detailed view of one agent'],
-  ['check', 'flag files touched by more than one agent'],
+  ['check', 'find shared files that would conflict'],
   ['diff', 'diff an agent branch against its base'],
   ['sync', 'catch an agent branch up with its base'],
   ['validate', 'run the validate command in an agent worktree and record it'],
@@ -27,8 +27,8 @@ const COMMANDS: ReadonlyArray<readonly [string, string]> = [
   ['remove', 'remove an agent worktree'],
   ['clean', 'remove fully merged agents'],
   ['watch', 'live-updating agent table'],
-  ['dashboard', 'live pane of agents, validation, and collisions'],
-  ['doctor', 'diagnose and repair state drift'],
+  ['dashboard', 'agents, validation and collisions on one live screen'],
+  ['doctor', 'check Fleet records against your folders'],
   ['completion', 'output a shell completion script'],
 ];
 

@@ -62,6 +62,11 @@ export function parseReports(list, check) {
         check: check,
     };
 }
+/** Windows PowerShell saves `> file` as UTF-16, and other shells as UTF-8. The first bytes tell. */
+export function decodeReport(bytes) {
+    const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe;
+    return new TextDecoder(utf16 ? "utf-16le" : "utf-8").decode(bytes);
+}
 export function parseJSON(value) {
     if (value.length > 1024 * 1024)
         throw new Error("Each report must be under 1 MB. Export a smaller fleet.");
@@ -79,7 +84,7 @@ export function gateFor(agent, report) {
         reasons.push("Worktree or branch evidence is missing. Inspect fleet doctor before proceeding.");
     const overlaps = report.check.collisions.filter((row) => row.agents.includes(agent.name));
     if (overlaps.length)
-        reasons.push(`${overlaps.length} shared file${overlaps.length === 1 ? " needs" : "s need"} coordination. Inspect the overlap evidence below.`);
+        reasons.push(`${overlaps.length} shared file${overlaps.length === 1 ? " needs" : "s need"} coordination with another agent.`);
     if (agent.uncommitted)
         reasons.push(`${agent.uncommitted} uncommitted file${agent.uncommitted === 1 ? "" : "s"}. Review and commit intended work in this agent’s worktree before validating.`);
     if ((agent.behind ?? 0) > 0)

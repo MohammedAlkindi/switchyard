@@ -52,7 +52,7 @@
           </details>
           <div class="header-actions">
             <a class="text-link ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
-            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+            <a class="btn btn-primary btn-sm" href="/docs#install">Install</a>
           </div>
         </div>
       </header>
@@ -76,7 +76,7 @@
 
       <main id="main" class="article" tabindex="-1">
         <details class="docs-menu mobile-only" data-menu>
-          <summary>Documentation menu <span aria-hidden="true">+</span></summary>
+          <summary>Documentation menu</summary>
           <nav class="docs-nav" aria-label="Documentation menu">
             <!-- gen:docsnav -->
       <h2>Get started</h2>
@@ -103,8 +103,8 @@
       <!-- /gen:pagetools -->
 
           <figure class="fig">
-            <img src="/agenthq-details.png" width="1440" height="1100" alt="The AgentHQ details page with one session waiting for permission, one working, and one closed earlier today. Test sessions with made-up names.">
-            <figcaption>Example data: AgentHQ's details page, run on made-up test sessions.</figcaption>
+            <a href="/agenthq-details.png"><img src="/agenthq-details.png" width="1440" height="1100" alt="The AgentHQ details page with one session waiting for permission, one working, and one closed earlier today. Test sessions with made-up names. Opens the full-size picture."></a>
+            <figcaption>AgentHQ's details page with made-up test sessions. Select the picture to see it full size.</figcaption>
           </figure>
 
           <h2 id="agenthq">Run it</h2>
@@ -116,11 +116,11 @@
 <pre id="c1" tabindex="0"><code><span class="prompt no-copy">$ </span>npm install -g @switchyardhq/switchyard
 <span class="prompt no-copy">$ </span>switchyard hq --open</code></pre>
       </div>
-          <p>It opens <code>http://127.0.0.1:7787</code>, which only your computer can reach. The server stops by itself after 20 minutes with no page open, unless a message is still waiting for an agent.</p>
+          <p>It opens the office view at <code>http://127.0.0.1:7787</code>, where each session is a character in a room. The plain page in the picture is at <code>http://127.0.0.1:7787/details</code>. Only your computer can reach them. The server stops by itself after 20 minutes with no page open, unless a message is still waiting for an agent.</p>
 
           <h2 id="reads">What it reads and changes</h2>
           <ul>
-            <li>It reads your agents' session logs, Fleet's records and Git. On Windows it also lists your scheduled tasks.</li>
+            <li>It reads the session logs of Claude Code, Codex and Antigravity, Claude Code's records of running sessions and scheduled tasks, Fleet's records, and Git. On Windows it also lists your scheduled tasks.</li>
             <li>It listens only on <code>127.0.0.1</code>.</li>
             <li>It saves messages you queue for an agent in your Claude settings folder. If a script on your computer calls its controls, it also saves an access token in <code>.switchyard/agenthq</code> in your home folder.</li>
             <li>It can send a message to, stop, or open a running Claude Code background session through the <code>claude</code> command, and only when you click.</li>

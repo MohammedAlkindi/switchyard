@@ -66,7 +66,7 @@
         </div>
         <div class="review-actions">
           <button class="btn btn-primary" type="button" id="open-import">Open local reports</button>
-          <button class="btn btn-secondary" type="button" id="load-demo">Load example</button>
+          <button class="btn btn-secondary" type="button" id="load-demo" hidden>Load example</button>
         </div>
       </div>
       <p class="data-line" id="data-notice" role="status">Loading the example…</p>
@@ -76,12 +76,12 @@
       <details class="plan-panel" id="plan-panel" hidden>
         <summary>
           <span id="plan-title">Review plan</span>
-          <span class="meta" id="plan-count" role="status">No agents selected.</span>
+          <span class="meta" id="plan-count" role="status">No agents in the plan yet</span>
         </summary>
         <div class="plan-content">
           <div>
-            <p>Select agents to prepare a handoff.</p>
-            <p class="meta">Selections and notes stay in this tab. Download the plan before leaving.</p>
+            <p id="plan-agents">Use “Add to plan” to choose agents.</p>
+            <p class="meta">The plan is a text file with each agent's state and the commands to run next. It stays in this tab until you download it.</p>
           </div>
           <div>
             <label for="handoff-note">Your handoff note <span class="meta">Optional</span></label>
@@ -94,8 +94,8 @@
       <details class="report-help">
         <summary>About this report</summary>
         <div>
-          <p>The example uses synthetic data from a throwaway Git repository. Imported reports are read in this tab and never uploaded or stored. Refresh both exports after changes.</p>
-          <p>Validation applies to a recorded commit and command. A review candidate is not merge approval. This viewer executes no repository commands.</p>
+          <p>The example comes from a throwaway Git repository. Reports you open are read in this tab and never uploaded or stored. Export both reports again after changes.</p>
+          <p>Validation is the last run of your own test command, for one commit. A review candidate is not merge approval. This page runs no commands.</p>
           <p><a href="/fleet#collision-engine">What collision checks can and cannot find</a></p>
         </div>
       </details>
@@ -114,7 +114,7 @@
           <div><h2>Project</h2><ul><li><a href="/changelog">Changelog</a></li><li><a href="/research">Research</a></li><li><a href="/security">Security</a></li><li><a class="ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a></li></ul></div>
           <div><h2>Legal</h2><ul><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li></ul></div>
           </div>
-          <div class="footer-base"><span>MIT license · Early release, before 1.0</span><span>No account, no telemetry.</span></div>
+          <div class="footer-base"><span>MIT license · Early release, before 1.0</span></div>
         </div>
       </footer>
       <p id="live" class="sr-only" role="status"></p>
@@ -123,7 +123,7 @@
     <dialog id="import-dialog" aria-labelledby="import-title">
       <button class="dialog-close" type="button" data-close="import-dialog" aria-label="Close report import">×</button>
       <h2 id="import-title">Open local fleet reports</h2>
-      <p>Run these commands together in the same repository using Switchyard 0.5.0 or later. A collision check may exit 1 and still write a valid report.</p>
+      <p>Run both commands in the same repository, with Switchyard 0.6.0 or later. The second one exits with code 1 when it finds a conflict and still writes the report.</p>
       <div class="code">
         <div class="code-bar"><span>Export from your terminal</span><button class="copy" type="button" data-copy="export-commands">Copy commands</button></div>
 <pre id="export-commands" tabindex="0"><code><span class="prompt no-copy">$ </span>fleet list --json &gt; agents.json

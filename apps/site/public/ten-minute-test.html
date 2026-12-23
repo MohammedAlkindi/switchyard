@@ -52,7 +52,7 @@
           </details>
           <div class="header-actions">
             <a class="text-link ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
-            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+            <a class="btn btn-primary btn-sm" href="/docs#install">Install</a>
           </div>
         </div>
       </header>
@@ -76,7 +76,7 @@
 
       <main id="main" class="article" tabindex="-1">
         <details class="docs-menu mobile-only" data-menu>
-          <summary>Documentation menu <span aria-hidden="true">+</span></summary>
+          <summary>Documentation menu</summary>
           <nav class="docs-nav" aria-label="Documentation menu">
             <!-- gen:docsnav -->
       <h2>Get started</h2>
@@ -109,34 +109,36 @@
           <table class="t-step">
             <thead><tr><th scope="col">#</th><th scope="col">Do this</th><th scope="col">You should see</th></tr></thead>
             <tbody>
-              <tr><td data-label="#">1</td><td data-label="Do this"><code>npm install -g @switchyardhq/switchyard</code>, then <code>fleet --version</code></td><td data-label="You should see">A version number</td></tr>
+              <tr><td data-label="#">1</td><td data-label="Do this"><code>npm install <span class="nb">-g</span> @switchyardhq/switchyard</code>, then <code>fleet <span class="nb">--version</span></code></td><td data-label="You should see">A version number</td></tr>
               <tr><td data-label="#">2</td><td data-label="Do this">In a Git repository with at least one commit: <code>fleet init</code>, then commit the files it made</td><td data-label="You should see">A list of created files</td></tr>
               <tr><td data-label="#">3</td><td data-label="Do this"><code>fleet spawn one</code>, then <code>fleet spawn two</code></td><td data-label="You should see">A folder for each</td></tr>
               <tr><td data-label="#">4</td><td data-label="Do this">Ask an agent in each folder to change the same function, or edit it yourself. Commit in both folders</td><td data-label="You should see">Nothing yet</td></tr>
               <tr><td data-label="#">5</td><td data-label="Do this"><code>fleet check</code></td><td data-label="You should see">The shared file, marked <code>will conflict</code></td></tr>
               <tr><td data-label="#">6</td><td data-label="Do this"><code>fleet merge one</code></td><td data-label="You should see">A refusal that names the file</td></tr>
-              <tr><td data-label="#">7</td><td data-label="Do this"><code>fleet remove two --force</code>, which throws away the second agent's uncommitted work and keeps its branch</td><td data-label="You should see"><code>Removed agent two</code></td></tr>
+              <tr><td data-label="#">7</td><td data-label="Do this"><code>fleet remove two</code>. It keeps the branch. Add <code><span class="nb">--force</span></code> only if the folder still has uncommitted changes, which it would throw away</td><td data-label="You should see"><code>Removed agent two</code></td></tr>
               <tr><td data-label="#">8</td><td data-label="Do this"><code>fleet merge one</code></td><td data-label="You should see"><code>Merged fleet/one into</code> your branch</td></tr>
               <tr><td data-label="#">9</td><td data-label="Do this"><code>fleet undo</code></td><td data-label="You should see">Your branch back where it was, and the folder for <code>one</code> restored</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Cost report: run <code>switchyard cost</code> in any folder. It reads the logs Claude Code keeps on your computer and sends nothing anywhere. With Node.js 22.12 or later, <code>switchyard hq --open</code> shows your agent sessions on a local page.</p>
+        <p>Cost report: run <code>switchyard cost</code> in any folder. It reads the logs Claude Code keeps on your computer and sends nothing anywhere. With Node.js 22.12 or later, <code>switchyard hq <span class="nb">--open</span></code> shows your agent sessions on a local page.</p>
 
         <h2 id="report">What to report</h2>
         <p><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Open an issue</a> with:</p>
         <ul>
           <li>the step where you stopped, what you expected, and what you saw;</li>
-          <li>your operating system, and the output of <code>fleet --version</code>, <code>node --version</code> and <code>git --version</code>;</li>
+          <li>your operating system, and the output of <code>fleet <span class="nb">--version</span></code>, <code>node <span class="nb">--version</span></code> and <code>git <span class="nb">--version</span></code>;</li>
           <li>whether you would use it again on real work, and what is missing if not.</li>
         </ul>
         <p>Remove private paths, code and prompts first. Issues are public. For a security problem, follow <a href="/security">the security policy</a> instead.</p>
 
-        <h2 id="no-agent">No agent at hand</h2>
-        <p><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/scripts/demo.sh">scripts/demo.sh</a> plays both agents in a temporary folder. On Windows, run it in Git Bash:</p>
+        <h2 id="no-agent">Without an agent</h2>
+        <p><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/scripts/demo.sh">scripts/demo.sh</a> does the work of both agents in a temporary folder and runs steps 2 to 9. It is in the source, not in the npm package, and it uses the <code>fleet</code> you installed. On Windows, run it in Git Bash:</p>
         <div class="code">
           <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="c1">Copy</button></div>
-<pre id="c1" tabindex="0"><code><span class="prompt no-copy">$ </span>bash scripts/demo.sh</code></pre>
+<pre id="c1" tabindex="0"><code><span class="prompt no-copy">$ </span>git clone https://github.com/MohammedAlkindi/switchyard
+<span class="prompt no-copy">$ </span>cd switchyard
+<span class="prompt no-copy">$ </span>bash scripts/demo.sh</code></pre>
         </div>
 
         <!-- gen:pager -->
@@ -150,7 +152,7 @@
         <ul>
           <li><a href="#steps">The steps</a></li>
           <li><a href="#report">What to report</a></li>
-          <li><a href="#no-agent">No agent at hand</a></li>
+          <li><a href="#no-agent">Without an agent</a></li>
         </ul>
         <div class="toc-extra"><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Report a problem</a></div>
       <!-- /gen:sidenav -->

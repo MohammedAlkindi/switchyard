@@ -121,6 +121,11 @@ export function parseReports(list: unknown, check: unknown): Report {
     check: check as unknown as Report["check"],
   };
 }
+/** Windows PowerShell saves `> file` as UTF-16, and other shells as UTF-8. The first bytes tell. */
+export function decodeReport(bytes: Uint8Array): string {
+  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe;
+  return new TextDecoder(utf16 ? "utf-16le" : "utf-8").decode(bytes);
+}
 export function parseJSON(value: string): unknown {
   if (value.length > 1024 * 1024)
     throw new Error("Each report must be under 1 MB. Export a smaller fleet.");
@@ -144,7 +149,7 @@ export function gateFor(agent: Agent, report: Report): Gate {
   );
   if (overlaps.length)
     reasons.push(
-      `${overlaps.length} shared file${overlaps.length === 1 ? " needs" : "s need"} coordination. Inspect the overlap evidence below.`,
+      `${overlaps.length} shared file${overlaps.length === 1 ? " needs" : "s need"} coordination with another agent.`,
     );
   if (agent.uncommitted)
     reasons.push(

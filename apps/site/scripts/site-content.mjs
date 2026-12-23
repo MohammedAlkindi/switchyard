@@ -178,18 +178,18 @@ export const header = (page) => `<header class="site-header">
           </details>
           <div class="header-actions">
             <a class="text-link ext" href="${REPO}">GitHub</a>
-            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+            <a class="btn btn-primary btn-sm" href="${DOC_PAGES.includes(page) ? "/docs#install" : "/#install"}">Install</a>
           </div>
         </div>
       </header>`;
 
 export const footer = (page) => {
   const docs = DOC_PAGES.includes(page);
-  const base = `<div class="footer-base${docs ? " flush" : ""}"><span>MIT license · Early release, before 1.0</span><span>${
+  const base = `<div class="footer-base${docs ? " flush" : ""}"><span>MIT license · Early release, before 1.0</span>${
     docs
-      ? `<a href="/changelog">Changelog</a> · <a href="/security">Security</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>`
-      : "No account, no telemetry."
-  }</span></div>`;
+      ? `<span><a href="/changelog">Changelog</a> · <a href="/security">Security</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></span>`
+      : ""
+  }</div>`;
   if (docs)
     return `<footer class="site-footer slim">
         <div class="wrap">
@@ -244,8 +244,12 @@ export const crumbs = (page) => {
   return `<p class="crumbs">${parts.join('<span aria-hidden="true">/</span>')}</p>`;
 };
 
-/** The line under the title: which version the page describes, and where to report a problem. */
+/**
+ * The line under the title: which version the page describes, and where to report a problem.
+ * The security page has none, because that link opens a public issue.
+ */
 export const pageTools = (page, version) => {
+  if (page === "security") return "";
   const p = PAGES[page];
   const parts = [];
   if (p.product) parts.push(`<span>Describes <code>@switchyardhq/switchyard</code> ${version}, the version on npm.</span>`);
@@ -264,7 +268,7 @@ export const pager = (page) => {
 };
 
 /** "On this page", built from the page's own h2 headings (and, on the changelog, its versions). */
-export function sideNav(html) {
+export function sideNav(page, html) {
   const groups = [];
   for (const m of html.matchAll(/<h2 id="([^"]+)">([\s\S]*?)<\/h2>|<summary id="([^"]+)">\s*([^<\s]+)/g)) {
     if (m[1]) groups.push({ id: m[1], text: plain(m[2]), subs: [] });
@@ -281,8 +285,8 @@ export function sideNav(html) {
   return `<h2>On this page</h2>
         <ul>
           ${items}
-        </ul>
-        <div class="toc-extra"><a class="ext" href="${ISSUES}">Report a problem</a></div>`;
+        </ul>${page === "security" ? "" : `
+        <div class="toc-extra"><a class="ext" href="${ISSUES}">Report a problem</a></div>`}`;
 }
 
 export const slug = (text) =>
@@ -421,7 +425,8 @@ export function contextbillOptions(help) {
   const block = help.replace(/\r\n/g, "\n").split(/^OPTIONS\n/m)[1].split(/^[A-Z]/m)[0];
   const out = [];
   for (const line of block.split("\n")) {
-    const m = /^ {2}(-[-\w]+(?:,? ?-[-\w]+)?(?: <[^>]+>)?)(?:\s{2,}(.*))?$/.exec(line);
+    // A long option leaves one space before its text, not two.
+    const m = /^ {2}(-[-\w]+(?:,? ?-[-\w]+)?(?: <[^>]+>)?)(?:(?:\s{2,}|(?<=>) )(.*))?$/.exec(line);
     if (m) out.push({ option: m[1], text: m[2] ?? "" });
     else if (out.length && line.trim()) out[out.length - 1].text += ` ${line.trim()}`;
   }
@@ -431,6 +436,16 @@ export function contextbillOptions(help) {
 export function region(html, name, content) {
   const re = new RegExp(`(<!-- gen:${name} -->)[\\s\\S]*?(<!-- /gen:${name} -->)`, "g");
   return html.replace(re, (_, open, close) => `${open}\n      ${content}\n      ${close}`);
+}
+
+/**
+ * A line may break after a hyphen, which turns "--source" into "--" and "source". Keep each
+ * flag inside a code span whole. Blocks scroll instead, and spans already marked are left alone.
+ */
+export function keepFlags(html) {
+  return html.replace(/(<pre\b[\s\S]*?<\/pre>)|<code>([^<]*)<\/code>/g, (all, block, text) =>
+    block ? all : `<code>${text.replace(/(^|\s)(--?[a-z][\w-]*)/gi, '$1<span class="nb">$2</span>')}</code>`,
+  );
 }
 
 /**

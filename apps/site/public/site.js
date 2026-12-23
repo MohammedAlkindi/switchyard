@@ -85,6 +85,12 @@ document.addEventListener("keydown", (event) => {
     open.open = false;
     open.querySelector("summary")?.focus();
 });
+// A tap or click outside the header menu closes it.
+document.addEventListener("click", (event) => {
+    const menu = document.querySelector(".nav-mobile[open]");
+    if (menu && !menu.contains(event.target))
+        menu.open = false;
+});
 // Sections that moved to their own pages, so old links still arrive.
 const MOVED = {
     "collision-engine": "/fleet",

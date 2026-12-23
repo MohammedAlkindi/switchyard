@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { collectDashboard } from "../src/commands/dashboard.js";
 import { spawn } from "../src/commands/spawn.js";
 import {
+  decodeReport,
   parseJSON,
   parseReports,
   gateFor,
@@ -93,6 +94,13 @@ describe("browser review uses actual fleet evidence", () => {
         agentFiles: {},
       }).agents,
     ).toHaveLength(0);
+  });
+  it("reads a report that Windows PowerShell saved as UTF-16", () => {
+    const text = '\uFEFF[{"name":"café"}]\r\n';
+    for (const encoding of ["utf16le", "utf8"] as const) {
+      const bytes = new Uint8Array(Buffer.from(text, encoding));
+      expect(parseJSON(decodeReport(bytes))).toEqual([{ name: "café" }]);
+    }
   });
   it("holds actual uncommitted work and never suggests certifying its branch", async () => {
     const repo = await makeTempRepo();

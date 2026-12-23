@@ -52,7 +52,7 @@
           </details>
           <div class="header-actions">
             <a class="text-link ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
-            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+            <a class="btn btn-primary btn-sm" href="/docs#install">Install</a>
           </div>
         </div>
       </header>
@@ -76,7 +76,7 @@
 
       <main id="main" class="article" tabindex="-1">
         <details class="docs-menu mobile-only" data-menu>
-          <summary>Documentation menu <span aria-hidden="true">+</span></summary>
+          <summary>Documentation menu</summary>
           <nav class="docs-nav" aria-label="Documentation menu">
             <!-- gen:docsnav -->
       <h2>Get started</h2>
@@ -109,17 +109,23 @@
             Git and several coding agents can already make a worktree for each task. That keeps files apart while the agents work. Fleet is for what comes next: it checks whether the branches will merge, refuses a merge that would conflict, runs your tests first if you set them up, and can undo the last merge.
           </p>
           <p>
-            It does not start agents, and it does not separate databases, ports or anything else outside the folder. Other tools check worktrees for conflicts too: <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/research/2026-11-switchyard-landscape.md">a survey of them</a>.
+            It does not start agents, and it does not separate databases, ports or anything else outside the folder. Other tools check worktrees for conflicts too. There are <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/research/2026-11-switchyard-landscape.md">notes on them</a>, compiled by automated research and not reviewed.
           </p>
 
           <h2 id="collision-engine">What a check tells you</h2>
           <p>
-            <code>fleet check</code> lists files changed by more than one agent. With Git 2.38 or later it also merges each pair of branches in memory and reports whether they conflict. Nothing on disk changes. It exits with code 1 when it finds a risk, so you can use it in scripts.
+            <code>fleet check</code> lists files changed by more than one agent. With Git 2.38 or later it also merges each pair of branches in memory and reports whether they conflict. Your files and branches do not change. It exits with code 1 when it finds a risk, so you can use it in scripts.
           </p>
           <ul>
             <li><strong>will conflict:</strong> Git could not merge the two branches' committed changes to that file.</li>
             <li><strong>uncommitted edits:</strong> an agent has work in that file that is not committed, so Fleet cannot test it and treats it as a risk.</li>
           </ul>
+          <p>
+            Fleet refuses to merge an agent with either result. See <a href="/docs#clear-a-conflict">how to clear a conflict</a>.
+          </p>
+          <p>
+            A conflict can also come from newer commits on your main branch, even when the two agents share no file. Run <code>fleet sync</code> on the older agent, then check again.
+          </p>
           <p>
             Two agents changing the same file is often fine. In a <a href="/research#evaluation">replay of real merges</a>, two branches that Git could merge by itself still shared a file in 6.8% to 35.1% of cases, depending on the project. That is why Fleet tries the merge instead of warning about every shared file.
           </p>
@@ -127,18 +133,18 @@
             A clear check means Git found no text conflict. It does not mean the code works together: one agent can rename a function that another still calls. Run your tests before merging.
           </p>
           <p>
-            <code>fleet check --semantic</code> also looks for a function or class that one agent deleted or changed while another agent still uses it. It reads TypeScript, JavaScript and Python. TypeScript and JavaScript need the <code>typescript</code> package in your repository or next to Switchyard. It can miss a problem or report a harmless one, so it does not replace your tests.
+            <code>fleet check <span class="nb">--semantic</span></code> also looks for a function or class that one agent deleted or changed while another agent still uses it. It reads TypeScript, JavaScript and Python. TypeScript and JavaScript need the <code>typescript</code> package in your repository or next to Switchyard. It can miss a problem or report a harmless one, so it does not replace your tests.
           </p>
           <p>
             Three agents can be clear in pairs and still conflict when you merge them one after another. Run <code>fleet check</code> again after each merge.
           </p>
 
           <h2 id="fleet-cli">Commands</h2>
-          <p>Run <code>fleet &lt;command&gt; --help</code> for details. Commands work from the main folder or from inside an agent's folder.</p>
+          <p>Run <code>fleet &lt;command&gt; <span class="nb">--help</span></code> for details. Commands work from the main folder or from inside an agent's folder.</p>
           <!-- gen:fleet-commands -->
       <div class="code">
         <div class="code-bar"><span>Usage of every command</span></div>
-<pre tabindex="0" aria-label="Usage of every fleet command"><code><span class="out">fleet init
+<pre tabindex="0" role="group" aria-label="Usage of every fleet command"><code><span class="out">fleet init
 fleet spawn &lt;agent-name&gt;
 fleet list
 fleet status &lt;agent-name&gt;
@@ -163,31 +169,31 @@ fleet clean</span></code></pre>
         <table class="t-cmd">
           <thead><tr><th scope="col">Command</th><th scope="col">What it does</th><th scope="col">Options</th></tr></thead>
           <tbody>
-        <tr><td data-label="Command"><code>fleet init</code></td><td data-label="What it does">set up this repo for the fleet workflow: config, ignore entry, agent docs</td><td data-label="Options"><code>--force</code> <code>--check</code> <code>--json</code></td></tr>
-        <tr><td data-label="Command"><code>fleet spawn &lt;agent-name&gt;</code></td><td data-label="What it does">create an isolated worktree + branch (fleet/&lt;name&gt;) for an agent</td><td data-label="Options"><code>--from &lt;branch&gt;</code></td></tr>
-        <tr><td data-label="Command"><code>fleet list</code></td><td data-label="What it does">show all active agents: branch, ahead/behind, changes, last activity</td><td data-label="Options"><code>--json</code></td></tr>
-        <tr><td data-label="Command"><code>fleet status &lt;agent-name&gt;</code></td><td data-label="What it does">detailed view of one agent's worktree and branch vs its base</td><td data-label="Options"><code>--json</code></td></tr>
-        <tr><td data-label="Command"><code>fleet check</code></td><td data-label="What it does">flag files touched by more than one agent (exits 1 if any are found)</td><td data-label="Options"><code>--lines</code> <code>--semantic</code> <code>--files-only</code> <code>--json</code></td></tr>
-        <tr><td data-label="Command"><code>fleet diff &lt;agent-name&gt;</code></td><td data-label="What it does">show an agent branch's full diff against its base branch</td><td data-label="Options"><code>--base &lt;branch&gt;</code></td></tr>
-        <tr><td data-label="Command"><code>fleet sync [agent-name]</code></td><td data-label="What it does">merge an agent's base branch into its branch, catching it up</td><td data-label="Options"><code>--all</code></td></tr>
-        <tr><td data-label="Command"><code>fleet validate [agent-name]</code></td><td data-label="What it does">run the configured validate command in an agent's worktree, recording the result</td><td data-label="Options"><code>--all</code> <code>--json</code></td></tr>
-        <tr><td data-label="Command"><code>fleet exec [agent-name] [command...]</code></td><td data-label="What it does">run a shell command inside an agent's worktree (or all worktrees)</td><td data-label="Options"><code>--all</code></td></tr>
-        <tr><td data-label="Command"><code>fleet pr &lt;agent-name&gt;</code></td><td data-label="What it does">push an agent's branch to origin and open a pull request via gh</td><td data-label="Options"><code>--title &lt;title&gt;</code> <code>--base &lt;branch&gt;</code> <code>--draft</code></td></tr>
-        <tr><td data-label="Command"><code>fleet watch</code></td><td data-label="What it does">live-updating `fleet list`, re-rendered on an interval until Ctrl+C</td><td data-label="Options"><code>--interval &lt;seconds&gt;</code></td></tr>
-        <tr><td data-label="Command"><code>fleet dashboard</code></td><td data-label="What it does">one live pane: agents, validation states, and collision verdicts together</td><td data-label="Options"><code>--interval &lt;seconds&gt;</code> <code>--once</code></td></tr>
-        <tr><td data-label="Command"><code>fleet merge &lt;agent-name&gt;</code></td><td data-label="What it does">merge an agent's branch into the current branch, then clean up the agent</td><td data-label="Options"><code>--delete-branch</code> <code>--no-clean</code> <code>--semantic</code></td></tr>
-        <tr><td data-label="Command"><code>fleet undo</code></td><td data-label="What it does">roll back the last fleet merge: branch pointer, agent branch, worktree, state</td><td data-label="Options"></td></tr>
-        <tr><td data-label="Command"><code>fleet trust</code></td><td data-label="What it does">show the shell commands .fleetrc.json configures and approve them for this repository</td><td data-label="Options"><code>--check</code></td></tr>
-        <tr><td data-label="Command"><code>fleet doctor</code></td><td data-label="What it does">diagnose state/reality drift; exits 1 if problems remain unfixed</td><td data-label="Options"><code>--fix</code> <code>--json</code></td></tr>
-        <tr><td data-label="Command"><code>fleet mcp</code></td><td data-label="What it does">serve the read-only fleet tools to an AI agent over MCP (stdio)</td><td data-label="Options"></td></tr>
-        <tr><td data-label="Command"><code>fleet completion &lt;shell&gt;</code></td><td data-label="What it does">output a shell completion script (agent names are a snapshot)</td><td data-label="Options"></td></tr>
-        <tr><td data-label="Command"><code>fleet remove &lt;agent-name&gt;</code></td><td data-label="What it does">remove an agent's worktree (branch is kept unless --delete-branch)</td><td data-label="Options"><code>--force</code> <code>--delete-branch</code></td></tr>
-        <tr><td data-label="Command"><code>fleet clean</code></td><td data-label="What it does">remove agents whose branches are fully merged into their base</td><td data-label="Options"><code>--dry-run</code> <code>--stale &lt;days&gt;</code></td></tr>
+            <tr><td data-label="Command"><code>fleet init</code></td><td data-label="What it does">set up this repo for the fleet workflow: config, ignore entry, agent docs</td><td data-label="Options"><code><span class="nb">--force</span></code> <code><span class="nb">--check</span></code> <code><span class="nb">--json</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet spawn &lt;agent-name&gt;</code></td><td data-label="What it does">create an isolated worktree + branch (fleet/&lt;name&gt;) for an agent</td><td data-label="Options"><code><span class="nb">--from</span> &lt;branch&gt;</code></td></tr>
+            <tr><td data-label="Command"><code>fleet list</code></td><td data-label="What it does">show all active agents: branch, ahead/behind, changes, last activity</td><td data-label="Options"><code><span class="nb">--json</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet status &lt;agent-name&gt;</code></td><td data-label="What it does">detailed view of one agent's worktree and branch vs its base</td><td data-label="Options"><code><span class="nb">--json</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet check</code></td><td data-label="What it does">find shared files that would conflict or have uncommitted edits (exits 1 if there are any)</td><td data-label="Options"><code><span class="nb">--lines</span></code> <code><span class="nb">--semantic</span></code> <code><span class="nb">--files-only</span></code> <code><span class="nb">--json</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet diff &lt;agent-name&gt;</code></td><td data-label="What it does">show an agent branch's full diff against its base branch</td><td data-label="Options"><code><span class="nb">--base</span> &lt;branch&gt;</code></td></tr>
+            <tr><td data-label="Command"><code>fleet sync [agent-name]</code></td><td data-label="What it does">merge an agent's base branch into its branch, catching it up</td><td data-label="Options"><code><span class="nb">--all</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet validate [agent-name]</code></td><td data-label="What it does">run the configured validate command in an agent's worktree, recording the result</td><td data-label="Options"><code><span class="nb">--all</span></code> <code><span class="nb">--json</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet exec [agent-name] [command...]</code></td><td data-label="What it does">run a shell command inside an agent's worktree (or all worktrees)</td><td data-label="Options"><code><span class="nb">--all</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet pr &lt;agent-name&gt;</code></td><td data-label="What it does">push an agent's branch to origin and open a pull request via gh</td><td data-label="Options"><code><span class="nb">--title</span> &lt;title&gt;</code> <code><span class="nb">--base</span> &lt;branch&gt;</code> <code><span class="nb">--draft</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet watch</code></td><td data-label="What it does">live-updating <code>fleet list</code>, re-rendered on an interval until Ctrl+C</td><td data-label="Options"><code><span class="nb">--interval</span> &lt;seconds&gt;</code></td></tr>
+            <tr><td data-label="Command"><code>fleet dashboard</code></td><td data-label="What it does">show agents, validation and collisions on one screen that updates itself</td><td data-label="Options"><code><span class="nb">--interval</span> &lt;seconds&gt;</code> <code><span class="nb">--once</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet merge &lt;agent-name&gt;</code></td><td data-label="What it does">merge an agent's branch into the current branch, then clean up the agent</td><td data-label="Options"><code><span class="nb">--delete-branch</span></code> <code><span class="nb">--no-clean</span></code> <code><span class="nb">--semantic</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet undo</code></td><td data-label="What it does">roll back the last fleet merge: branch pointer, agent branch, worktree, state</td><td data-label="Options"></td></tr>
+            <tr><td data-label="Command"><code>fleet trust</code></td><td data-label="What it does">show the shell commands .fleetrc.json configures and approve them for this repository</td><td data-label="Options"><code><span class="nb">--check</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet doctor</code></td><td data-label="What it does">check that Fleet's records match your folders (exits 1 if problems remain unfixed)</td><td data-label="Options"><code><span class="nb">--fix</span></code> <code><span class="nb">--json</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet mcp</code></td><td data-label="What it does">serve the read-only fleet tools to an AI agent over MCP (stdio)</td><td data-label="Options"></td></tr>
+            <tr><td data-label="Command"><code>fleet completion &lt;shell&gt;</code></td><td data-label="What it does">output a shell completion script (agent names are a snapshot)</td><td data-label="Options"></td></tr>
+            <tr><td data-label="Command"><code>fleet remove &lt;agent-name&gt;</code></td><td data-label="What it does">remove an agent's worktree (branch is kept unless --delete-branch)</td><td data-label="Options"><code><span class="nb">--force</span></code> <code><span class="nb">--delete-branch</span></code></td></tr>
+            <tr><td data-label="Command"><code>fleet clean</code></td><td data-label="What it does">remove agents whose branches are fully merged into their base</td><td data-label="Options"><code><span class="nb">--dry-run</span></code> <code><span class="nb">--stale</span> &lt;days&gt;</code></td></tr>
           </tbody>
         </table>
       </div>
       <!-- /gen:fleet-commands -->
-          <p><code>fleet undo</code> rolls back the last merge only, and takes no agent name. <code>fleet merge</code> runs your <code>validate</code> command every time and removes the agent's folder and branch unless you pass <code>--no-clean</code>.</p>
+          <p><code>fleet undo</code> rolls back the last merge only, and takes no agent name. <code>fleet merge</code> runs your <code>validate</code> command every time and removes the agent's folder and branch unless you pass <code><span class="nb">--no-clean</span></code>. <code><span class="nb">--delete-branch</span></code> only spells out that default.</p>
 
           <h2 id="configuration">Configuration</h2>
           <p>Settings go in <code>.fleetrc.json</code> in the repository's top folder. Every setting is optional.</p>

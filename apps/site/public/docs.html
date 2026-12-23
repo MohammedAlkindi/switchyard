@@ -52,7 +52,7 @@
           </details>
           <div class="header-actions">
             <a class="text-link ext" href="https://github.com/MohammedAlkindi/switchyard">GitHub</a>
-            <a class="btn btn-primary btn-sm" href="/#install">Install</a>
+            <a class="btn btn-primary btn-sm" href="/docs#install">Install</a>
           </div>
         </div>
       </header>
@@ -76,7 +76,7 @@
 
       <main id="main" class="article" tabindex="-1">
         <details class="docs-menu mobile-only" data-menu>
-          <summary>Documentation menu <span aria-hidden="true">+</span></summary>
+          <summary>Documentation menu</summary>
           <nav class="docs-nav" aria-label="Documentation menu">
             <!-- gen:docsnav -->
       <h2>Get started</h2>
@@ -105,11 +105,11 @@
           <h2 id="which">Which tool do you need?</h2>
           <div class="table-wrap">
             <table class="t-lead">
-              <thead><tr><th scope="col">You want to</th><th scope="col">Use</th></tr></thead>
+              <thead><tr><th scope="col">You want to</th><th scope="col">Use</th><th scope="col">Works with</th></tr></thead>
               <tbody>
-                <tr><td data-label="You want to">Run two or more agents on one repository</td><td data-label="Use"><a href="/fleet">Fleet</a></td></tr>
-                <tr><td data-label="You want to">Know what your sessions would cost at API prices, with one agent or many</td><td data-label="Use"><a href="/contextbill">ContextBill</a></td></tr>
-                <tr><td data-label="You want to">See which of your sessions is waiting for you</td><td data-label="Use"><a href="/agenthq">AgentHQ</a></td></tr>
+                <tr><td data-label="You want to">Run two or more agents on one repository</td><td data-label="Use"><a href="/fleet">Fleet</a></td><td data-label="Works with">Any agent that can work in a folder</td></tr>
+                <tr><td data-label="You want to">Know what your sessions would cost at API prices, with one agent or many</td><td data-label="Use"><a href="/contextbill">ContextBill</a></td><td data-label="Works with">Claude Code and Codex</td></tr>
+                <tr><td data-label="You want to">See which of your sessions is waiting for you</td><td data-label="Use"><a href="/agenthq">AgentHQ</a></td><td data-label="Works with">Claude Code, Codex and Antigravity</td></tr>
               </tbody>
             </table>
           </div>
@@ -133,7 +133,7 @@
 
           <h2 id="install">Install</h2>
           <p>
-            You need Node.js 18.17 or later and Git 2.31 or later. Git 2.38 or later is better: it lets Fleet test whether two branches would really conflict. Fleet's tests run on Windows, macOS and Linux with Node 18 to 24.
+            You need Node.js 18.17 and Git 2.38, or later. With Git 2.31 to 2.37 Fleet still runs, but it cannot test a merge and only lists shared files. Fleet's tests run on Windows, macOS and Linux with Node 20 to 24. On Node 18 it is built and started there, but not fully tested.
           </p>
           <div class="code">
         <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="c1">Copy</button></div>
@@ -143,10 +143,11 @@
       </div>
           <p>That one package has all three tools. Only AgentHQ needs a newer Node.js: 22.12 or later.</p>
           <p>The commands are the same in PowerShell, macOS Terminal and Linux shells.</p>
+          <p>Made by Mohammed Alkindi. The package has four dependencies and no install scripts, and is <a class="ext" href="https://www.npmjs.com/package/@switchyardhq/switchyard">published on npm</a> with provenance, so you can see which source it was built from.</p>
           <div class="callout warning" role="note">
         <h3><span class="state conflict">Upgrade Fleet from 0.5.0 or earlier</span></h3>
             <p>
-              Those versions can delete files outside an agent's folder, drop commits, and report no conflicts when there are some. Run <code>npm install -g @switchyardhq/switchyard@latest</code>. Some commands now ask for approval or refuse where they used to go ahead. The <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/switchyard/CHANGELOG.md">changelog</a> lists them.
+              Those versions can delete files outside an agent's folder, drop commits, and report no conflicts when there are some. Run <code>npm install <span class="nb">-g</span> @switchyardhq/switchyard@latest</code>. Some commands now ask for approval or refuse where they used to go ahead. The <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/switchyard/CHANGELOG.md">changelog</a> lists them.
             </p>
           </div>
 
@@ -155,36 +156,45 @@
           <div class="code">
         <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="c2">Copy</button></div>
 <pre id="c2" tabindex="0"><code><span class="prompt no-copy">$ </span>fleet init
+<span class="prompt no-copy">$ </span>git add .fleetrc.json AGENTS.md
+<span class="prompt no-copy">$ </span>git add .claude/skills/switchyard/SKILL.md
+<span class="prompt no-copy">$ </span>git commit -m "Add Switchyard files"
 <span class="prompt no-copy">$ </span>fleet spawn claude
 <span class="prompt no-copy">$ </span>fleet spawn codex
 <span class="prompt no-copy">$ </span>fleet list</code></pre>
       </div>
           <p>
-            <code>fleet init</code> creates <code>.fleetrc.json</code>, a Claude Code skill and a section in <code>AGENTS.md</code>, and tells Git to ignore <code>.fleet/</code>. Commit those files. Each <code>fleet spawn</code> creates a folder in <code>.fleet/worktrees/</code> on its own branch, such as <code>fleet/claude</code>. The names are labels: use any you like.
+            <code>fleet init</code> creates <code>.fleetrc.json</code>, <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/switchyard/skills/switchyard/SKILL.md">a Claude Code skill</a> and a section in <code>AGENTS.md</code>, and tells Git to ignore <code>.fleet/</code>. Commit those files before you spawn: each agent's folder starts from your last commit, so files you have not committed are not in it.
           </p>
-          <p>Commit the files <code>fleet init</code> made before you run <code>fleet spawn</code>. Each agent's folder starts from the last commit, so files that are not committed are missing from it.</p>
-          <div class="code">
-        <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="c2a">Copy</button></div>
-<pre id="c2a" tabindex="0"><code><span class="prompt no-copy">$ </span>git add .fleetrc.json .claude/skills/switchyard/SKILL.md AGENTS.md
-<span class="prompt no-copy">$ </span>git commit -m "Add Switchyard files"</code></pre>
-      </div>
+          <p>Each <code>fleet spawn</code> creates a folder in <code>.fleet/worktrees/</code> on its own branch, such as <code>fleet/claude</code>. The names are labels: use any you like.</p>
           <p>Open each agent in its own folder and let it work and commit there:</p>
           <div class="code">
         <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="c3">Copy</button></div>
 <pre id="c3" tabindex="0"><code><span class="prompt no-copy">$ </span>cd .fleet/worktrees/claude</code></pre>
       </div>
-          <p>No agent at hand? Play both yourself: in each agent's folder, change the same line of the same file and commit it (<code>git commit -am "change"</code>), then run <code>fleet check</code> in your repository. <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/docs/try-it.md">docs/try-it.md</a> and <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/scripts/demo.sh">scripts/demo.sh</a> do the same for you.</p>
-          <p>Before merging, check for conflicts. This is real output after two agents changed the same line:</p>
-          <p class="result"><span class="state conflict">Will conflict</span><code>app.js</code><span>changed by claude and codex</span></p>
+          <p>No agent? Do both parts yourself: in each agent's folder, change the same line of the same file and commit it (<code>git commit <span class="nb">-am</span> "change"</code>). Or run <a href="/ten-minute-test#no-agent">the demo script</a>, which does all of this in a temporary folder.</p>
+          <p>When the work is committed, close the agents, go back to your repository folder and run <code>fleet check</code>. This is its real output after two agents changed the same line:</p>
+          <p class="result"><span class="state conflict">Will conflict</span><code>src/routes.ts</code><span>changed by claude and codex</span></p>
           <div class="code">
         <div class="code-bar"><span>Output of fleet check</span></div>
-<pre class="box" tabindex="0" aria-label="Output of fleet check"><code><span class="out">1 collision risk detected:
-┌────────┬───────────────┬───────────────┐
-│ FILE   │ AGENTS        │ VERDICT       │
-├────────┼───────────────┼───────────────┤
-│ app.js │ claude, codex │ <span class="warn">will conflict</span> │
-└────────┴───────────────┴───────────────┘</span></code></pre>
+<pre class="box" tabindex="0" role="group" aria-label="Output of fleet check"><code><span class="out">1 collision risk detected:
+┌───────────────┬───────────────┬───────────────┐
+│ FILE          │ AGENTS        │ VERDICT       │
+├───────────────┼───────────────┼───────────────┤
+│ src/routes.ts │ claude, codex │ <span class="warn">will conflict</span> │
+└───────────────┴───────────────┴───────────────┘</span>
+<span class="fine">Verdicts from git merge-tree simulation of each agent pair's committed work; uncommitted edits can't be simulated and stay blocking.</span></code></pre>
       </div>
+          <h3 id="clear-a-conflict">Clear a conflict</h3>
+          <p>While two agents conflict, Fleet refuses to merge either of them. Bring one agent's work into the other's folder:</p>
+          <div class="code">
+        <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="c5">Copy</button></div>
+<pre id="c5" tabindex="0"><code><span class="prompt no-copy">$ </span>cd .fleet/worktrees/codex
+<span class="prompt no-copy">$ </span>git merge fleet/claude</code></pre>
+      </div>
+          <p>Git stops and marks the lines in the file. Edit them so both changes are there, or ask the agent in that folder to do it. Then run <code>git commit <span class="nb">-am</span> "Merge claude's work"</code>, go back to your repository folder and run <code>fleet check</code> again. You can now merge both.</p>
+          <p>To keep only one agent's work, run <code>fleet remove codex</code> instead. It removes the folder and keeps the branch.</p>
+          <h3 id="merge">Merge</h3>
           <p>When the check is clear, review the branch and merge it:</p>
           <div class="code">
         <div class="code-bar"><span>Terminal</span><button class="copy" type="button" data-copy="c4">Copy</button></div>
@@ -192,7 +202,7 @@
 <span class="prompt no-copy">$ </span>fleet merge claude</code></pre>
       </div>
           <p>
-            A merge goes into the branch you have checked out, then removes the agent's folder and branch. If it was a mistake, <code>fleet undo</code> rolls back the last merge and restores the agent.
+            The work goes into the branch checked out in your repository folder, and the agent's folder and branch are removed. If it was a mistake, <code>fleet undo</code> rolls back the last merge and restores the agent. It refuses if you have committed anything since, so it cannot drop newer work.
           </p>
 
           <h2 id="troubleshooting">Troubleshooting</h2>
@@ -202,27 +212,27 @@
                 <tr><th scope="col">What you see</th><th scope="col">What to do</th></tr>
               </thead>
               <tbody>
-                <tr><td data-label="What you see"><code>unknown command 'trust'</code></td><td data-label="What to do">You have version 0.5.0 or earlier. Run <code>npm install -g @switchyardhq/switchyard@latest</code>.</td></tr>
+                <tr><td data-label="What you see"><code>unknown command 'trust'</code></td><td data-label="What to do">You have version 0.5.0 or earlier. Run <code>npm install <span class="nb">-g</span> @switchyardhq/switchyard@latest</code>.</td></tr>
                 <tr><td data-label="What you see">Fleet says commands or Git settings are not approved</td><td data-label="What to do">Read what it lists, then run <code>fleet trust</code>.</td></tr>
                 <tr><td data-label="What you see"><code>fleet list</code> shows no agents, but you have worktrees</td><td data-label="What to do">Fleet only tracks folders made with <code>fleet spawn</code>. It names ones made by <code>git worktree add</code> or by an agent itself, but does not check them.</td></tr>
-                <tr><td data-label="What you see"><code>Refusing to merge</code></td><td data-label="What to do">The message gives the reason. Usually another agent changed the same file: merge or remove that agent first, or resolve the overlap, then try again.</td></tr>
+                <tr><td data-label="What you see"><code>Refusing to merge</code></td><td data-label="What to do">The message gives the reason. Usually two agents changed the same file, and neither can be merged until you <a href="#clear-a-conflict">clear the conflict</a>.</td></tr>
                 <tr><td data-label="What you see"><code>No "validate" command configured</code></td><td data-label="What to do">Add <code>"validate"</code> to <code>.fleetrc.json</code>. See <a href="/fleet#configuration">Configuration</a>.</td></tr>
-                <tr><td data-label="What you see"><code>fleet list</code> and your folders disagree</td><td data-label="What to do">Run <code>fleet doctor</code> to see what is wrong. <code>fleet doctor --fix</code> can remove folders, so commit your work first.</td></tr>
+                <tr><td data-label="What you see"><code>fleet list</code> and your folders disagree</td><td data-label="What to do">Run <code>fleet doctor</code> to see what is wrong. <code>fleet doctor <span class="nb">--fix</span></code> can remove folders, so commit your work first.</td></tr>
                 <tr><td data-label="What you see">A <code>fleet</code> command was killed part-way</td><td data-label="What to do">Run <code>fleet doctor</code>. It says what was left behind and how to finish or go back.</td></tr>
-                <tr><td data-label="What you see"><code>contextbill: no transcripts at</code>, from <code>switchyard cost</code></td><td data-label="What to do">Claude Code keeps its logs in <code>~/.claude/projects</code>. If yours are elsewhere, pass the folder with <code>--root</code>.</td></tr>
+                <tr><td data-label="What you see"><code>contextbill: no transcripts at</code>, from <code>switchyard cost</code></td><td data-label="What to do">It looks for Claude Code's logs in <code>~/.claude/projects</code>. If yours are elsewhere, pass the folder with <code><span class="nb">--root</span></code>. If you use only Codex, add <code><span class="nb">--source</span> codex</code>.</td></tr>
               </tbody>
             </table>
           </div>
           <p>
-            Still stuck, or was something confusing? <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Tell me on GitHub</a>. Include your operating system, <code>fleet --version</code> and the full message. <a href="/ten-minute-test">A 10-minute test</a> lists what each step should show.
+            Still stuck, or was something confusing? <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Tell me on GitHub</a>. Include your operating system, <code>fleet <span class="nb">--version</span></code> and the full message. <a href="/ten-minute-test">A 10-minute test</a> lists what each step should show.
           </p>
 
           <h2 id="uninstall">Uninstall</h2>
           <p>Clean up your repositories first, while you still have <code>fleet</code>:</p>
           <ol>
-            <li>Merge or save each agent's work, then run <code>fleet remove &lt;agent&gt;</code> for each one. Branches are kept unless you add <code>--delete-branch</code>.</li>
+            <li>Merge or save each agent's work, then run <code>fleet remove &lt;agent&gt;</code> for each one. Branches are kept unless you add <code><span class="nb">--delete-branch</span></code>.</li>
             <li>Delete <code>.fleet/</code>, <code>.fleetrc.json</code>, <code>.claude/skills/switchyard/</code> and the block between the <code>switchyard:begin</code> and <code>switchyard:end</code> markers in <code>AGENTS.md</code>.</li>
-            <li>Run <code>npm uninstall -g @switchyardhq/switchyard contextbill</code>.</li>
+            <li>Run <code>npm uninstall <span class="nb">-g</span> @switchyardhq/switchyard</code>. If you also installed the older <code>contextbill</code> package, uninstall it the same way.</li>
             <li>Delete <code>.switchyard</code> in your home folder if it exists. It holds the commands you approved with <code>fleet trust</code>, and the token AgentHQ makes for scripts that call it.</li>
           </ol>
 
@@ -231,7 +241,7 @@
             <li>The tools run on your computer and send no usage data. Fleet uses the network only when you ask it to, such as <code>fleet pr</code>, or when a command you configured does.</li>
             <li>Separate folders stop agents from overwriting each other by accident. They are not a security barrier: an agent can still reach anything your user account can.</li>
             <li>These tools are early. Commit or push anything you care about before <code>fleet remove</code>, <code>fleet clean</code>, <code>fleet merge</code> or <code>fleet undo</code>.</li>
-            <li>To report a security problem, follow <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/SECURITY.md">SECURITY.md</a>.</li>
+            <li>To report a security problem, follow the <a href="/security">security policy</a>.</li>
           </ul>
 
         <!-- gen:pager -->

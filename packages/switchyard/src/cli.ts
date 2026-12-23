@@ -103,7 +103,7 @@ program
 
 program
   .command('check')
-  .description('flag files touched by more than one agent (exits 1 if any are found)')
+  .description('find shared files that would conflict or have uncommitted edits (exits 1 if there are any)')
   .option('--lines', 'only count files whose edited line ranges actually overlap')
   .option('--semantic', 'predict semantic symbol hazards (breaking contract changes or deleted exports)')
   .option('--files-only', 'skip merge simulation; flag any shared file (v0.1 behavior)')
@@ -212,7 +212,7 @@ program
 
 program
   .command('dashboard')
-  .description('one live pane: agents, validation states, and collision verdicts together')
+  .description('show agents, validation and collisions on one screen that updates itself')
   .option('--interval <seconds>', 'refresh interval in seconds (default: 3)', parseFloat)
   .option('--once', 'print a single frame and exit (for scripts and CI logs)')
   .action((opts: { interval?: number; once?: boolean }) => run(() => dashboard(opts)));
@@ -246,7 +246,7 @@ program
 
 program
   .command('doctor')
-  .description('diagnose state/reality drift; exits 1 if problems remain unfixed')
+  .description("check that Fleet's records match your folders (exits 1 if problems remain unfixed)")
   .option('--fix', 'repair what can be repaired (rebuild state, adopt/remove orphans, prune stale entries)')
   .option('--json', 'print machine-readable JSON instead of the report')
   .action((opts: { fix?: boolean; json?: boolean }) =>
