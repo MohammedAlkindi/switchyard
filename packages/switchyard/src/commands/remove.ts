@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { readConfig } from '../lib/config.js';
 import { FleetError } from '../lib/errors.js';
 import { dim, ok, plural } from '../lib/format.js';
 import {
@@ -13,7 +14,9 @@ import {
   uncommittedFiles,
 } from '../lib/git.js';
 import { lossOnRemove, readWorktreeHead, worktreeOnDisk } from '../lib/head.js';
+import { riskyIgnoredFiles, submodulePaths } from '../lib/ignored.js';
 import { withLock } from '../lib/lock.js';
+import { sanitizeText } from '../lib/mcp.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
 
 export interface RemoveOptions {
@@ -54,6 +57,34 @@ async function removeLocked(
       throw new FleetError(
         `Agent "${name}" has ${plural(dirty.length, 'uncommitted change')} in ${abs}.\n` +
           'Commit them in the worktree first, or pass --force to discard them.',
+      );
+    }
+  }
+
+  if (worktreeOnDisk(abs) && !force) {
+    const atRisk = await riskyIgnoredFiles(abs, repoRoot, readConfig(repoRoot).copyOnSpawn ?? []);
+    if (atRisk.length > 0) {
+      throw new FleetError(
+        `Agent "${name}" has ${plural(atRisk.length, 'git-ignored file')} in ${abs} found nowhere else:\n` +
+          atRisk.map((p) => `  ${sanitizeText(p)}`).join('\n') +
+          '\nThese are not committed and would be deleted with the worktree. ' +
+          'Commit or move them, or pass --force to discard them.',
+      );
+    }
+  }
+
+  if (worktreeOnDisk(abs) && !force) {
+    // Fleet's status pins --ignore-submodules=dirty, so uncommitted work inside a
+    // submodule is invisible to the checks above and `git worktree remove` fails
+    // with a raw error. Name the submodules from the index (no git runs inside
+    // them) and let --force proceed only after the operator has been warned.
+    const submodules = await submodulePaths(abs);
+    if (submodules.length > 0) {
+      throw new FleetError(
+        `Agent "${name}" has ${plural(submodules.length, 'submodule')} in ${abs}:\n` +
+          submodules.map((p) => `  ${sanitizeText(p)}`).join('\n') +
+          '\nFleet does not look inside submodules, so uncommitted work there is not checked. ' +
+          'Commit or move it, or pass --force to delete the worktree and everything in it.',
       );
     }
   }

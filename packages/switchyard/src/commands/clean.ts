@@ -1,4 +1,5 @@
 import type { SimpleGit } from 'simple-git';
+import { readConfig } from '../lib/config.js';
 import { FleetError } from '../lib/errors.js';
 import { dim, ok, plural } from '../lib/format.js';
 import {
@@ -20,6 +21,7 @@ import {
   removeEmptyLeftover,
   worktreeOnDisk,
 } from '../lib/head.js';
+import { riskyIgnoredFiles, submodulePaths } from '../lib/ignored.js';
 import { withLock } from '../lib/lock.js';
 import { readState, worktreeAbsPath, writeState } from '../lib/state.js';
 
@@ -60,6 +62,7 @@ export async function clean(options: CleanOptions = {}): Promise<CleanResult> {
 async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<CleanResult> {
   const git = gitAt(repoRoot);
   const state = readState(repoRoot);
+  const config = readConfig(repoRoot);
   const agents = Object.values(state.agents).sort((a, b) => a.name.localeCompare(b.name));
   const dryRun = options.dryRun ?? false;
 
@@ -125,6 +128,24 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
           });
           continue;
         }
+        const staleAtRisk = worktreeOnDisk(abs)
+          ? await riskyIgnoredFiles(abs, repoRoot, config.copyOnSpawn ?? [])
+          : [];
+        if (staleAtRisk.length > 0) {
+          kept.push({
+            name: record.name,
+            reason: `stale check skipped: ${plural(staleAtRisk.length, 'git-ignored file')} found nowhere else`,
+          });
+          continue;
+        }
+        const staleSubs = worktreeOnDisk(abs) ? await submodulePaths(abs) : [];
+        if (staleSubs.length > 0) {
+          kept.push({
+            name: record.name,
+            reason: `stale check skipped: ${plural(staleSubs.length, 'submodule')} Fleet does not look inside`,
+          });
+          continue;
+        }
         const last = await lastCommitISO(git, branchRef(record.branch));
         const ageDays = last
           ? (Date.now() - new Date(last).getTime()) / (24 * 60 * 60 * 1000)
@@ -155,6 +176,25 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
     const dirty = worktreeOnDisk(abs) ? await uncommittedFiles(abs) : [];
     if (dirty.length > 0) {
       kept.push({ name: record.name, reason: plural(dirty.length, 'uncommitted change') });
+      continue;
+    }
+
+    const atRisk = worktreeOnDisk(abs)
+      ? await riskyIgnoredFiles(abs, repoRoot, config.copyOnSpawn ?? [])
+      : [];
+    if (atRisk.length > 0) {
+      kept.push({
+        name: record.name,
+        reason: `${plural(atRisk.length, 'git-ignored file')} found nowhere else`,
+      });
+      continue;
+    }
+    const subs = worktreeOnDisk(abs) ? await submodulePaths(abs) : [];
+    if (subs.length > 0) {
+      kept.push({
+        name: record.name,
+        reason: `${plural(subs.length, 'submodule')} Fleet does not look inside`,
+      });
       continue;
     }
 
@@ -221,6 +261,8 @@ async function removeAgentWorktree(git: SimpleGit, abs: string): Promise<string 
     return null;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    return `could not remove the worktree (${message.split('\n')[0]}); close anything using it and re-run`;
+    return /submodule/i.test(message)
+      ? `could not remove the worktree: a submodule holds work (${message.split('\n')[0]}); check it, then run \`fleet remove <name> --force\``
+      : `could not remove the worktree (${message.split('\n')[0]}); close anything using it and re-run`;
   }
 }

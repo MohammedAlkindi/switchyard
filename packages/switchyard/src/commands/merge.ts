@@ -22,8 +22,10 @@ import {
   workTreeStatus,
 } from '../lib/git.js';
 import { offAgentBranch, readWorktreeHead, removeEmptyLeftover, worktreeOnDisk } from '../lib/head.js';
+import { riskyIgnoredFiles, submodulePaths } from '../lib/ignored.js';
 import { mergedCommits, mergeProgress, recordMatchesMerge } from '../lib/interrupted.js';
 import { withLock } from '../lib/lock.js';
+import { sanitizeText } from '../lib/mcp.js';
 import { runShell } from '../lib/proc.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
 import { assertHooksTrusted } from '../lib/trust.js';
@@ -350,13 +352,29 @@ async function mergeLocked(
   } else {
     const abs = worktreeAbsPath(repoRoot, record);
     const dirty = worktreeOnDisk(abs) ? await uncommittedFiles(abs) : [];
-    if (dirty.length > 0) {
+    const atRisk = worktreeOnDisk(abs)
+      ? await riskyIgnoredFiles(abs, repoRoot, config.copyOnSpawn ?? [])
+      : [];
+    const submodules = worktreeOnDisk(abs) ? await submodulePaths(abs) : [];
+    if (dirty.length > 0 || atRisk.length > 0 || submodules.length > 0) {
       // The merge itself succeeded; don't fail it, and never discard work.
+      if (dirty.length > 0) {
+        console.log(warn(`  worktree kept: ${plural(dirty.length, 'uncommitted change')} in ${abs}`));
+      }
+      if (atRisk.length > 0) {
+        console.log(
+          warn(`  worktree kept: ${plural(atRisk.length, 'git-ignored file')} found nowhere else in ${abs}:`),
+        );
+        for (const p of atRisk) console.log(dim(`    ${sanitizeText(p)}`));
+      }
+      if (submodules.length > 0) {
+        console.log(
+          warn(`  worktree kept: ${plural(submodules.length, 'submodule')} Fleet does not look inside in ${abs}:`),
+        );
+        for (const p of submodules) console.log(dim(`    ${sanitizeText(p)}`));
+      }
       console.log(
-        warn(`  worktree kept: ${plural(dirty.length, 'uncommitted change')} in ${abs}`),
-      );
-      console.log(
-        dim(`  commit them, or run \`fleet remove ${name} --force\` to discard; ${record.branch} kept.`),
+        dim(`  commit or move them, or run \`fleet remove ${name} --force\` to discard; ${record.branch} kept.`),
       );
     } else {
       let removed = true;
@@ -374,7 +392,11 @@ async function mergeLocked(
         const message = err instanceof Error ? err.message : String(err);
         console.log(warn(`  worktree not removed: ${message.split('\n')[0]}`));
         console.log(
-          dim(`  ${record.branch} kept. Close anything using ${abs}, then run \`fleet clean\`.`),
+          dim(
+            /submodule/i.test(message)
+              ? `  ${record.branch} kept. Check the submodules for work, then run \`fleet remove ${name} --force\`.`
+              : `  ${record.branch} kept. Close anything using ${abs}, then run \`fleet clean\`.`,
+          ),
         );
       }
       if (removed) {
