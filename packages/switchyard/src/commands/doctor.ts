@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { SimpleGit } from 'simple-git';
 import { dim, fail, ok, relativeTime, visible, warn } from '../lib/format.js';
@@ -19,8 +19,16 @@ import {
 } from '../lib/git.js';
 import { mergeProgress } from '../lib/interrupted.js';
 import { holdingLock, lockPath, lockStatus, withLock } from '../lib/lock.js';
-import { assertDirNotRedirected } from '../lib/safefs.js';
-import { readState, worktreeAbsPath, worktreesDir, writeState } from '../lib/state.js';
+import { assertDirNotRedirected, writeFileAtomic } from '../lib/safefs.js';
+import {
+  commonGitDir,
+  isSafeBranchName,
+  readState,
+  statePath,
+  worktreeAbsPath,
+  worktreesDir,
+  writeState,
+} from '../lib/state.js';
 import type { AgentRecord, FleetState } from '../lib/state.js';
 import {
   clearUndoRecord,
@@ -228,25 +236,58 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
       detail: `.fleet/state.json is valid (${Object.keys(state.agents).length} agents)`,
       fixed: false,
     });
-  } catch {
-    if (fix) {
+  } catch (stateErr) {
+    if (stateFileParses(repoRoot)) {
+      // The file is well-formed, so reading it failed on a stale worktree link:
+      // the repository folder was moved or copied. Doctor never rewrites these
+      // links itself (`git worktree repair`, run in a copy, would take over the
+      // original's worktrees), so it diagnoses and prints the command for the
+      // operator. doctor and doctor --fix say the same thing and change nothing.
+      checks.push({
+        name: 'state-file',
+        ok: false,
+        detail: diagnoseStaleLinks(repoRoot, stateErr instanceof Error ? stateErr.message : String(stateErr)),
+        fixed: false,
+      });
+    } else if (fix) {
+      // The file itself is unreadable (bad JSON, record shape, an unusable branch
+      // or an out-of-tree path): back it up, then rebuild, adopting only worktrees
+      // that are safe to run git in.
+      const backup = `${statePath(repoRoot)}.corrupt-backup`;
+      let backedUp = false;
+      try {
+        // Preserve the unreadable file's bytes through the atomic, link-safe
+        // helper: it renames a temp over the target (dropping any planted link at
+        // the backup name) and refuses a redirected .fleet, which a raw copy would
+        // follow.
+        writeFileAtomic(backup, readFileSync(statePath(repoRoot), 'utf8'), { root: repoRoot });
+        backedUp = true;
+      } catch {
+        // Still rebuild (the file is unusable); report honestly below.
+      }
       state = { version: 1, agents: {} };
       for (const w of fleetWorktrees) {
-        const record = await adoptRecord(git, repoRoot, w.path, w.branch as string);
-        state.agents[record.name] = record;
+        try {
+          const record = await adoptRecord(git, repoRoot, w.path, w.branch as string);
+          worktreeAbsPath(repoRoot, record);
+          state.agents[record.name] = record;
+        } catch {
+          // Skip a worktree that is not safe to run git in.
+        }
       }
       stateModified = true;
       checks.push({
         name: 'state-file',
         ok: false,
-        detail: `.fleet/state.json was corrupted — rebuilt from \`git worktree list\` (${Object.keys(state.agents).length} agents re-adopted; base branches and timestamps are re-derived, not original)`,
+        detail: `.fleet/state.json was unreadable${backedUp ? ' (backed up to state.json.corrupt-backup)' : ' (could not be backed up)'}, rebuilt from \`git worktree list\` (${Object.keys(state.agents).length} agents re-adopted; base branches and timestamps are re-derived, not original)`,
         fixed: true,
       });
     } else {
       checks.push({
         name: 'state-file',
         ok: false,
-        detail: '.fleet/state.json is corrupted (invalid JSON, record shape, or worktree path) — run `fleet doctor --fix` to rebuild it from `git worktree list`',
+        detail:
+          '.fleet/state.json could not be read. If the repository was moved or copied, its worktree links are stale: run `fleet doctor --fix` to see the git command that reconnects them. If the file itself is corrupt, --fix rebuilds it from `git worktree list`.',
         fixed: false,
       });
     }
@@ -301,6 +342,16 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
       // not safe for Switchyard to adopt or delete.
       orphanDetails.push(
         `${entry.name}: worktree on branch ${registered.branch ?? '(detached)'} does not match fleet/${entry.name}; repair or remove it with git`,
+      );
+    } else if (existsSync(path.join(abs, '.git'))) {
+      // The directory carries its own .git but `git worktree list` did not report
+      // it here. It may be a worktree whose repository moved, or a stray/foreign
+      // checkout whose .git names another repository's entry. Fleet never rewrites
+      // such a link from the folder's own .git: that is how one folder could take
+      // another agent's registration over, or damage another repository. Keep it
+      // and leave it to the operator.
+      orphanDetails.push(
+        `${entry.name}: a git worktree not tracked here (a moved repository, or not Fleet's) — kept; move it out of .fleet/worktrees, or remove it with git yourself`,
       );
     } else {
       if (fix) {
@@ -459,6 +510,199 @@ async function checkGitVersion(): Promise<DoctorCheck> {
       : `git ${version.major}.${version.minor} is older than the required ${MIN_GIT.major}.${MIN_GIT.minor} — upgrade git`,
     fixed: false,
   };
+}
+
+/**
+ * The state file is well-formed, but reading it failed because at least one
+ * worktree's `.git` link is stale, which happens when the repository folder is
+ * moved or copied. Doctor never rewrites these links itself: `git worktree
+ * repair`, run inside a copy, takes over the original's worktrees, the exact
+ * damage we refuse to risk. Instead it names the situation and, when the repair
+ * is safe, prints the git command for the operator to run. Three cases, and
+ * --fix changes nothing in any of them:
+ *   1. Moved  — the original location is gone: print one `git worktree repair`
+ *      naming every agent folder, to run in the project folder.
+ *   2. Copied — the original location still exists: the agents belong to it;
+ *      print no command.
+ *   3. A link that does not name this repository's own entry for that agent on
+ *      its branch (a foreign or hand-edited link): name the agent, no command.
+ *
+ * Each agent is classified from this repository's own admin entry for its branch
+ * (`.git/worktrees/<id>/HEAD` and `gitdir`) against the worktree's `.git`.
+ * Nothing on disk is written.
+ */
+function diagnoseStaleLinks(repoRoot: string, stateError: string): string {
+  // Map this repository's admin entries by the branch their HEAD names, keeping
+  // the original worktree root each one still records in its `gitdir` file.
+  const adminByBranch = new Map<string, { id: string; oldRoot: string | null }>();
+  const common = commonGitDir(repoRoot);
+  const adminRoot = common === null ? null : path.join(common, 'worktrees');
+  if (adminRoot !== null && existsSync(adminRoot)) {
+    for (const entry of readdirSync(adminRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const dir = path.join(adminRoot, entry.name);
+      let branch: string | null = null;
+      try {
+        const m = /^ref:\s*refs\/heads\/(.+?)\s*$/.exec(readFileSync(path.join(dir, 'HEAD'), 'utf8'));
+        if (m?.[1]) branch = m[1];
+      } catch {
+        continue; // A detached or unreadable entry cannot be matched to a branch.
+      }
+      if (branch === null) continue;
+      let oldRoot: string | null = null;
+      try {
+        // The admin gitdir may be relative (git's worktree.useRelativePaths).
+        const g = path.resolve(dir, readFileSync(path.join(dir, 'gitdir'), 'utf8').trim());
+        if (
+          path.basename(g) === '.git' &&
+          path.basename(path.dirname(path.dirname(g))) === 'worktrees' &&
+          path.basename(path.dirname(path.dirname(path.dirname(g)))) === '.fleet'
+        ) {
+          oldRoot = path.dirname(path.dirname(path.dirname(path.dirname(g))));
+        }
+      } catch {
+        // Leave oldRoot null; the agent falls into the mismatch case below.
+      }
+      adminByBranch.set(branch, { id: entry.name, oldRoot });
+    }
+  }
+
+  let names: string[] = [];
+  try {
+    const raw = readFileSync(statePath(repoRoot), 'utf8').replace(/^\uFEFF/, '');
+    names = Object.keys((JSON.parse(raw) as FleetState).agents).sort();
+  } catch {
+    // stateFileParses already read it; treat an unexpected failure as no agents.
+  }
+
+  const safeName = /^[A-Za-z0-9._-]+$/;
+  const moved: string[] = [];
+  const mismatched: string[] = [];
+  const copyRoots: string[] = [];
+  for (const name of names) {
+    // A name that is not a plain token must never reach the printed command: flag
+    // it instead of pasting shell metacharacters into advice the operator runs.
+    if (!safeName.test(name)) {
+      mismatched.push(name);
+      continue;
+    }
+    const wtGit = path.join(worktreesDir(repoRoot), name, '.git');
+    // A missing worktree is a stale entry, not a relocation or a foreign link:
+    // reading the state failed on some other agent. Leave it to the operator's
+    // next run, which prunes it once the stale links are repaired.
+    if (!existsSync(wtGit)) continue;
+    let refRoot: string | null = null;
+    let refId: string | null = null;
+    try {
+      const m = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(wtGit, 'utf8'));
+      if (m?.[1]) {
+        const admin = path.resolve(path.dirname(wtGit), m[1]);
+        refId = path.basename(admin);
+        if (
+          path.basename(path.dirname(admin)) === 'worktrees' &&
+          path.basename(path.dirname(path.dirname(admin))) === '.git'
+        ) {
+          refRoot = path.dirname(path.dirname(path.dirname(admin)));
+        }
+      }
+    } catch {
+      // Unreadable link: handled as a mismatch below.
+    }
+    const admin = adminByBranch.get(`fleet/${name}`);
+    // A genuine agent of this repository: an admin entry on fleet/<name> whose
+    // own id the worktree names, at the same original root the entry records.
+    // Anything else is a link that does not name our own entry for this agent.
+    if (
+      admin === undefined ||
+      admin.oldRoot === null ||
+      refRoot === null ||
+      refId !== admin.id ||
+      !samePath(refRoot, admin.oldRoot)
+    ) {
+      mismatched.push(name);
+      continue;
+    }
+    const oldRoot = admin.oldRoot;
+    // An entry that still records THIS repository is a healthy agent in place,
+    // not a relocation: reading the state failed on some other agent's link.
+    if (samePath(oldRoot, repoRoot)) continue;
+    if (existsSync(oldRoot)) {
+      if (!copyRoots.some((r) => samePath(r, oldRoot))) copyRoots.push(oldRoot);
+    } else {
+      moved.push(name);
+    }
+  }
+
+  if (mismatched.length > 0) {
+    const which = mismatched.join(', ');
+    const subject =
+      mismatched.length === 1
+        ? `the worktree link for agent ${which} does`
+        : `the worktree links for agents ${which} do`;
+    return (
+      `.fleet/state.json is intact, but ${subject} not name a worktree this repository owns for that ` +
+      'agent. Nothing was changed. Reconnect or remove it with git yourself, then re-run fleet doctor.'
+    );
+  }
+  if (copyRoots.length > 0) {
+    return (
+      `.fleet/state.json is intact, but this folder looks like a copy of ${copyRoots[0]}. Its agents' ` +
+      'worktrees still belong to that original, so nothing was changed. Work in the original, or re-create ' +
+      'the agents here with fleet spawn.'
+    );
+  }
+  if (moved.length > 0) {
+    const cmd = `git worktree repair ${moved.map((n) => `.fleet/worktrees/${n}`).join(' ')}`;
+    return (
+      '.fleet/state.json is intact, but the repository was moved and its worktree links are stale. ' +
+      `Nothing was changed. From the project folder run:\n  ${cmd}\nthen run fleet doctor again.`
+    );
+  }
+  return (
+    `.fleet/state.json could not be read (${stateError}), and the cause could not be pinned to a move ` +
+    'or a copy. Nothing was changed. Re-run fleet doctor; if it persists, inspect .fleet/state.json and the ' +
+    'agent worktrees, and repair them with git.'
+  );
+}
+
+/** Does state.json parse to a well-shaped object, ignoring worktree-link health? */
+function stateFileParses(repoRoot: string): boolean {
+  try {
+    const raw = readFileSync(statePath(repoRoot), 'utf8').replace(/^\uFEFF/, '');
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== 'object') return false;
+    const agents = (parsed as { agents?: unknown }).agents;
+    if (typeof agents !== 'object' || agents === null) return false;
+    for (const [key, value] of Object.entries(agents as Record<string, unknown>)) {
+      if (
+        value === null ||
+        typeof value !== 'object' ||
+        typeof (value as AgentRecord).name !== 'string' ||
+        typeof (value as AgentRecord).worktreePath !== 'string' ||
+        (value as AgentRecord).name !== key ||
+        (value as AgentRecord).branch !== `fleet/${key}` ||
+        !isSafeBranchName((value as AgentRecord).baseBranch)
+      ) {
+        return false;
+      }
+      // The worktree path must be the lexical `.fleet/worktrees/<name>` child,
+      // the same check readState makes. A branch or path that fails here is a
+      // corrupt state file to rebuild, not a stale link to diagnose.
+      const managedRoot = path.resolve(worktreesDir(repoRoot));
+      const candidate = path.resolve(repoRoot, (value as AgentRecord).worktreePath);
+      const rel = path.relative(managedRoot, candidate);
+      const directChild =
+        rel !== '' &&
+        rel !== '..' &&
+        !rel.startsWith(`..${path.sep}`) &&
+        !path.isAbsolute(rel) &&
+        !rel.includes(path.sep);
+      if (!directChild || rel !== key) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Build a state record for an existing worktree found via `git worktree list`. */

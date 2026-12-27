@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { doctor } from '../src/commands/doctor.js';
@@ -157,6 +157,121 @@ describe('fleet doctor', () => {
     expect(existsSync(junk)).toBe(false);
     // The healthy agent was untouched.
     expect(readState(repo.root).agents['alice']).toBeDefined();
+  });
+
+  it('does not delete an agent worktree when the repo folder is renamed', async () => {
+    await spawn('alice', { cwd: repo.root });
+    const precious = path.join(worktreePath(repo.root, 'alice'), 'precious.txt');
+    writeFileSync(precious, 'uncommitted work\n'); // never committed
+
+    // Move the whole repository: each worktree's .git link now points at the old
+    // location, so `git worktree list` reports stale paths. doctor --fix must not
+    // mistake the real worktree for a leftover directory and delete it.
+    const moved = path.join(path.dirname(repo.root), `moved-${path.basename(repo.root)}`);
+    renameSync(repo.root, moved);
+    try {
+      await doctor({ fix: true, cwd: moved });
+
+      const movedPrecious = path.join(moved, '.fleet', 'worktrees', 'alice', 'precious.txt');
+      expect(existsSync(movedPrecious), 'uncommitted work survived doctor --fix').toBe(true);
+      expect(readFileSync(movedPrecious, 'utf8')).toBe('uncommitted work\n');
+      expect(existsSync(path.join(moved, '.fleet', 'worktrees', 'alice'))).toBe(true);
+      expect(await branchExists(gitAt(moved), 'fleet/alice')).toBe(true);
+    } finally {
+      rmSync(moved, { recursive: true, force: true });
+    }
+  });
+
+  it('after a repo move, --fix changes nothing and prints the git command that reconnects the agents', async () => {
+    await gitAt(repo.root).raw(['branch', 'develop']);
+    await spawn('alice', { cwd: repo.root, from: 'develop' });
+    writeFileSync(path.join(worktreePath(repo.root, 'alice'), 'wip.txt'), 'wip\n');
+    expect(readState(repo.root).agents['alice']?.baseBranch).toBe('develop');
+
+    const moved = path.join(path.dirname(repo.root), `moved2-${path.basename(repo.root)}`);
+    const stateBefore = readFileSync(statePath(repo.root), 'utf8');
+    renameSync(repo.root, moved);
+    try {
+      const result = await doctor({ fix: true, cwd: moved });
+
+      // --fix repairs nothing itself: it reports the move and prints the exact
+      // `git worktree repair` command, naming the agent's worktree folder.
+      const check = checkByName(result, 'state-file');
+      expect(check.fixed).toBe(false);
+      expect(result.healthy).toBe(false);
+      expect(check.detail).toContain('git worktree repair');
+      expect(check.detail).toContain('.fleet/worktrees/alice');
+
+      // Nothing on disk changed: the state file and the uncommitted work are intact.
+      expect(readFileSync(statePath(moved), 'utf8')).toBe(stateBefore);
+      expect(existsSync(path.join(moved, '.fleet', 'worktrees', 'alice', 'wip.txt'))).toBe(true);
+
+      // Running exactly that command reconnects the worktree, and the agent then
+      // keeps its own base branch (develop, never re-derived) and its work.
+      const cmd = /git worktree repair ([^\n]+)/.exec(check.detail);
+      if (!cmd) throw new Error('no git worktree repair command printed');
+      await gitAt(moved).raw(['worktree', 'repair', ...(cmd[1] as string).trim().split(/\s+/)]);
+
+      const after = await doctor({ cwd: moved });
+      expect(after.healthy).toBe(true);
+      expect(readState(moved).agents['alice']?.baseBranch).toBe('develop');
+      expect(
+        readFileSync(path.join(moved, '.fleet', 'worktrees', 'alice', 'wip.txt'), 'utf8'),
+      ).toBe('wip\n');
+    } finally {
+      rmSync(moved, { recursive: true, force: true });
+    }
+  });
+
+  it('after a move, a hand-deleted agent folder does not block the repair command for the others', async () => {
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    const moved = path.join(path.dirname(repo.root), `moved3-${path.basename(repo.root)}`);
+    renameSync(repo.root, moved);
+    // Someone deleted bob's worktree folder before running doctor.
+    rmSync(path.join(moved, '.fleet', 'worktrees', 'bob'), { recursive: true, force: true });
+    try {
+      const check = checkByName(await doctor({ fix: true, cwd: moved }), 'state-file');
+      // The missing bob is a stale entry, not a foreign link: alice still gets her
+      // repair command, and the diagnosis is not turned into a mismatch message.
+      expect(check.detail).toContain('git worktree repair');
+      expect(check.detail).toContain('.fleet/worktrees/alice');
+      expect(check.detail).not.toContain('.fleet/worktrees/bob');
+      expect(check.detail).not.toMatch(/does not name a worktree/);
+    } finally {
+      rmSync(moved, { recursive: true, force: true });
+    }
+  });
+
+  it('doctor --fix in a copy of the repository does not rewire the original', async () => {
+    await spawn('alice', { cwd: repo.root });
+    await spawn('bob', { cwd: repo.root });
+    // A copy carries the originals' link files, pointing at the original paths.
+    const copy = path.join(path.dirname(repo.root), `copy-${path.basename(repo.root)}`);
+    cpSync(repo.root, copy, { recursive: true });
+    try {
+      const result = await doctor({ fix: true, cwd: copy });
+      // The copy is diagnosed as a copy: no repair command is printed, and nothing
+      // is rewired, because the worktrees belong to the original.
+      const check = checkByName(result, 'state-file');
+      expect(check.detail).toMatch(/copy of/);
+      expect(check.detail).not.toContain('git worktree repair');
+      // The ORIGINAL's worktrees must still be linked to the ORIGINAL, not the copy.
+      for (const name of ['alice', 'bob']) {
+        const origGit = readFileSync(path.join(worktreePath(repo.root, name), '.git'), 'utf8');
+        expect(origGit).toContain(path.join(repo.root, '.git').split(path.sep).join('/'));
+        expect(origGit).not.toContain(copy.split(path.sep).join('/'));
+      }
+      // And a commit in an original worktree lands on the original's branch.
+      writeFileSync(path.join(worktreePath(repo.root, 'bob'), 'o.txt'), 'orig\n');
+      const g = gitAt(worktreePath(repo.root, 'bob'));
+      await g.raw(['add', 'o.txt']);
+      await g.raw(['commit', '-m', 'chore: in the original']);
+      const origTip = (await gitAt(repo.root).raw(['log', '-1', '--format=%s', 'fleet/bob'])).trim();
+      expect(origTip).toBe('chore: in the original');
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
   });
 
   it('detects a stale state entry and prunes it with --fix, keeping the branch', async () => {
