@@ -42,6 +42,16 @@ const nullableCount = (value: unknown) => value === null || count(value);
 const nullableText = (value: unknown) => value === null || text(value);
 const validName = (value: unknown): value is string =>
   typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(value);
+// A branch or base branch goes into the downloaded plan as a git argument, so
+// hold it to the same rule Fleet uses (isSafeBranchName): reject a name git would
+// read as an option or that carries characters it forbids in a ref.
+const safeBranch = (value: unknown): value is string => {
+  if (typeof value !== "string" || value.length === 0 || value.length > 255) return false;
+  if (value.startsWith("-") || value.startsWith("/") || value.endsWith("/") || value.endsWith(".")) return false;
+  if (value.endsWith(".lock") || value.includes("..") || value.includes("//") || value.includes("@{")) return false;
+  // eslint-disable-next-line no-control-regex
+  return !/[\u0000-\u0020\u007f~^:?*[\\]/.test(value);
+};
 
 /** Accept only the existing fleet list/check JSON contracts. Never evaluate input. */
 export function parseReports(list: unknown, check: unknown): Report {
@@ -58,8 +68,8 @@ export function parseReports(list: unknown, check: unknown): Report {
       !obj(row) ||
       !validName(row.name) ||
       names.has(row.name) ||
-      !text(row.branch) ||
-      !text(row.baseBranch) ||
+      !safeBranch(row.branch) ||
+      !safeBranch(row.baseBranch) ||
       !text(row.worktreePath) ||
       typeof row.worktreeMissing !== "boolean" ||
       !nullableCount(row.ahead) ||

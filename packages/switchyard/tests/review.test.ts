@@ -82,6 +82,19 @@ describe("browser review uses actual fleet evidence", () => {
       parseReports(report.agents, { ...report.check, agentFiles: {} }),
     ).toThrow();
   });
+  it("rejects a branch name git could read as an option or command", () => {
+    const agent = report.agents[0]!;
+    const oneCheck = {
+      ...report.check,
+      agentsChecked: 1,
+      agentFiles: { [agent.name]: 1 },
+      collisions: [],
+    };
+    // The same agent with a safe branch parses, so only the branch is at issue.
+    expect(() => parseReports([agent], oneCheck)).not.toThrow();
+    expect(() => parseReports([{ ...agent, branch: "-x" }], oneCheck)).toThrow(/Export both/);
+    expect(() => parseReports([{ ...agent, baseBranch: "a b" }], oneCheck)).toThrow(/Export both/);
+  });
   it("handles BOM exports, empty fleets and malformed or oversized input honestly", () => {
     expect(parseJSON("\uFEFF[]")).toEqual([]);
     expect(() => parseJSON("invalid")).toThrow(/Could not read/);
