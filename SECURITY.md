@@ -15,7 +15,7 @@ Please do not open a public issue for security problems. Instead, either:
 
 Include the `@switchyardhq/switchyard` version, your OS, a reproduction, and the impact as you
 understand it. This is a solo-maintained project: you'll get an acknowledgment
-within a few days, and confirmed issues ship as a patch release. You'll be
+within a few days, and confirmed issues ship as a new release. You'll be
 credited in the release notes unless you ask not to be.
 
 ## Scope
