@@ -134,7 +134,11 @@ async function undoLocked(repoRoot: string): Promise<UndoResult> {
   if (dirty.length > 0) {
     throw new FleetError(
       `The main worktree has ${plural(dirty.length, 'uncommitted change')}. ` +
-        'Commit or stash them first, then re-run fleet undo.',
+        'Commit them on a new branch (git switch -c <name>) and switch back, then ' +
+        're-run fleet undo — committing them on this branch instead would move HEAD ' +
+        'and make undo refuse. ' +
+        'Do not stash: all worktrees of a repository share one stash list, so a ' +
+        'hook in another worktree can drop your stash entry and lose the work.',
     );
   }
 

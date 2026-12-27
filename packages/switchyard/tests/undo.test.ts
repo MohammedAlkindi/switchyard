@@ -161,10 +161,31 @@ describe('fleet undo', () => {
     await expect(undo({ cwd: repo.root })).rejects.toThrow(/current branch is other/);
   });
 
-  it('refuses with uncommitted tracked changes in the main worktree', async () => {
-    await mergedAgent();
+  it('refuses with uncommitted tracked changes, advising a new branch not a stash, and that advice works', async () => {
+    const { headBefore } = await mergedAgent();
     writeFileSync(path.join(repo.root, 'README.md'), '# modified\n');
-    await expect(undo({ cwd: repo.root })).rejects.toThrow(/uncommitted change/);
+    // Worktrees share one stash list, so advising "stash" can lose the work. And a
+    // plain commit on this branch moves HEAD, after which undo refuses for good — so
+    // the advice must be to commit on a new branch and switch back.
+    let message = '';
+    try {
+      await undo({ cwd: repo.root });
+    } catch (e) {
+      message = e instanceof Error ? e.message : String(e);
+    }
+    expect(message, 'undo should reject when the main worktree is dirty').toMatch(/uncommitted change/);
+    expect(message).toMatch(/new branch/);
+    expect(message).not.toMatch(/stash them/);
+    expect(message).not.toMatch(/Commit them first/);
+
+    // Follow the advice literally: commit on a new branch, switch back, undo.
+    const git = gitAt(repo.root);
+    await git.raw(['switch', '-c', 'wip']);
+    await git.raw(['commit', '-am', 'chore: wip']);
+    await git.raw(['switch', '-']);
+    const result = await undo({ cwd: repo.root });
+    expect(result).toMatchObject({ restoredBranch: true, restoredWorktree: true });
+    expect(await revParseOid(gitAt(repo.root), 'HEAD')).toBe(headBefore);
   });
 
   it('refuses cleanly when there is nothing to undo', async () => {
