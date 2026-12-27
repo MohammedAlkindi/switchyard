@@ -2,7 +2,13 @@ import { existsSync } from 'node:fs';
 import { CONFIG_FILE, readConfig } from '../lib/config.js';
 import { FleetError } from '../lib/errors.js';
 import { dim, fail, ok, plural } from '../lib/format.js';
-import { getMainRepoRoot, gitAt, revParseOid, uncommittedFiles, verifyBranch } from '../lib/git.js';
+import {
+  branchOid,
+  getMainRepoRoot,
+  gitAt,
+  uncommittedFiles,
+  verifyBranch,
+} from '../lib/git.js';
 import { withLock } from '../lib/lock.js';
 import { runShell } from '../lib/proc.js';
 import { getAgent, readState, worktreeAbsPath, writeState } from '../lib/state.js';
@@ -97,7 +103,7 @@ async function validateLocked(
   await assertValidationResultClean(name, abs);
   // Resolve the tip after the run: a validate command that commits (e.g. a
   // formatter with autofix) must be recorded against what it left behind.
-  const commit = await revParseOid(git, record.branch);
+  const commit = await branchOid(git, record.branch);
   if (!commit) {
     throw new FleetError(`Could not resolve the tip of ${record.branch}; nothing was recorded.`);
   }

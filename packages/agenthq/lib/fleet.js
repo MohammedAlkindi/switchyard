@@ -15,21 +15,20 @@ const path = require("path");
 
 // In the repository Fleet is packages/switchyard; in the published package it is the
 // package's own dist, two folders up from lib/.
-const SY_LIST = [
-  path.resolve(__dirname, "..", "..", "switchyard", "dist", "commands", "list.js"),
-  path.resolve(__dirname, "..", "..", "dist", "commands", "list.js"),
-].find((p) => fs.existsSync(p)) || path.resolve(__dirname, "..", "..", "switchyard", "dist", "commands", "list.js");
+const DIST = [
+  path.resolve(__dirname, "..", "..", "switchyard", "dist"),
+  path.resolve(__dirname, "..", "..", "dist"),
+].find((d) => fs.existsSync(path.join(d, "commands", "list.js")));
+const NOT_BUILT = "Fleet not built (npm run build -w @switchyardhq/switchyard)";
 const LISTING_TTL = 60e3;
 
-let listMod;
-function listModule() {
-  if (listMod !== undefined) return listMod;
+// One of Fleet's own modules, such as "commands/list.js", or null when Fleet is not built.
+function fleetModule(file) {
   try {
-    listMod = require(SY_LIST);
+    return DIST ? require(path.join(DIST, file)) : null;
   } catch {
-    listMod = null;
+    return null;
   }
-  return listMod;
 }
 
 const norm = (p) => String(p || "").replace(/\\/g, "/").replace(/\/+$/, "");
@@ -94,9 +93,9 @@ function repoLifecycle(root, now = Date.now(), { refresh: doRefresh = true } = {
 function refresh(root, now) {
   const c = cache.get(root) || {};
   if (c.pending || (c.at && now - c.at < LISTING_TTL)) return;
-  const mod = listModule();
+  const mod = fleetModule("commands/list.js");
   if (!mod || typeof mod.collectListings !== "function") {
-    cache.set(root, { ...c, at: now, error: "Fleet not built (npm run build -w @switchyardhq/switchyard)" });
+    cache.set(root, { ...c, at: now, error: NOT_BUILT });
     return;
   }
   c.pending = true;
@@ -107,4 +106,4 @@ function refresh(root, now) {
     .catch((e) => cache.set(root, { at: Date.now(), listings: c.listings, error: `fleet list failed: ${(e && e.message) || e}`.slice(0, 200) }));
 }
 
-module.exports = { locate, readState, repoLifecycle, _cache: cache };
+module.exports = { NOT_BUILT, fleetModule, locate, readState, repoLifecycle, _cache: cache };

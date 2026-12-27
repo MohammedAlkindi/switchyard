@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { SimpleGit } from 'simple-git';
-import { dim, fail, ok, relativeTime, warn } from '../lib/format.js';
+import { dim, fail, ok, relativeTime, visible, warn } from '../lib/format.js';
 import {
   atLeast,
   currentBranch,
@@ -11,6 +11,7 @@ import {
   getMainRepoRoot,
   gitAt,
   gitVersion,
+  graftFileInUse,
   MERGE_TREE_MIN,
   pruneWorktrees,
   unapprovedGitConfig,
@@ -90,7 +91,8 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
   checks.push(await checkGitVersion());
 
   {
-    const v = await gitVersion(gitAt());
+    const git = gitIfInstalled();
+    const v = git && (await gitVersion(git));
     const capable = v !== null && atLeast(v, MERGE_TREE_MIN);
     checks.push({
       name: 'conflict-prediction',
@@ -130,7 +132,7 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
     const approved = blocking.filter((e) => !unapproved.has(e.key));
     if (pending.length > 0) {
       parts.push(
-        `runs commands and is not approved: ${names(pending)}. Fleet commands stop until you ` +
+        `runs commands or redirects git, and is not approved: ${names(pending)}. Fleet commands stop until you ` +
           'remove what you did not set (`git config --unset <key>`) or approve the values with `fleet trust`',
       );
     }
@@ -145,10 +147,17 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
         `FLEET_GIT_HOOKS=1 and these hook files are not approved: ${hooks.files.map((f) => f.name).join(', ')} in ${hooks.dir}`,
       );
     }
+    const grafts = graftFileInUse(repoRoot);
+    if (grafts !== null) {
+      parts.push(
+        `${grafts} gives commits other parents than the ones they were made with. Fleet commands stop until ` +
+          'you delete it or run `git replace --convert-graft-file`',
+      );
+    }
     checks.push({
       name: 'git-config',
-      ok: pending.length === 0 && hooks === null,
-      detail: parts.length === 0 ? 'no repository config that runs commands' : parts.join('; '),
+      ok: pending.length === 0 && hooks === null && grafts === null,
+      detail: parts.length === 0 ? 'no repository config that runs commands or redirects git' : parts.join('; '),
       fixed: false,
     });
   } catch (err) {
@@ -158,6 +167,18 @@ async function doctorRun(options: DoctorOptions = {}): Promise<DoctorResult> {
       detail: `could not read repository config: ${err instanceof Error ? err.message : String(err)}`,
       fixed: false,
     });
+  }
+
+  // The checks below run git against the repository (undo lookup, `worktree
+  // list`, status). If its config can run commands or redirect git and is not
+  // approved, those commands would execute it — a missing object in a partial
+  // clone, say, makes git fetch it over the unapproved core.sshCommand. Stop
+  // here rather than report a health we could only learn by running that config.
+  const gitConfigCheck = checks.find((c) => c.name === 'git-config');
+  if (gitConfigCheck && !gitConfigCheck.ok) {
+    gitConfigCheck.detail +=
+      '. Other checks were skipped — running them would execute this config';
+    return finish(checks, options.json ?? false);
   }
 
   // --- mutation lock ---------------------------------------------------------
@@ -397,7 +418,12 @@ function finish(checks: DoctorCheck[], json: boolean): DoctorResult {
   }
   for (const c of checks) {
     const mark = c.ok ? ok('ok    ') : c.fixed ? warn('fixed ') : fail('fail  ');
-    console.log(`${mark} ${c.name.padEnd(20)} ${c.detail}`);
+    // A detail can carry text taken from the repository (config keys, agent
+    // names, paths, a git error). Make control and format characters visible so
+    // a crafted name or setting cannot write escape sequences to the terminal,
+    // while keeping a detail's own newlines (the moved-repo repair command).
+    const safeDetail = c.detail.split('\n').map(visible).join('\n');
+    console.log(`${mark} ${c.name.padEnd(20)} ${safeDetail}`);
   }
   console.log('');
   if (healthy) {
@@ -408,9 +434,18 @@ function finish(checks: DoctorCheck[], json: boolean): DoctorResult {
   return { checks, healthy };
 }
 
+/** On Windows `gitAt` looks for git itself and throws when there is none. */
+function gitIfInstalled(): SimpleGit | null {
+  try {
+    return gitAt();
+  } catch {
+    return null;
+  }
+}
+
 async function checkGitVersion(): Promise<DoctorCheck> {
-  const version = await gitAt().version();
-  if (!version.installed) {
+  const version = await gitIfInstalled()?.version();
+  if (!version?.installed) {
     return { name: 'git-version', ok: false, detail: 'git is not installed or not on PATH', fixed: false };
   }
   const okVersion =

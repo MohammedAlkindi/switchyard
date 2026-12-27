@@ -53,11 +53,46 @@ describe('every git call is hardened', () => {
   });
 
   it('a file that spawns git itself passes the hardened environment', () => {
-    for (const file of sourceFiles()) {
-      const text = code(file);
-      if (!/spawn\w*\(\s*'git'/.test(text)) continue;
-      expect(text, rel(file)).toMatch(/hardenedGitEnv\(\)/);
+    const spawnsGit = filesMatching(/spawn\w*\(\s*gitProgram\(\)/);
+    expect(spawnsGit).toEqual(['lib/semantic.ts']);
+    for (const file of spawnsGit) {
+      expect(code(path.join(SRC, file)), file).toMatch(/hardenedGitEnv\(\)/);
     }
+  });
+
+  it('no program is started by its bare name', () => {
+    // Windows looks for it in the folder it is to run in first, and that is
+    // often a repository or an agent's worktree. gitProgram() and runFile()
+    // look on PATH only.
+    expect(filesMatching(/(spawn|exec)\w*\(\s*['"`]/)).toEqual([]);
+  });
+
+  it('git status is only asked for submodule-safely', () => {
+    // A plain `git status` runs again inside every submodule, with that
+    // repository's own config, which the trust check never sees. Only
+    // workTreeStatus (lib/git.ts) calls `.status(`, and it passes
+    // --ignore-submodules=dirty; any status issued through raw(['status', ...])
+    // (the ignored-file guard does) must carry that same flag.
+    expect(filesMatching(/\.status\s*\(/)).toEqual(['lib/git.ts']);
+    for (const file of filesMatching(/\braw\(\[\s*'status'/)) {
+      expect(code(path.join(SRC, file)), file).toMatch(/--ignore-submodules=dirty/);
+    }
+  });
+
+  it('git is given branches by their full names', () => {
+    // A tag of the same name wins over a short branch name. semantic.ts is
+    // left out: fleet check hands it full names.
+    const calls =
+      /\b(?:raw|merge|revparse|revParseOid|aheadBehind|isMergedInto|lastCommitISO|changedFilesVsBase)\(((?:[^()]|\([^()]*\))*)\)/g;
+    const short = sourceFiles()
+      .filter((file) => rel(file) !== 'lib/semantic.ts')
+      .flatMap((file) =>
+        [...code(file).matchAll(calls)]
+          .map((call) => (call[1] ?? '').replace(/branchRef\([^()]*\)/g, ''))
+          .filter((args) => /\.(branch|baseBranch)\b/.test(args))
+          .map((args) => `${rel(file)}: ${args.trim()}`),
+      );
+    expect(short).toEqual([]);
   });
 });
 
@@ -87,7 +122,7 @@ describe('the repository trust check is not skipped', () => {
     const text = code(path.join(SRC, 'commands', 'merge.ts'));
     const recheck = text.indexOf('await assertRepoTrusted(repoRoot)');
     const lastHook = text.lastIndexOf('runShell(');
-    const mergeCall = text.indexOf('git.merge(');
+    const mergeCall = text.indexOf('await mergeBranchTip(');
     expect(recheck).toBeGreaterThan(lastHook);
     expect(mergeCall).toBeGreaterThan(recheck);
   });

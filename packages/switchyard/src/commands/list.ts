@@ -5,10 +5,11 @@ import { dim, fail, ok, plural, relativeTime, table, warn } from '../lib/format.
 import {
   aheadBehind,
   branchExists,
+  branchOid,
+  branchRef,
   getMainRepoRoot,
   gitAt,
   lastCommitISO,
-  revParseOid,
   uncommittedFiles,
 } from '../lib/git.js';
 import { readState, worktreeAbsPath } from '../lib/state.js';
@@ -125,7 +126,7 @@ async function describeAgent(
   let ahead: number | null = null;
   let behind: number | null = null;
   if (branchOk && (await branchExists(git, record.baseBranch))) {
-    ({ ahead, behind } = await aheadBehind(git, record.baseBranch, record.branch));
+    ({ ahead, behind } = await aheadBehind(git, branchRef(record.baseBranch), branchRef(record.branch)));
   }
 
   // A validation record only counts at the exact commit it certified, for the
@@ -135,7 +136,7 @@ async function describeAgent(
   let validatedAt: string | null = null;
   if (record.validation) {
     validatedAt = record.validation.at;
-    const tip = branchOk ? await revParseOid(git, record.branch) : null;
+    const tip = branchOk ? await branchOid(git, record.branch) : null;
     const commandChanged =
       validateCommand !== undefined && record.validation.command !== validateCommand;
     validation =
@@ -147,7 +148,7 @@ async function describeAgent(
   }
 
   let uncommitted = 0;
-  let lastActivity = await lastCommitISO(git, record.branch);
+  let lastActivity = branchOk ? await lastCommitISO(git, branchRef(record.branch)) : null;
   if (!worktreeMissing) {
     const files = await uncommittedFiles(abs);
     uncommitted = files.length;

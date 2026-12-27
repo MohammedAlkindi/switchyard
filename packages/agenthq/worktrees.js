@@ -1,10 +1,11 @@
 "use strict";
 
+require("./lib/path-only");
 const fs = require("fs");
 const path = require("path");
 const cp = require("child_process");
 const os = require("os");
-
+const { NOT_BUILT, fleetModule } = require("./lib/fleet");
 
 const HOME = os.homedir();
 // AGENT_HQ_WORKTREES points the whole module at another folder, so tests never touch the real ~/worktrees.
@@ -21,14 +22,22 @@ function short(p) {
   return s.toLowerCase().startsWith(hn) ? "~" + s.slice(hn.length) : s;
 }
 
-// Read-only git calls against a session's folder. Repository config cannot make them run
-// other programs: no fsmonitor, and diffs skip external diff drivers and textconv filters.
-function gitExec(args, cwd, timeout = 30000) {
-  const safe = args[0] === "diff" ? ["diff", "--no-ext-diff", "--no-textconv", ...args.slice(1)] : args;
+// What each command needs so that neither the repository nor one nested in it can start a program:
+// no index write, which would run a hook, no diff drivers, and no look inside submodules.
+const OPTIONS = {
+  status: ["--ignore-submodules=dirty"],
+  diff: ["--ignore-submodules=dirty", "--no-ext-diff", "--no-textconv"],
+};
+
+// Read-only git calls against a session's folder, with the settings Fleet gives its own. Content
+// filters cannot be switched off this way: ask whyNotRead() before `status` and `diff`.
+function gitExec([command, ...rest], cwd, timeout = 30000) {
+  const fleetGit = fleetModule("lib/git.js");
+  const config = fleetGit ? fleetGit.hardenedGitConfig() : ["core.fsmonitor=false"];
   return new Promise((resolve) => {
     cp.execFile(
       "git",
-      ["-c", "core.fsmonitor=false", ...safe],
+      ["--no-optional-locks", ...config.flatMap((c) => ["-c", c]), command, ...(OPTIONS[command] || []), ...rest],
       { cwd: cwd || HOME, windowsHide: true, timeout, maxBuffer: 16 * 1024 * 1024 },
       (err, stdout, stderr) => {
         resolve({
@@ -42,14 +51,41 @@ function gitExec(args, cwd, timeout = 30000) {
   });
 }
 
+async function gitFolder(dir) {
+  const res = await gitExec(["rev-parse", "--absolute-git-dir"], dir);
+  return res.ok ? res.out.trim() : null;
+}
+
 async function findRepoRoot(targetPath) {
   const res = await gitExec(["rev-parse", "--show-toplevel"], targetPath);
   return res.ok ? res.out.trim() : null;
 }
 
+// "HEAD" when no branch is checked out.
 async function getBranchName(targetPath) {
-  const res = await gitExec(["rev-parse", "--abbrev-ref", "HEAD"], targetPath);
-  return res.ok ? res.out.trim() : "";
+  const res = await gitExec(["symbolic-ref", "--quiet", "HEAD"], targetPath);
+  if (res.ok) return res.out.trim().replace(/^refs\/heads\//, "");
+  return res.code === 1 ? "HEAD" : "";
+}
+
+// Why git must not read the files of the repository at `dir`, or null when it may. `git status` and
+// `git diff` run the content filters a repository's config names, and whatever works in a session's
+// folder can write that config. Fleet refuses such a repository until `fleet trust`; so does this.
+async function whyNotRead(dir) {
+  const git = fleetModule("lib/git.js");
+  const state = fleetModule("lib/state.js");
+  if (!git || !state) return `This repository's git config cannot be checked: ${NOT_BUILT}.`;
+  try {
+    const root = await git.getMainRepoRoot(dir);
+    const top = await findRepoRoot(dir);
+    // With core.worktree set, git can name one folder here and read another repository's config.
+    const here = await gitFolder(dir), there = await gitFolder(top || root);
+    if (!here || !there || path.relative(fs.realpathSync.native(here), fs.realpathSync.native(there)) !== "") return dir + " uses other git data than " + (top || root);
+    // The config just checked is the one git reads here only if this is that repository's own worktree.
+    return !top || path.relative(root, top) === "" ? null : state.linkedWorktreeProblem(root, path.resolve(top));
+  } catch (e) {
+    return (e && e.message) || String(e);
+  }
 }
 
 // ---------------------------------------------------------------- safety helpers
@@ -79,6 +115,7 @@ async function listWorktrees(repoFilter) {
       let branch = "";
       let repoRoot = "";
       let modified = 0;
+      let problem = null;
       let age = 0;
 
       try {
@@ -101,7 +138,9 @@ async function listWorktrees(repoFilter) {
         const bRes = await getBranchName(fullPath);
         branch = bRes || "";
 
-        const sRes = await gitExec(["status", "--porcelain"], fullPath, 5000);
+        problem = await whyNotRead(fullPath);
+        const sRes = problem ? { ok: false } : await gitExec(["status", "--porcelain"], fullPath, 5000);
+        if (problem) modified = null;
         if (sRes.ok && sRes.out.trim()) {
           modified = sRes.out.trim().split("\n").filter(Boolean).length;
         }
@@ -120,6 +159,7 @@ async function listWorktrees(repoFilter) {
         displayRepo: repoRoot ? short(repoRoot) : "",
         branch,
         modified,
+        problem,
         age,
       });
     }
@@ -173,6 +213,11 @@ async function getDiffForSession(session, allStates) {
     };
   }
 
+  const problem = await whyNotRead(workDir);
+  if (problem) {
+    return { ok: true, sid: session.id, repo: short(validRoot), worktree: short(workDir), diff: "", files: [], msg: problem };
+  }
+
   const branch = await getBranchName(workDir);
 
   // Status for untracked / modified files
@@ -194,7 +239,7 @@ async function getDiffForSession(session, allStates) {
 
   // If working tree is clean but session is on an agent branch, diff against main
   if (!diffText.trim() && branch && branch !== "main" && branch !== "master" && branch !== "HEAD") {
-    const branchDiff = await gitExec(["diff", "main...HEAD"], workDir);
+    const branchDiff = await gitExec(["diff", "refs/heads/main...HEAD"], workDir);
     if (branchDiff.ok && branchDiff.out.trim()) {
       diffText = branchDiff.out;
     }

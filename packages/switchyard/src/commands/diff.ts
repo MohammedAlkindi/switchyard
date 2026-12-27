@@ -1,6 +1,13 @@
 import { FleetError } from '../lib/errors.js';
 import { dim } from '../lib/format.js';
-import { branchExists, defaultBaseBranch, getMainRepoRoot, gitAt, verifyBranch } from '../lib/git.js';
+import {
+  branchExists,
+  branchRef,
+  defaultBaseBranch,
+  getMainRepoRoot,
+  gitAt,
+  verifyBranch,
+} from '../lib/git.js';
 import { readState } from '../lib/state.js';
 
 export interface DiffOptions {
@@ -43,7 +50,7 @@ export async function diff(name: string, options: DiffOptions = {}): Promise<Dif
 
   const args = ['diff'];
   if (process.stdout.isTTY) args.push('--color=always');
-  args.push(`${base}...${branch}`);
+  args.push(`${branchRef(base)}...${branchRef(branch)}`);
   const patch = await git.raw(args);
 
   if (patch.trim().length === 0) {

@@ -9,12 +9,84 @@ this package.
 
 ## [Unreleased]
 
+Security hardening against a malicious coding agent or an untrusted repository,
+with data-loss fixes.
+
+To upgrade, run `npm install -g @switchyardhq/switchyard@latest`. A `^0.7.0`
+dependency does not move to 0.8.0 on its own.
+
+### Changed
+
+- Fleet now asks you to approve more git settings before it runs, for example
+  `core.worktree` pointing outside the repository, HTTP proxy and TLS settings,
+  and `remote.<name>.proxy`. A repository that sets one stops with an
+  unapproved-config message until you run `fleet trust` there.
+- Uncommitted edits inside a submodule no longer count as changes in an agent's
+  worktree, so they do not show in `fleet list` or `fleet status`, and do not
+  block `fleet validate` or `fleet merge`. A submodule checked out at a commit
+  other than the recorded one still shows. `fleet remove` names a worktree's
+  filled submodules and refuses unless `--force`, since it does not look inside
+  them.
+- Fleet now overrides your git settings for updating or pushing submodules, for
+  push options and for pushing tags with a branch: `fleet pr` sends only the
+  branch, and submodules are not updated for you. Do those with git.
+- While a repository has an unapproved git setting or a graft file, `fleet
+  doctor` reports it and skips its other checks and repairs until you settle it:
+  run `fleet trust` for a git setting, or delete the graft file (or run `git
+  replace --convert-graft-file`) for grafts.
+
 ### Added
 
 - `fleet check` says to sync first when an agent in a conflict is behind its base
-  branch. Each pair is merged from the commit where the two branches split, so a
-  conflict with the base's newer commits showed up as a conflict with an agent that
-  started later, and named that agent. `check --json` lists these agents in `syncFirst`.
+  branch. A conflict with the base's newer commits can still be reported against
+  a later-started agent, and Fleet now says which agent to sync first. `check
+  --json` lists them in `syncFirst`.
+
+### Security
+
+Hardening against a malicious coding agent or an untrusted repository. Upgrading
+is recommended if you run agents you do not fully trust, or work in cloned
+repositories.
+- `fleet pr` now names the branch it pushes to. Before, a git setting in the
+  repository, which an agent can change, could send the agent's commits to
+  another branch, such as `main`, and overwrite it.
+- `fleet trust` shows each command in full. It hid text that looked like a
+  password in an address, so part of a command could stay hidden. `fleet doctor`
+  writes out control characters it finds in a repository's settings.
+- On Windows, Fleet and AgentHQ now take `git` and `gh` from PATH, not from the
+  repository or worktree they work in. `npx`, `fleet exec` and your hook commands
+  are not covered.
+- Fleet names each agent's branch in full (`refs/heads/...`) and merges the
+  commit that passed its checks, so a same-named tag cannot redirect a merge, a
+  clean or a validate. A commit the agent makes while `validate` runs counts as
+  checked.
+- Fleet ignores replace refs and refuses to run while a graft file has entries.
+- Fleet keeps `git status` and `git diff` out of nested repositories in an
+  agent's worktree. A merge that combines two submodule commits is not covered.
+- AgentHQ's diff view now applies Fleet's configuration check: unapproved
+  settings are listed instead of the diff until you run `fleet trust`.
+
+### Fixed
+
+- `fleet doctor --fix` no longer deletes an agent's worktree, and its uncommitted
+  work, after the repository folder is moved or renamed. It changes nothing in
+  that case. `fleet doctor` reports the move and prints the exact
+  `git worktree repair` command that reconnects the worktrees or, in a copy, says
+  that they belong to the original. A state file that is itself corrupt is still
+  backed up and rebuilt from `git worktree list`.
+- `fleet undo` no longer suggests `git stash`, which all worktrees of a
+  repository share. When the main worktree has uncommitted changes it tells you
+  to commit them on a new branch and switch back, then re-run it. Committing on
+  the branch itself would move HEAD and make undo refuse.
+- `fleet remove`, `fleet merge` and `fleet clean` no longer delete a worktree
+  that still holds git-ignored files found nowhere else, such as a local `.env`
+  or a results or model-output folder. `fleet remove --force` deletes them
+  anyway, and `fleet merge` and `fleet clean` keep the worktree and its branch.
+  Common dependency and cache folders (`node_modules`, `.venv`, `__pycache__`,
+  and the like), build folders beside a package manifest, OS and tool droppings
+  (`.DS_Store`, `*.tsbuildinfo`) and a copyOnSpawn file or folder still identical
+  to its source are exempt. Other ignored files, including some tool caches and
+  logs, still stop a removal.
 
 ## [0.7.0] - 2026-12-20
 

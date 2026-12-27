@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { SimpleGit } from 'simple-git';
 import type * as TS from 'typescript';
 import { FleetError } from './errors.js';
-import { hardenedGitEnv } from './git.js';
+import { gitProgram, hardenedGitEnv } from './git.js';
 import { parsePythonSource } from './pysymbols.js';
 
 export interface Param {
@@ -599,7 +599,7 @@ export function readBlobs(cwd: string, specs: string[]): Promise<(string | null)
       resolve([]);
       return;
     }
-    const child = spawnProcess('git', ['cat-file', '--batch'], {
+    const child = spawnProcess(gitProgram(), ['cat-file', '--batch'], {
       cwd,
       stdio: ['pipe', 'pipe', 'ignore'],
       // Same hardened config as every other git call fleet makes.

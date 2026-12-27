@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { bold, dim, ok, warn } from '../lib/format.js';
 import {
   aheadBehind,
+  branchRef,
   getMainRepoRoot,
   gitAt,
   uncommittedFiles,
@@ -47,9 +48,11 @@ export async function collectStatus(
   await verifyBranch(git, record.branch, 'Agent');
   await verifyBranch(git, record.baseBranch, 'Base');
 
-  const { ahead, behind } = await aheadBehind(git, record.baseBranch, record.branch);
+  const base = branchRef(record.baseBranch);
+  const branch = branchRef(record.branch);
+  const { ahead, behind } = await aheadBehind(git, base, branch);
   const diffStat = (
-    await git.raw(['diff', '--stat', `${record.baseBranch}...${record.branch}`])
+    await git.raw(['diff', '--stat', `${base}...${branch}`])
   ).trimEnd();
   const uncommitted = worktreeMissing ? [] : await uncommittedFiles(abs);
 

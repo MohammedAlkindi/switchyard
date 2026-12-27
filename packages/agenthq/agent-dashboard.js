@@ -46,6 +46,7 @@
 // such states are labelled "inferred". Only a runtime-confirmed wait is shown as needing you.
 // Bound to 127.0.0.1 with a Host check, because the page shows transcript text.
 
+require("./lib/path-only");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");

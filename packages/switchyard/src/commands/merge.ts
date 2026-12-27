@@ -6,17 +6,20 @@ import { FleetError } from '../lib/errors.js';
 import { dim, ok, plural, warn } from '../lib/format.js';
 import {
   assertRepoTrusted,
+  branchOid,
   currentBranch,
   deleteBranch,
   deleteRef,
   getMainRepoRoot,
   gitAt,
+  mergeBranchTip,
   pruneWorktrees,
   removeWorktree,
   revParseOid,
   uncommittedFiles,
   updateRef,
   verifyBranch,
+  workTreeStatus,
 } from '../lib/git.js';
 import { offAgentBranch, readWorktreeHead, removeEmptyLeftover, worktreeOnDisk } from '../lib/head.js';
 import { mergedCommits, mergeProgress, recordMatchesMerge } from '../lib/interrupted.js';
@@ -92,7 +95,7 @@ async function mergeLocked(
   const moved = offAgentBranch(
     await readWorktreeHead(agentDir),
     record.branch,
-    await revParseOid(git, record.branch),
+    await branchOid(git, record.branch),
     agentDir,
   );
   if (moved) {
@@ -121,7 +124,7 @@ async function mergeLocked(
   if (previous && progress?.kind === 'merged') {
     const same =
       previous.agent.name === name &&
-      previous.branchTip === (await revParseOid(git, record.branch));
+      previous.branchTip === (await branchOid(git, record.branch));
     if (!same) {
       throw new FleetError(
         `The merge of ${previous.agent.branch} into ${previous.into} was interrupted and is not settled. ` +
@@ -132,7 +135,7 @@ async function mergeLocked(
     }
   }
 
-  const mainStatus = await git.status();
+  const mainStatus = await workTreeStatus(git);
   if (mainStatus.conflicted.length > 0) {
     throw new FleetError(
       `The main worktree already has an unresolved merge (${plural(
@@ -175,7 +178,7 @@ async function mergeLocked(
 
   // The commit the gates below judge. Anything committed after this, other than
   // by the validate command itself, has passed no gate.
-  let gatedTip = await revParseOid(git, record.branch);
+  let gatedTip = await branchOid(git, record.branch);
 
   // Validation gate: with a `validate` command configured, the agent's tip
   // must pass it here, now. A pass recorded in .fleet/state.json is never
@@ -185,7 +188,7 @@ async function mergeLocked(
   // fails first.
   if (config.validate) {
     const hookDir = worktreeAbsPath(repoRoot, record);
-    const tip = await revParseOid(git, record.branch);
+    const tip = await branchOid(git, record.branch);
     if (!tip) {
       throw new FleetError(`Could not resolve the tip of ${record.branch}; refusing to merge.`);
     }
@@ -206,7 +209,7 @@ async function mergeLocked(
     const exitCode = await runShell(config.validate, hookDir);
     await assertValidationResultClean(name, hookDir);
     // Re-resolve in case the command itself committed (e.g. an autofixer).
-    const certified = (await revParseOid(git, record.branch)) ?? tip;
+    const certified = (await branchOid(git, record.branch)) ?? tip;
     gatedTip = certified;
     record.validation = {
       commit: certified,
@@ -241,7 +244,7 @@ async function mergeLocked(
     }
   }
 
-  const branchTip = await revParseOid(git, record.branch);
+  const branchTip = await branchOid(git, record.branch);
   const head = await revParseOid(git, 'HEAD');
   // Re-running a merge that already landed (killed before cleanup, or kept with
   // --no-clean): the undo point is still where the branch stood before it.
@@ -298,9 +301,9 @@ async function mergeLocked(
   };
 
   try {
-    await git.merge([record.branch]);
+    await mergeBranchTip(repoRoot, record.branch, branchTip);
   } catch (err) {
-    const status = await git.status();
+    const status = await workTreeStatus(git);
     if (status.conflicted.length > 0) {
       // Never leave the repo mid-merge: abort before reporting.
       await git.raw(['merge', '--abort']);

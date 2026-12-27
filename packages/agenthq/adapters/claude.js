@@ -1,5 +1,6 @@
 "use strict";
 
+require("../lib/path-only");
 const fs = require("fs");
 const path = require("path");
 const cp = require("child_process");

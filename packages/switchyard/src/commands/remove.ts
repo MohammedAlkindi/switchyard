@@ -3,6 +3,7 @@ import { FleetError } from '../lib/errors.js';
 import { dim, ok, plural } from '../lib/format.js';
 import {
   branchExists,
+  branchRef,
   deleteBranch,
   getMainRepoRoot,
   gitAt,
@@ -67,7 +68,8 @@ async function removeLocked(
   const branchStillExists = await branchExists(git, record.branch);
   if (options.deleteBranch && branchStillExists && !force) {
     const baseExists = await branchExists(git, record.baseBranch);
-    const merged = baseExists && (await isMergedInto(git, record.branch, record.baseBranch));
+    const merged =
+      baseExists && (await isMergedInto(git, branchRef(record.branch), branchRef(record.baseBranch)));
     if (!merged) {
       throw new FleetError(
         `Branch "${record.branch}" is not fully merged into ${record.baseBranch}.\n` +

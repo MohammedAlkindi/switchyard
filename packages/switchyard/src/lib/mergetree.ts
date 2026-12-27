@@ -23,7 +23,16 @@ export async function predictMergeConflicts(
   branchA: string,
   branchB: string,
 ): Promise<MergePrediction> {
-  const out = await git.raw(['merge-tree', '--write-tree', '--name-only', '-z', branchA, branchB]);
+  // merge-tree reads core.useReplaceRefs (see `hardenedGitConfig`) only from Git 2.41 on.
+  const out = await git.raw([
+    '--no-replace-objects',
+    'merge-tree',
+    '--write-tree',
+    '--name-only',
+    '-z',
+    branchA,
+    branchB,
+  ]);
   const records = out.split('\0');
   const conflictedFiles: string[] = [];
   for (const record of records.slice(1)) {

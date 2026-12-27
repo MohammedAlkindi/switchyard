@@ -220,6 +220,25 @@ describe('mutation lock check', () => {
   });
 });
 
+describe('git version check', () => {
+  it('says so when git is not on PATH, instead of failing', async () => {
+    const empty = path.join(repo.root, 'no-programs');
+    mkdirSync(empty);
+    vi.stubEnv('PATH', empty);
+    try {
+      const result = await doctor({ json: true, cwd: repo.root });
+
+      expect(checkByName(result, 'git-version')).toMatchObject({
+        ok: false,
+        detail: 'git is not installed or not on PATH',
+      });
+      expect(result.healthy).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
 describe('conflict prediction capability', () => {
   it('reports conflict-prediction capability as information', async () => {
     const result = await doctor({ cwd: repo.root });

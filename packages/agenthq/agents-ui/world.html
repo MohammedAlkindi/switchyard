@@ -691,7 +691,7 @@ header{flex-wrap:wrap;row-gap:8px}
 .diff-num{width:44px;padding:2px 8px;text-align:right;color:var(--muted);user-select:none;font-size:11px;vertical-align:top;border-right:1px solid var(--grid)}
 .diff-sign{width:20px;text-align:center;user-select:none;font-weight:700}
 .diff-code{padding:2px 10px;white-space:pre-wrap;word-break:break-all}
-.diff-empty{padding:30px;text-align:center;color:var(--muted)}
+.diff-empty{padding:30px;text-align:center;color:var(--muted);white-space:pre-line}
 .diff-split-pane{display:grid;grid-template-columns:1fr 1fr;width:100%}
 .diff-split-col{overflow:hidden;border-right:1px solid var(--grid)}
 .diff-split-col:last-child{border-right:none}
@@ -1674,7 +1674,7 @@ async function openDiffModal(sid, filePath) {
     try { data = JSON.parse(text); } catch { data = { diff: text }; }
     const diffRaw = data.diff || (typeof data === "string" ? data : "");
     if (!diffRaw.trim()) {
-      put(body, h("div", { class: "diff-empty", text: "No uncommitted git changes found for this session." }));
+      put(body, h("div", { class: "diff-empty", text: data.msg || "No uncommitted git changes found for this session." }));
       return;
     }
     currentDiffData = parseUnifiedDiff(diffRaw);

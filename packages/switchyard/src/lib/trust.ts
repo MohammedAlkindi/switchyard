@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { CONFIG_FILE } from './config.js';
 import type { FleetConfig } from './config.js';
 import { FleetError } from './errors.js';
-import { dim } from './format.js';
+import { dim, visible } from './format.js';
 import { readTrustEntry, updateTrustEntry } from './truststore.js';
 
 export { trustFilePath } from './truststore.js';
@@ -97,7 +97,7 @@ export function assertHooksTrusted(repoRoot: string, config: FleetConfig, about:
   }
   if (approval !== 'unapproved') return;
   const lines = configuredHooks(config)
-    .map((h) => `  ${h.name}: ${h.command}`)
+    .map((h) => `  ${h.name}: ${visible(h.command)}`)
     .join('\n');
   throw new FleetError(
     `Refusing to run the ${about} command from ${CONFIG_FILE}: these commands are not approved for this repository.\n` +

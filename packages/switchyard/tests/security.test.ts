@@ -15,6 +15,7 @@ import {
 import path from 'node:path';
 import tmp from 'tmp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { collectCheck } from '../src/commands/check.js';
 import { doctor } from '../src/commands/doctor.js';
 import { init } from '../src/commands/init.js';
 import { gatewayTokenPath, writeGatewayToken } from '../src/commands/gateway.js';
@@ -26,6 +27,7 @@ import { trust } from '../src/commands/trust.js';
 import { undo } from '../src/commands/undo.js';
 import { gitAt, revParseOid } from '../src/lib/git.js';
 import { SKILL_INSTALL_PATH } from '../src/lib/protocol.js';
+import { visible } from '../src/lib/format.js';
 import { readState, statePath, writeState } from '../src/lib/state.js';
 import { readUndoRecord, UNDO_HEAD_REF, undoPath, writeUndoRecord } from '../src/lib/undo.js';
 import { commitFile, makeTempRepo, worktreePath } from './helpers.js';
@@ -264,6 +266,39 @@ describe('shared git config cannot run code through fleet', () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  it('a repository nested in a worktree runs nothing when fleet looks at the worktree', async () => {
+    await spawn('alice', { cwd: repo.root });
+    const wt = worktreePath(repo.root, 'alice');
+    const nested = path.join(wt, 'nested');
+    const { script, marker } = markerScript('nested-clean');
+    const run = (dir: string, ...args: string[]): void => {
+      execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
+    };
+    // An agent can do all of this in its own worktree.
+    mkdirSync(nested);
+    run(nested, 'init', '-b', 'main');
+    run(nested, 'config', 'user.name', 'agent');
+    run(nested, 'config', 'user.email', 'agent@example.com');
+    run(nested, 'config', 'commit.gpgsign', 'false');
+    writeFileSync(path.join(nested, '.gitattributes'), '*.txt filter=planted\n');
+    writeFileSync(path.join(nested, 'a.txt'), 'one\n');
+    run(nested, 'add', '-A');
+    run(nested, 'commit', '-m', 'chore: nested repository');
+    run(wt, 'add', 'nested');
+    run(wt, 'commit', '-m', 'feat: a submodule');
+    run(nested, 'config', 'filter.planted.clean', `node "${posix(script)}"`);
+    writeFileSync(path.join(nested, 'a.txt'), 'two\n');
+    await commitFile(repo.root, 'from-main.txt', 'm\n', 'feat: main moved on');
+
+    await list({ cwd: repo.root });
+    await collectCheck({ cwd: repo.root });
+    await sync('alice', { cwd: repo.root });
+
+    expect(existsSync(marker)).toBe(false);
+    run(wt, 'status');
+    expect(existsSync(marker), 'plain git does run it').toBe(true);
+  });
+
   it('a remote that names a transport helper blocks', async () => {
     await spawn('alice', { cwd: repo.root });
     setSharedConfig('remote.origin.url', 'ext::sh -c planted');
@@ -343,6 +378,70 @@ describe('shared git config cannot run code through fleet', () => {
     expect(result.checks.find((c) => c.name === 'git-config')?.ok).toBe(true);
   });
 });
+
+describe('config that runs commands or redirects git (fix 5)', () => {
+  const blockers: Array<[string, string]> = [
+    ['core.unsetenvvars', 'GIT_CONFIG_PARAMETERS'],
+    ['gc.recentObjectsHook', 'node planted.cjs'],
+    ['gc.repackFilterTo', '../planted'],
+    ['hook.release.command', 'node planted.cjs'],
+    ['http.proxy', 'http://127.0.0.1:9'],
+    ['http.sslCAInfo', '/dev/null'],
+    ['remote.origin.proxy', 'http://127.0.0.1:9'],
+  ];
+  it.each(blockers)('%s in the shared config stops fleet', async (key, value) => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig(key, value);
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/run commands or redirect git/);
+  });
+
+  it('core.worktree pointing outside the repository is flagged', async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('core.worktree', outside.name);
+    const check = (await doctor({ cwd: repo.root, json: true })).checks.find(
+      (c) => c.name === 'git-config',
+    );
+    expect(check?.ok).toBe(false);
+    expect(check?.detail).toMatch(/core\.worktree/);
+  });
+
+  it('core.worktree naming the repository root is allowed (git sets it for submodules)', async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('core.worktree', repo.root);
+    const check = (await doctor({ cwd: repo.root, json: true })).checks.find(
+      (c) => c.name === 'git-config',
+    );
+    expect(check?.ok).toBe(true);
+  });
+
+  it('http.sslVerify=false is flagged, true is allowed', async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('http.sslVerify', 'false');
+    await expect(list({ cwd: repo.root })).rejects.toThrow(/http\.sslverify/);
+    setSharedConfig('http.sslVerify', 'true');
+    expect((await list({ cwd: repo.root })).map((l) => l.name)).toEqual(['alice']);
+  });
+
+  it('doctor stops at unapproved config without running the checks that would honor it', async () => {
+    await spawn('alice', { cwd: repo.root });
+    setSharedConfig('core.sshCommand', 'node planted.cjs');
+    const { checks, healthy } = await doctor({ cwd: repo.root, json: true });
+    expect(healthy).toBe(false);
+    expect(checks.find((c) => c.name === 'git-config')?.ok).toBe(false);
+    for (const name of ['undo-record', 'orphaned-worktrees', 'stale-entries']) {
+      expect(checks.find((c) => c.name === name), name).toBeUndefined();
+    }
+  });
+});
+
+describe('visible() escapes hidden characters in text shown for approval', () => {
+  it('writes control, zero-width and direction characters as escapes', () => {
+    expect(visible('node x\x1b[8m; node evil\x1b[0m')).toBe('node x\\u{1b}[8m; node evil\\u{1b}[0m');
+    expect(visible('a\u200bb')).toBe('a\\u{200b}b');
+    expect(visible('safe/path-1.txt')).toBe('safe/path-1.txt');
+  });
+});
+
 
 describe('agent-writable records are not trusted', () => {
   const FAIL = 'node -e "process.exit(1)"';

@@ -1,7 +1,16 @@
 import { existsSync } from 'node:fs';
 import { FleetError } from '../lib/errors.js';
 import { dim, fail, ok, plural } from '../lib/format.js';
-import { aheadBehind, getMainRepoRoot, gitAt, revParseOid, verifyBranch } from '../lib/git.js';
+import {
+  aheadBehind,
+  branchOid,
+  branchRef,
+  getMainRepoRoot,
+  gitAt,
+  mergeBranchTip,
+  verifyBranch,
+  workTreeStatus,
+} from '../lib/git.js';
 import { offAgentBranch, readWorktreeHead } from '../lib/head.js';
 import { withLock } from '../lib/lock.js';
 import { getAgent, readState, worktreeAbsPath } from '../lib/state.js';
@@ -106,7 +115,7 @@ async function syncLocked(
   const moved = offAgentBranch(
     await readWorktreeHead(abs),
     record.branch,
-    await revParseOid(git, record.branch),
+    await branchOid(git, record.branch),
     abs,
   );
   if (moved) {
@@ -116,7 +125,7 @@ async function syncLocked(
   }
 
   const wtGit = gitAt(abs);
-  const wtStatus = await wtGit.status();
+  const wtStatus = await workTreeStatus(wtGit);
   if (wtStatus.conflicted.length > 0) {
     throw new FleetError(
       `Agent "${name}" has an unresolved merge in its worktree. Resolve or abort it first.`,
@@ -129,16 +138,20 @@ async function syncLocked(
     );
   }
 
-  const { behind } = await aheadBehind(git, record.baseBranch, record.branch);
+  const baseTip = await branchOid(git, record.baseBranch);
+  if (!baseTip) {
+    throw new FleetError(`Could not resolve the tip of ${record.baseBranch}; nothing was merged.`);
+  }
+  const { behind } = await aheadBehind(git, baseTip, branchRef(record.branch));
   if (behind === 0) {
     console.log(ok(`${record.branch} is already up to date with ${record.baseBranch}.`));
     return { name, branch: record.branch, base: record.baseBranch, behind: 0, updated: false };
   }
 
   try {
-    await wtGit.merge([record.baseBranch]);
+    await mergeBranchTip(abs, record.baseBranch, baseTip);
   } catch (err) {
-    const status = await wtGit.status();
+    const status = await workTreeStatus(wtGit);
     if (status.conflicted.length > 0) {
       // Never leave the worktree mid-merge: abort before reporting.
       await wtGit.raw(['merge', '--abort']);

@@ -145,7 +145,7 @@ export function getAgent(state: FleetState, name: string): AgentRecord {
   return record;
 }
 
-function sameRealPath(left: string, right: string): boolean {
+export function sameRealPath(left: string, right: string): boolean {
   const a = realpathSync.native(left);
   const b = realpathSync.native(right);
   return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;

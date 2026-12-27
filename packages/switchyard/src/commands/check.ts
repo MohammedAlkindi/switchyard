@@ -4,10 +4,12 @@ import { dim, fail, ok, plural, table, warn } from '../lib/format.js';
 import {
   aheadBehind,
   branchExists,
+  branchOid,
+  branchRef,
   changedFilesVsBase,
   getMainRepoRoot,
   gitAt,
-  revParseOid,
+  OUTSIDE_SUBMODULES,
   supportsMergeTree,
   uncommittedFiles,
 } from '../lib/git.js';
@@ -134,8 +136,8 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
     const ref = await agentRef(git, record, abs);
     if (ref) {
       refByAgent.set(record.name, ref);
-      let base = record.baseBranch;
-      if (!(await branchExists(git, base))) {
+      let base = branchRef(record.baseBranch);
+      if (!(await branchExists(git, record.baseBranch))) {
         baseMissing.add(record.name);
         base = 'HEAD';
       }
@@ -245,7 +247,7 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
     for (const record of agents) {
       const ref = refByAgent.get(record.name);
       if (!named.has(record.name) || !ref || baseMissing.has(record.name)) continue;
-      const { behind } = await aheadBehind(git, record.baseBranch, ref);
+      const { behind } = await aheadBehind(git, branchRef(record.baseBranch), ref);
       if (behind > 0) syncFirst.push({ agent: record.name, base: record.baseBranch, behind });
     }
   }
@@ -298,7 +300,13 @@ export async function collectCheck(options: CheckOptions = {}): Promise<CheckRes
         const a = agents[i];
         const b = agents[j];
         if (!a || !b || unsimulatable.has(a.name) || unsimulatable.has(b.name)) continue;
-        const res = await predictSemanticConflicts(git, a, b, PRECISE_SEMANTIC, { cwd: repoRoot });
+        const res = await predictSemanticConflicts(
+          git,
+          { name: a.name, branch: branchRef(a.branch) },
+          { name: b.name, branch: branchRef(b.branch) },
+          PRECISE_SEMANTIC,
+          { cwd: repoRoot },
+        );
         if (res.hasHazards) {
           semanticHazards.push(...res.hazards);
         }
@@ -469,13 +477,13 @@ async function collectAgentRanges(
     return new Map([...files].map((f) => [f, 'whole' as const]));
   }
 
-  const mergeBase = (await git.raw(['merge-base', record.baseBranch, ref])).trim();
+  const mergeBase = (await git.raw(['merge-base', branchRef(record.baseBranch), ref])).trim();
   // Pin the a/ b/ prefixes the parser expects: diff.mnemonicPrefix or
   // diff.noprefix in the user's config would otherwise change them.
   // core.quotePath=false keeps non-ASCII names in the headers as written.
   const diffArgs = ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/'];
   const diffText = worktreeExists
-    ? await gitAt(abs).raw([...diffArgs, mergeBase])
+    ? await gitAt(abs).raw([...diffArgs, OUTSIDE_SUBMODULES, mergeBase])
     : await git.raw([...diffArgs, mergeBase, ref]);
   const ranges = parseUnifiedDiff(diffText);
 
@@ -496,13 +504,13 @@ async function collectAgentRanges(
  * would hide it. Null when neither resolves.
  */
 async function agentRef(git: SimpleGit, record: AgentRecord, abs: string): Promise<string | null> {
-  const tip = await revParseOid(git, record.branch);
+  const tip = await branchOid(git, record.branch);
   const head = await readWorktreeHead(abs);
   if (head && head.branch !== record.branch) {
     const moved = head.branch !== null || head.unreachable > 0 || !tip;
     if (moved) return head.oid;
   }
-  return tip ? record.branch : null;
+  return tip ? branchRef(record.branch) : null;
 }
 
 /** True when git treats this checkout's filesystem as case-insensitive (Windows, default macOS). */

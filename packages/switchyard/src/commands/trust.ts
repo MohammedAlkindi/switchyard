@@ -1,5 +1,5 @@
 import { CONFIG_FILE, readConfig } from '../lib/config.js';
-import { dim, ok } from '../lib/format.js';
+import { dim, ok, visible } from '../lib/format.js';
 import {
   describeConfigEntry,
   executionConfig,
@@ -23,7 +23,7 @@ export interface TrustOptions {
 
 export interface TrustResult {
   hooks: Array<{ name: HookName; command: string }>;
-  /** Repository git config keys that run commands, as `key = value`. */
+  /** Repository git config keys that run commands or redirect git, as `key = value`. */
   gitConfig: string[];
   /** Git hook files fleet may run. Listed only when FLEET_GIT_HOOKS=1. */
   gitHooks: string[];
@@ -34,7 +34,7 @@ export interface TrustResult {
 /**
  * Show what this repository asks fleet to run and approve exactly that:
  * the shell commands in `.fleetrc.json`, the repository git config keys that
- * run commands, and, when FLEET_GIT_HOOKS=1, the git hook files. Fleet
+ * run commands or redirect git, and, when FLEET_GIT_HOOKS=1, the git hook files. Fleet
  * refuses to run any of them until then, and again after any of them changes.
  */
 export async function trust(options: TrustOptions = {}): Promise<TrustResult> {
@@ -53,16 +53,16 @@ export async function trust(options: TrustOptions = {}): Promise<TrustResult> {
 
   if (hooks.length > 0) {
     console.log(`${CONFIG_FILE} asks fleet to run:`);
-    for (const hook of hooks) console.log(`  ${hook.name}: ${hook.command}`);
+    for (const hook of hooks) console.log(`  ${hook.name}: ${visible(hook.command)}`);
     console.log(dim(`  fingerprint: ${hooksFingerprint(config)}`));
   }
   if (gitConfig.length > 0) {
-    console.log('The repository git config has keys that run commands:');
+    console.log('The repository git config has keys that run commands or redirect git:');
     for (const line of gitConfig) console.log(`  ${line}`);
   }
   if (hookFiles !== null && gitHooks.length > 0) {
-    console.log(`FLEET_GIT_HOOKS=1 lets git run the hooks in ${hookFiles.dir}:`);
-    for (const name of gitHooks) console.log(`  ${name}`);
+    console.log(`FLEET_GIT_HOOKS=1 lets git run the hooks in ${visible(hookFiles.dir)}:`);
+    for (const name of gitHooks) console.log(`  ${visible(name)}`);
   }
 
   if (options.check) {

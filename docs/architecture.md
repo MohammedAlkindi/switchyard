@@ -163,6 +163,26 @@ does not trust:
   `fleet doctor` (`git-config` check) and `fleet trust` skip the check so the
   operator can see and settle it. Shell completion skips it too and runs no
   other git command.
+- Windows looks for a program in the folder it is to run in before it looks on
+  PATH, so a `git.exe` committed to a repository could run instead of git.
+  On Windows, Fleet finds `git` and `gh` on PATH itself and starts them by their
+  full path (`programPath` in `src/lib/proc.ts`).
+- Git reads a short name as a tag before it reads it as a branch, and every
+  worktree shares the tags. Fleet gives git full names (`refs/heads/...`), and
+  `fleet merge` and `fleet sync` merge the commit they checked, not a name.
+- `git push` with only a source branch takes its target from `remote.<name>.push`
+  or `push.default`, and every worktree shares that config. `fleet pr` writes out
+  both sides, so it updates only the branch of the same name.
+- `git replace` and `.git/info/grafts` give a commit other parents, or other
+  files, under the same ID and for every worktree at once, so unmerged work
+  could look merged. Fleet has git ignore replace refs. Git has no setting for
+  the graft file, so fleet refuses while that file has entries.
+- An agent can make any folder in its worktree a repository of its own and add
+  it as a submodule. Git then runs `git status` and `git diff` again inside it,
+  with that repository's config, which the check above does not list. Fleet has
+  git stay outside. So uncommitted edits inside a submodule do not show in
+  `fleet list` or `fleet status` and do not stop `fleet validate` or
+  `fleet merge`. A submodule on another commit than the recorded one shows.
 - Fleet runs `git status`, `git diff` and `git merge` inside agent worktrees.
   Git finds its repository through `<worktree>/.git`, a file the agent owns,
   so `worktreeAbsPath` (`src/lib/state.ts`) accepts a worktree only when that
@@ -192,9 +212,14 @@ does not trust:
 What this does not do:
 
 - It is a list of known keys and a check before use. A key git adds later, the
-  config of a submodule, includes nested inside a conditionally included
-  file, and a process that rewrites the config, a hook or a worktree's `.git`
-  between fleet's check and the git command are not covered.
+  config of a submodule when a merge has to combine two of its commits,
+  includes nested inside a conditionally included file, and a process that
+  rewrites the config, a hook or a worktree's `.git` between fleet's check and
+  the git command are not covered. Nor are object and commit-graph files that
+  were forged inside `.git`.
+- The `validate` command may commit, so what counts as validated is the
+  branch's commit when the command ends. A commit the agent makes while it runs
+  counts too.
 - A remote URL repointed at another ordinary server is not flagged. `fleet pr`
   pushes to the remote the config names.
 - With `FLEET_GIT_HOOKS=1` the approval covers the hook files in the hooks
@@ -209,6 +234,14 @@ What this does not do:
   on the agent's branch.
 - Approving `validate` or `preMerge` approves the command line. The code it
   runs comes from the agent's branch.
+- On Windows `cmd.exe` also looks in the current folder first. `fleet exec` and
+  the approved commands go through it in the agent's worktree, so `npm test`
+  would start an `npm.exe` placed there. Setting
+  `NoDefaultCurrentDirectoryInExePath=1` in your own environment stops that. A
+  script in the worktree then has to be named with its path, `.\build.cmd`.
+- `npx` puts the repository's own `node_modules/.bin` first on PATH for
+  everything it starts. In a repository you do not trust, run an installed
+  `fleet`, not `npx`, and on Windows set that variable first.
 - `FLEET_ALLOW_GIT_CONFIG` accepts a key by name whatever its value, so a key
   listed there can be repointed by an agent.
 - The approval store is in the operator's home directory. That keeps it from

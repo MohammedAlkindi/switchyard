@@ -1,5 +1,5 @@
 import type { SimpleGit } from 'simple-git';
-import { isMergedInto, revParseOid } from './git.js';
+import { branchOid, branchRef, isMergedInto, revParseOid } from './git.js';
 import { sanitizeText } from './mcp.js';
 import type { UndoRecord } from './undo.js';
 
@@ -30,7 +30,7 @@ export type MergeProgress =
  */
 export async function mergeProgress(git: SimpleGit, record: UndoRecord): Promise<MergeProgress> {
   if (record.headAfter !== null) return { kind: 'done' };
-  const tip = await revParseOid(git, `refs/heads/${record.into}`);
+  const tip = await branchOid(git, record.into);
   if (tip === record.headBefore) {
     // Only our own merge: `git merge --abort` on one the operator started loses work.
     const merging = await revParseOid(git, 'MERGE_HEAD');
@@ -80,9 +80,11 @@ export async function recordMatchesMerge(git: SimpleGit, record: MergedRecord): 
   // passes the checks above. The reflog tells them apart: its last entry names
   // the merge, and the one before it is the pre-merge commit. With no reflog to
   // consult, those checks are all git can offer.
-  const target = `refs/heads/${record.into}`;
+  const target = branchRef(record.into);
   const previous = await revParseOid(git, `${target}@{1}`);
   if (previous === null) return true;
   const how = await git.raw(['reflog', 'show', '-1', '--format=%gs', target]);
-  return previous === record.headBefore && how.startsWith(`merge ${record.agent.branch}:`);
+  // Fleet merges by commit; fleet 0.7.0 and earlier, and an operator, by name.
+  const merged = [record.branchTip, record.agent.branch].some((what) => how.startsWith(`merge ${what}:`));
+  return previous === record.headBefore && merged;
 }

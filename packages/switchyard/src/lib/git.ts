@@ -3,11 +3,13 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statS
 import { devNull, homedir } from 'node:os';
 import path from 'node:path';
 import { simpleGit } from 'simple-git';
-import type { SimpleGit } from 'simple-git';
+import type { SimpleGit, StatusResult } from 'simple-git';
 import { FleetError } from './errors.js';
+import { visible } from './format.js';
 import { unlinkDirectoryLinks } from './links.js';
+import { programPath } from './proc.js';
 import { assertNotLink } from './safefs.js';
-import { commonGitDir } from './state.js';
+import { commonGitDir, sameRealPath } from './state.js';
 import { readTrustEntry } from './truststore.js';
 
 /**
@@ -20,17 +22,42 @@ import { readTrustEntry } from './truststore.js';
  * Command-scope config wins over every file, so these values hold whatever
  * the repository says.
  *
+ * Replace refs are ignored. `git replace` gives a commit other parents or
+ * other files under the same ID, for every worktree at once, so work that was
+ * never merged could look merged, and a merge could land files the agent did
+ * not commit. `git merge-tree` reads this key only from Git 2.41 on, so
+ * `predictMergeConflicts` repeats it on the command line. The older graft file
+ * has no such switch: `assertRepoTrusted` refuses it.
+ *
+ * Submodules are left alone. Git enters one by running itself again inside it,
+ * with that repository's own config, which `assertRepoTrusted` never lists,
+ * and an agent can make any folder in its worktree a submodule. `git status`
+ * and `git diff` on a worktree need an option as well: see `workTreeStatus`.
+ *
+ * `fleet pr` pushes one branch. `push.followTags` would send the tags an agent
+ * put on it as well, and on many remotes a tag starts a release.
+ *
  * Hooks are off for fleet's own git calls. An operator who wants their hooks
  * to run sets FLEET_GIT_HOOKS=1 in their own environment, which no repository
  * file can do for them, and approves the hook files with `fleet trust`
  * (`assertRepoTrusted` refuses until then).
  *
- * Only these two keys can be pinned this way. Filter drivers, merge drivers
- * and the rest have open-ended names, so `assertRepoTrusted` stops fleet
- * before git runs with them instead.
+ * Only keys with a fixed name can be pinned this way. Filter drivers, merge
+ * drivers and the rest have open-ended names, so `assertRepoTrusted` stops
+ * fleet before git runs with them instead.
  */
 export function hardenedGitConfig(env: NodeJS.ProcessEnv = process.env): string[] {
-  const config = ['core.fsmonitor=false'];
+  const config = [
+    'core.fsmonitor=false',
+    'core.useReplaceRefs=false',
+    'submodule.recurse=false',
+    'push.recurseSubmodules=no',
+    'push.followTags=false',
+    // An empty value clears push options an agent set, so `fleet pr` sends none
+    // to the remote's hooks.
+    'push.pushOption=',
+    'diff.submodule=short',
+  ];
   if (env['FLEET_GIT_HOOKS'] !== '1') config.push(`core.hooksPath=${devNull}`);
   return config;
 }
@@ -52,14 +79,35 @@ export function hardenedGitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Pro
   return out;
 }
 
-/** A simple-git handle with the hardened config applied. Use this, never `simpleGit()`. */
-export function gitAt(dir?: string): SimpleGit {
+/** What to start for git: its full path on Windows, `git` elsewhere (see `programPath`). */
+export function gitProgram(): string {
+  const program = programPath('git');
+  if (program === null) throw new FleetError('git is not installed or not on PATH.');
+  return program;
+}
+
+/**
+ * A simple-git handle with the hardened config applied. Use this, never
+ * `simpleGit()`. `input` is what its commands read from stdin.
+ */
+export function gitAt(dir?: string, input?: string): SimpleGit {
+  const config = hardenedGitConfig();
   return simpleGit({
     ...(dir === undefined ? {} : { baseDir: dir }),
-    config: hardenedGitConfig(),
+    ...(input === undefined ? {} : { input: () => input }),
+    binary: gitProgram(),
+    config,
+    // simple-git warns on stderr about a config key it does not know.
+    allowConfig: config.map((entry) => entry.slice(0, entry.indexOf('='))),
     // simple-git refuses these keys by default because they can run code. We
-    // set them only to the inert values above.
-    unsafe: { allowUnsafeFsMonitor: true, allowUnsafeHooksPath: true },
+    // set them only to the inert values above. It also refuses a path to git
+    // with parentheses or accents in it, as in `Program Files (x86)`; ours
+    // comes from PATH, never from a repository.
+    unsafe: {
+      allowUnsafeFsMonitor: true,
+      allowUnsafeHooksPath: true,
+      allowUnsafeCustomBinary: true,
+    },
   });
 }
 
@@ -69,7 +117,8 @@ export function gitAt(dir?: string): SimpleGit {
  * run from `.fleet/worktrees/<agent>/`.
  *
  * Every command starts here, so this is also where fleet refuses to go on
- * while the repository's git config can run commands nobody approved.
+ * while the repository's git config can run commands, or redirect git, and
+ * nobody approved it.
  */
 export interface RepoRootOptions {
   /**
@@ -95,7 +144,8 @@ async function resolveMainRepoRoot(cwd: string): Promise<string> {
       '--show-toplevel',
       '--git-common-dir',
     ]);
-  } catch {
+  } catch (err) {
+    if (err instanceof FleetError) throw err; // no git on PATH
     throw new FleetError(
       `Not inside a git repository: ${cwd}\n` +
         'Switchyard manages worktrees of an existing repository. ' +
@@ -135,12 +185,22 @@ export interface ExecutionConfigEntry {
 
 /**
  * Repository config keys that make git run a command, load more config, or
- * send traffic somewhere else. Subsection names are matched loosely on
- * purpose. This is a list of known keys, not a proof that no other key can
+ * send files or traffic somewhere else. Subsection names are matched loosely
+ * on purpose. This is a list of known keys, not a proof that no other key can
  * do harm; git grows new ones.
  */
 const BLOCKING_CONFIG_KEYS: RegExp[] = [
   /^core\.(sshcommand|askpass|gitproxy|alternaterefscommand|editor)$/,
+  // Where git writes the files of the main checkout. See `isOwnWorktree`.
+  /^core\.worktree$/,
+  // Git for Windows drops the variables named here before it starts another
+  // program. `hardenedGitConfig` reaches git's own child processes in one.
+  /^core\.unsetenvvars$/,
+  // `git merge` can start `git gc`, which reads these.
+  /^gc\.(recentobjectshook|repackfilterto)$/,
+  // Hooks defined in config, from Git 2.54 on. Git does not say that
+  // `core.hooksPath` turns them off.
+  /^hook\..+\.command$/,
   /^sequence\.editor$/,
   /^diff\.external$/,
   /^diff\..+\.(textconv|command)$/,
@@ -151,7 +211,10 @@ const BLOCKING_CONFIG_KEYS: RegExp[] = [
   /^gpg\.ssh\.defaultkeycommand$/,
   /^include\.path$/,
   /^includeif\..+\.path$/,
-  /^remote\..+\.(receivepack|uploadpack|vcs)$/,
+  /^remote\..+\.(receivepack|uploadpack|vcs|proxy)$/,
+  // Together these can put another server between `fleet pr` and the remote,
+  // with the operator's credentials in the request.
+  /^http\.(.+\.)?(proxy|curloptresolve|sslcainfo|sslcapath|savecookies)$/,
   /^url\..+\.(insteadof|pushinsteadof)$/,
   /^protocol\.(.+\.)?allow$/,
   /^lfs\.(.+\.)?standalonetransferagent$/,
@@ -169,7 +232,8 @@ const UNUSED_CONFIG_KEYS: RegExp[] = [
   /^trailer\..+\.(command|cmd)$/,
 ];
 
-const BOOLEAN_VALUES = new Set(['', 'true', 'false', 'yes', 'no', 'on', 'off', '1', '0']);
+const TRUE_VALUES = new Set(['true', 'yes', 'on', '1']);
+const BOOLEAN_VALUES = new Set([...TRUE_VALUES, '', 'false', 'no', 'off', '0']);
 
 function classifyConfig(key: string, value: string, env: NodeJS.ProcessEnv): ConfigEffect | null {
   if (key === 'core.fsmonitor') {
@@ -186,6 +250,10 @@ function classifyConfig(key: string, value: string, env: NodeJS.ProcessEnv): Con
   // `helper::address` runs `git-remote-helper`; `ext::` runs any command.
   if (/^remote\..+\.(url|pushurl)$/.test(key)) {
     return /^[a-z0-9+.-]+::/i.test(value.trim()) ? 'blocking' : null;
+  }
+  // Harmless as long as it keeps the check on.
+  if (/^http\.(.+\.)?sslverify$/.test(key)) {
+    return TRUE_VALUES.has(value.trim().toLowerCase()) ? null : 'blocking';
   }
   if (BLOCKING_CONFIG_KEYS.some((re) => re.test(key))) return 'blocking';
   if (UNUSED_CONFIG_KEYS.some((re) => re.test(key))) return 'unused';
@@ -229,6 +297,21 @@ function linkedWorktreeConfigFiles(repoRoot: string): string[] {
 }
 
 /**
+ * Whether a `core.worktree` value names this repository's own folder. Git
+ * writes one like that when it checks out a submodule. With any other value,
+ * `fleet merge` and `fleet undo` would write the branch's files over there.
+ */
+function isOwnWorktree(repoRoot: string, value: string): boolean {
+  const gitDir = commonGitDir(repoRoot);
+  if (gitDir === null) return false;
+  try {
+    return sameRealPath(path.resolve(gitDir, value), repoRoot);
+  } catch {
+    return false; // No such folder.
+  }
+}
+
+/**
  * For an `include.path` or `includeIf.*.path` entry, the value with a hash of
  * the file it names. A conditional include may only take effect inside one
  * worktree or on one branch, where the root listing never expands it, so the
@@ -249,8 +332,8 @@ function withIncludeHash(key: string, value: string, repoRoot: string): string {
 
 /**
  * Keys in the repository's own config (the shared `.git/config`, anything it
- * includes, and per-worktree config) that can run commands. Every agent
- * worktree can write those files. `FLEET_ALLOW_GIT_CONFIG` (comma-separated
+ * includes, and per-worktree config) that can run commands or redirect git.
+ * Every agent worktree can write those files. `FLEET_ALLOW_GIT_CONFIG` (comma-separated
  * key names) drops keys the operator knows are theirs, whatever their value;
  * `fleet trust` is the stricter way, because it approves the values too.
  */
@@ -266,7 +349,9 @@ export async function executionConfig(
   );
   const git = gitAt(repoRoot);
   const listed = parseConfigList(await git.raw(['config', '--list', '--show-scope', '-z']), true).filter(
-    (e) => e.scope === 'local' || e.scope === 'worktree',
+    (e) =>
+      (e.scope === 'local' || e.scope === 'worktree') &&
+      !(e.key === 'core.worktree' && isOwnWorktree(repoRoot, e.value)),
   );
 
   for (const file of linkedWorktreeConfigFiles(repoRoot)) {
@@ -305,13 +390,18 @@ export function gitConfigFingerprint(entries: ExecutionConfigEntry[]): string {
   return createHash('sha256').update(payload).digest('hex');
 }
 
-/** Hide `user:password@` in a URL before printing a config key or value. */
+/**
+ * Hide `user:password@` in a URL before printing a config key or value. Only a
+ * plain credential run is hidden: anything a shell would act on (`$`, backtick,
+ * `(`, `;`, quotes and the like) is not credential-shaped, so it stays visible
+ * rather than being masked into a harmless-looking `***`.
+ */
 export function redactUrlCredentials(text: string): string {
-  return text.replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, '$1***@');
+  return text.replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[A-Za-z0-9._~%:+=,-]+@/gi, '$1***@');
 }
 
 export function describeConfigEntry(entry: ExecutionConfigEntry): string {
-  return `${redactUrlCredentials(entry.key)} = ${redactUrlCredentials(entry.value)}`;
+  return visible(`${redactUrlCredentials(entry.key)} = ${redactUrlCredentials(entry.value)}`);
 }
 
 /** The blocking entries the operator has not approved. Empty means go ahead. */
@@ -375,8 +465,27 @@ export async function unapprovedGitHooks(
 }
 
 /**
+ * The repository's graft file, when it has entries, or null. Each entry in
+ * `.git/info/grafts` gives a commit other parents than the ones it was made
+ * with, for every worktree at once, and git has no config key to ignore it.
+ */
+export function graftFileInUse(repoRoot: string): string | null {
+  const commonDir = commonGitDir(repoRoot);
+  if (commonDir === null) return null;
+  const file = path.join(commonDir, 'info', 'grafts');
+  let text: string;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch {
+    return null; // Almost always: there is none.
+  }
+  // As git reads it: blank lines and lines starting with # are skipped.
+  return text.split('\n').some((line) => line.trim() !== '' && !line.startsWith('#')) ? file : null;
+}
+
+/**
  * Stop before fleet runs git with repository config, or hooks, that can run
- * commands and that the operator has not approved.
+ * commands and that the operator has not approved, or with a graft file.
  *
  * This is a check, then a use. A process that rewrites the config between the
  * two is not stopped; only keeping agents from writing the shared `.git`
@@ -389,7 +498,7 @@ export async function assertRepoTrusted(
   const config = await unapprovedGitConfig(repoRoot, env);
   if (config.length > 0) {
     throw new FleetError(
-      "This repository's git config has keys that run commands, and they are not approved:\n" +
+      "This repository's git config has keys that run commands or redirect git, and they are not approved:\n" +
         config.map((e) => `  ${describeConfigEntry(e)}`).join('\n') +
         '\nEvery agent worktree can write that config, so fleet stops before running git with it.\n' +
         'Remove the ones you did not set (`git config --unset <key>`), or read them and run ' +
@@ -400,10 +509,44 @@ export async function assertRepoTrusted(
   if (hooks !== null) {
     throw new FleetError(
       'FLEET_GIT_HOOKS=1 lets git hooks run, and these hook files are not approved:\n' +
-        hooks.files.map((f) => `  ${path.join(hooks.dir, f.name)}`).join('\n') +
+        hooks.files.map((f) => `  ${visible(path.join(hooks.dir, f.name))}`).join('\n') +
         '\nEvery agent worktree can write the shared hooks directory.\n' +
         'Read them, then run `fleet trust` (with FLEET_GIT_HOOKS=1 set) to approve exactly these files.',
     );
+  }
+  const grafts = graftFileInUse(repoRoot);
+  if (grafts !== null) {
+    throw new FleetError(
+      `${grafts} gives commits other parents than the ones they were made with, ` +
+        'so work that was never merged can look merged.\n' +
+        'Every agent worktree can write that file, so fleet stops while it has entries.\n' +
+        'Delete it, or run `git replace --convert-graft-file` to keep the entries for plain git. ' +
+        'Fleet does not follow replace refs.',
+    );
+  }
+}
+
+/**
+ * A local branch by its full name. Git reads a short name as a tag before it
+ * reads it as a branch, and any agent can create a tag, so a tag named
+ * `fleet/alice` would answer for the branch `fleet/alice`. Every git command
+ * that looks up a branch's commits gets this name.
+ */
+export function branchRef(branch: string): string {
+  return `refs/heads/${branch}`;
+}
+
+/**
+ * The commit at the tip of a local branch, or null when there is no such
+ * branch. Not `rev-parse`: when a branch is gone, that accepts a tag named
+ * `refs/heads/<branch>` in its place. `show-ref --verify` takes the exact ref.
+ */
+export async function branchOid(git: SimpleGit, branch: string): Promise<string | null> {
+  try {
+    const out = await git.raw(['show-ref', '--verify', '--hash', branchRef(branch)]);
+    return out.trim() || null;
+  } catch {
+    return null;
   }
 }
 
@@ -422,8 +565,11 @@ export async function verifyBranch(git: SimpleGit, branch: string, label: string
 
 /** Current branch name, or null when HEAD is detached. */
 export async function currentBranch(git: SimpleGit): Promise<string | null> {
-  const name = (await git.revparse(['--abbrev-ref', 'HEAD'])).trim();
-  return name === 'HEAD' ? null : name;
+  // The full name: `--abbrev-ref` answers `heads/main` when a tag `main` exists.
+  // A detached HEAD prints nothing.
+  const ref = (await git.raw(['symbolic-ref', '--quiet', 'HEAD'])).trim();
+  const prefix = branchRef('');
+  return ref.startsWith(prefix) ? ref.slice(prefix.length) : null;
 }
 
 /** Fall back to main/master when an agent has no recorded base branch. */
@@ -442,7 +588,7 @@ export async function addWorktree(
   branch: string,
   base: string,
 ): Promise<void> {
-  await git.raw(['worktree', 'add', worktreePath, '-b', branch, base]);
+  await git.raw(['worktree', 'add', worktreePath, '-b', branch, branchRef(base)]);
 }
 
 export async function removeWorktree(
@@ -462,13 +608,21 @@ export async function removeWorktree(
       // A tracked symlink just unlinked makes the worktree dirty, and git would
       // refuse it. Overrule git only when nothing else is uncommitted.
       const dirty = await uncommittedFiles(worktreePath);
-      acceptDeletedLinks = dirty.length > 0 && dirty.every((f) => f.status === 'D' && removed.has(f.path));
+      acceptDeletedLinks =
+        dirty.length > 0 &&
+        dirty.every((f) => f.status === 'D' && removed.has(f.path)) &&
+        !(await hasSubmodules(worktreePath));
     }
   }
   const args = ['worktree', 'remove'];
   if (force || acceptDeletedLinks) args.push('--force');
   args.push(worktreePath);
   await git.raw(args);
+}
+
+/** Work inside a submodule does not show in `uncommittedFiles`, so git keeps its say. */
+async function hasSubmodules(worktreeDir: string): Promise<boolean> {
+  return /^160000 /m.test(await gitAt(worktreeDir).raw(['ls-files', '--stage']));
 }
 
 /** Whether `git worktree lock` protects this worktree from removal. */
@@ -524,9 +678,21 @@ export interface UncommittedFile {
   from?: string;
 }
 
+/** Keeps `git status` and a `git diff` of a worktree out of its submodules (see `hardenedGitConfig`). */
+export const OUTSIDE_SUBMODULES = '--ignore-submodules=dirty';
+
+/**
+ * `git status`, without what is uncommitted inside a submodule. One that is on
+ * another commit than the recorded one still shows. This has to be an option:
+ * `.gitmodules` overrides the config key for it.
+ */
+export async function workTreeStatus(git: SimpleGit): Promise<StatusResult> {
+  return git.status([OUTSIDE_SUBMODULES]);
+}
+
 /** Modified, staged, and untracked files in a worktree. */
 export async function uncommittedFiles(worktreeDir: string): Promise<UncommittedFile[]> {
-  const status = await gitAt(worktreeDir).status();
+  const status = await workTreeStatus(gitAt(worktreeDir));
   return status.files.map((f) => {
     const entry: UncommittedFile = { path: f.path, status: `${f.index}${f.working_dir}`.trim() };
     if (f.from && f.from !== f.path) entry.from = f.from;
@@ -582,7 +748,25 @@ export async function addWorktreeForBranch(
   worktreePath: string,
   branch: string,
 ): Promise<void> {
+  // The short name on purpose: `worktree add` looks for a branch first, and
+  // would check a full name out as a detached HEAD.
   await git.raw(['worktree', 'add', worktreePath, branch]);
+}
+
+/**
+ * Merge `oid`, the tip of `branch`, into the branch checked out in `dir`. Git
+ * gets the commit and not the name, so what lands is the commit the caller
+ * checked, whatever happens to the name since.
+ *
+ * The message is the one `git merge <branch>` writes. `fmt-merge-msg` knows
+ * the branch, so it makes the title and the list `merge.log` asks for;
+ * `git merge` would head that list with the commit ID. It also names the
+ * authors in comment lines meant for an editor, which `strip` drops.
+ */
+export async function mergeBranchTip(dir: string, branch: string, oid: string): Promise<void> {
+  // The line git itself hands to fmt-merge-msg for a local branch.
+  const message = await gitAt(dir, `${oid}\t\tbranch '${branch}' of .\n`).raw(['fmt-merge-msg']);
+  await gitAt(dir).merge(['--no-log', '--cleanup=strip', '-m', message.trim(), oid]);
 }
 
 export async function resetHardTo(git: SimpleGit, oid: string): Promise<void> {

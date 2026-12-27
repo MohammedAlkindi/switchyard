@@ -46,6 +46,8 @@ export async function readWorktreeHead(dir: string): Promise<WorktreeHead | null
     // One call for both: the commit, then the branch ref, or "HEAD" when detached.
     const out = await git.raw(['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD']);
     [oid = '', full = ''] = out.trim().split('\n').map((l) => l.trim());
+    // rev-parse gives no name when a tag is called HEAD as well.
+    if (oid && !full) full = (await git.raw(['symbolic-ref', '--quiet', 'HEAD'])).trim();
   } catch {
     return null;
   }

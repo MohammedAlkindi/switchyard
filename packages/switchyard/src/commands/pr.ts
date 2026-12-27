@@ -1,6 +1,6 @@
 import { FleetError } from '../lib/errors.js';
 import { dim, ok } from '../lib/format.js';
-import { getMainRepoRoot, gitAt, hardenedGitEnv, verifyBranch } from '../lib/git.js';
+import { branchRef, getMainRepoRoot, gitAt, hardenedGitEnv, verifyBranch } from '../lib/git.js';
 import { runFile } from '../lib/proc.js';
 import { getAgent, readState } from '../lib/state.js';
 
@@ -34,6 +34,11 @@ export async function pr(name: string, options: PrOptions = {}): Promise<PrResul
   const record = getAgent(state, name);
   await verifyBranch(git, record.branch, 'Agent');
   const base = options.base ?? record.baseBranch;
+  // Push with both sides of the refspec written out. Given only a source branch,
+  // git takes the target from `remote.<name>.push` or `push.default`, config an
+  // agent can set, and could send these commits to another branch such as main.
+  const ref = branchRef(record.branch);
+  const pushSpec = `${ref}:${ref}`;
 
   const remotes = await git.getRemotes();
   if (!remotes.some((r) => r.name === 'origin')) {
@@ -50,11 +55,11 @@ export async function pr(name: string, options: PrOptions = {}): Promise<PrResul
     throw new FleetError(
       'GitHub CLI (gh) not found. Install it from https://cli.github.com, ' +
         'or push and open the PR manually:\n' +
-        `  git push -u origin ${record.branch}`,
+        `  git push -u origin ${pushSpec}`,
     );
   }
 
-  await git.raw(['push', '-u', 'origin', record.branch]);
+  await git.raw(['push', '-u', 'origin', pushSpec]);
   console.log(ok(`Pushed ${record.branch} to origin.`));
 
   const args = [...ghPrefix, 'pr', 'create', '--head', record.branch, '--base', base];

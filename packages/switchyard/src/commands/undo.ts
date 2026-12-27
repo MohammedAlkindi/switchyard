@@ -5,6 +5,7 @@ import { dim, ok, plural, warn } from '../lib/format.js';
 import {
   addWorktreeForBranch,
   branchExists,
+  branchRef,
   createBranchAt,
   currentBranch,
   deleteRef,
@@ -176,7 +177,7 @@ async function undoLocked(repoRoot: string): Promise<UndoResult> {
   }
   if (
     (await branchExists(git, record.agent.branch)) &&
-    !(await isMergedInto(git, record.branchTip, record.agent.branch))
+    !(await isMergedInto(git, record.branchTip, branchRef(record.agent.branch)))
   ) {
     throw new FleetError(
       `${record.agent.branch} now points somewhere that does not contain the merged commits ` +

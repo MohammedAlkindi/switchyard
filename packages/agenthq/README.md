@@ -25,7 +25,7 @@ From source:
 
 ```sh
 npm run build -w contextbill            # cost engine
-npm run build -w @switchyardhq/switchyard  # Fleet, for worktree data (optional)
+npm run build -w @switchyardhq/switchyard  # Fleet, for worktree data and diffs (optional)
 node packages/agenthq/agent-dashboard.js --open   # http://127.0.0.1:7787
 node packages/agenthq/agent-dashboard.js --json   # one snapshot, then exit
 ```
@@ -53,6 +53,10 @@ A session with no running process is shown as closed, whatever its transcript sa
 ends in a question mark is not a request. A background session that ended while blocked is
 listed under History, not under "needs you". Rules and their reasons: `lib/reconcile.js`.
 
+A session's git diff is shown only where Fleet would work. When the repository's config names
+commands that nobody approved, the page lists them instead, and `fleet trust` in that repository
+approves them.
+
 The Claude Code process record is internal to Claude Code, not a documented interface. If it
 cannot be read, states fall back to the transcript and are labelled inferred.
 
@@ -78,7 +82,7 @@ npm test -w @switchyardhq/agenthq
 npm run lint -w @switchyardhq/agenthq
 ```
 
-The Fleet test builds a real temporary git repository. No test starts the real `claude` CLI.
+The Fleet and diff tests build real temporary git repositories. No test starts the real `claude` CLI.
 
 ## History
 

@@ -20,6 +20,18 @@ export const fail = (msg: string): string => chalk.red(msg);
 export const dim = (msg: string): string => chalk.dim(msg);
 export const bold = (msg: string): string => chalk.bold(msg);
 
+/**
+ * Text from a repository, for the places where the operator decides on it.
+ * Control, invisible and direction-changing characters are written out, so a
+ * command cannot hide a part of itself from whoever is asked to approve it.
+ */
+export function visible(text: string): string {
+  return text.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (char) => `\\u{${(char.codePointAt(0) ?? 0).toString(16)}}`,
+  );
+}
+
 export function plural(n: number, singular: string, pluralForm = `${singular}s`): string {
   return `${n} ${n === 1 ? singular : pluralForm}`;
 }

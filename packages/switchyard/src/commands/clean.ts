@@ -3,6 +3,7 @@ import { FleetError } from '../lib/errors.js';
 import { dim, ok, plural } from '../lib/format.js';
 import {
   branchExists,
+  branchRef,
   deleteBranch,
   getMainRepoRoot,
   gitAt,
@@ -111,7 +112,7 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
       continue;
     }
 
-    if (!(await isMergedInto(git, record.branch, record.baseBranch))) {
+    if (!(await isMergedInto(git, branchRef(record.branch), branchRef(record.baseBranch)))) {
       // Unmerged agents are never cleaned by default; --stale removes their
       // worktree and state entry after long inactivity, but keeps the branch
       // so the work stays recoverable.
@@ -124,7 +125,7 @@ async function cleanLocked(options: CleanOptions, repoRoot: string): Promise<Cle
           });
           continue;
         }
-        const last = await lastCommitISO(git, record.branch);
+        const last = await lastCommitISO(git, branchRef(record.branch));
         const ageDays = last
           ? (Date.now() - new Date(last).getTime()) / (24 * 60 * 60 * 1000)
           : Number.POSITIVE_INFINITY;
