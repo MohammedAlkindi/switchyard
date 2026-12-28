@@ -1,0 +1,2 @@
+# Keep every byte as committed, so HASHES-before-runs.txt also matches on Windows.
+* -text
