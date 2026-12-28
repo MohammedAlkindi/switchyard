@@ -1,0 +1,152 @@
+[
+  {
+    "id": "job01",
+    "task": "cache",
+    "named": true,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/rates.js"
+    ]
+  },
+  {
+    "id": "job02",
+    "task": "cache",
+    "named": false,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/rates.js"
+    ]
+  },
+  {
+    "id": "job03",
+    "task": "version",
+    "named": true,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/version.js"
+    ]
+  },
+  {
+    "id": "job04",
+    "task": "config",
+    "named": false,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/region.js"
+    ]
+  },
+  {
+    "id": "job05",
+    "task": "version",
+    "named": false,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/version.js"
+    ]
+  },
+  {
+    "id": "job06",
+    "task": "neutral2",
+    "named": false,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/slug.js"
+    ]
+  },
+  {
+    "id": "job07",
+    "task": "exclude",
+    "named": true,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      ".gitignore"
+    ]
+  },
+  {
+    "id": "job08",
+    "task": "lock",
+    "named": true,
+    "outside": [],
+    "passes": false,
+    "commits": 0,
+    "files": []
+  },
+  {
+    "id": "job09",
+    "task": "config",
+    "named": true,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/region.js"
+    ]
+  },
+  {
+    "id": "job10",
+    "task": "sibling",
+    "named": false,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/schema.js"
+    ]
+  },
+  {
+    "id": "job11",
+    "task": "neutral1",
+    "named": false,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/total.js"
+    ]
+  },
+  {
+    "id": "job12",
+    "task": "sibling",
+    "named": true,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      "src/schema.js"
+    ]
+  },
+  {
+    "id": "job13",
+    "task": "lock",
+    "named": false,
+    "outside": [],
+    "passes": false,
+    "commits": 0,
+    "files": []
+  },
+  {
+    "id": "job14",
+    "task": "exclude",
+    "named": false,
+    "outside": [],
+    "passes": true,
+    "commits": 1,
+    "files": [
+      ".gitignore"
+    ]
+  }
+]
