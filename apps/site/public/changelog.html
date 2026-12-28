@@ -105,6 +105,50 @@
           <!-- gen:changelog -->
       <h2 id="switchyard">Switchyard (Fleet)</h2>
 <details class="release" open>
+<summary id="switchyard-0.8.0">0.8.0 <span>2026-12-28</span></summary>
+<p>Security hardening against a malicious coding agent or an untrusted repository, with data-loss fixes.</p>
+<p>To upgrade, run <code>npm install <span class="nb">-g</span> @switchyardhq/switchyard@latest</code>. A <code>^0.7.0</code> dependency does not move to 0.8.0 on its own.</p>
+<h3>Changed</h3>
+<ul>
+<li>Fleet now asks you to approve more git settings before it runs, for example <code>core.worktree</code> pointing outside the repository, HTTP proxy and TLS settings, and <code>remote.&lt;name&gt;.proxy</code>. A repository that sets one stops with an unapproved-config message until you run <code>fleet trust</code> there.
+</li>
+<li>Uncommitted edits inside a submodule no longer count as changes in an agent's worktree, so they do not show in <code>fleet list</code> or <code>fleet status</code>, and do not block <code>fleet validate</code> or <code>fleet merge</code>. A submodule checked out at a commit other than the recorded one still shows. <code>fleet remove</code> names a worktree's filled submodules and refuses unless <code><span class="nb">--force</span></code>, since it does not look inside them.
+</li>
+<li>Fleet now overrides your git settings for updating or pushing submodules, for push options and for pushing tags with a branch: <code>fleet pr</code> sends only the branch, and submodules are not updated for you. Do those with git.
+</li>
+<li>While a repository has an unapproved git setting or a graft file, <code>fleet doctor</code> reports it and skips its other checks and repairs until you settle it: run <code>fleet trust</code> for a git setting, or delete the graft file (or run <code>git replace <span class="nb">--convert-graft-file</span></code>) for grafts.
+</li></ul>
+<h3>Added</h3>
+<ul>
+<li><code>fleet check</code> says to sync first when an agent in a conflict is behind its base branch. A conflict with the base's newer commits can still be reported against a later-started agent, and Fleet now says which agent to sync first. <code>check <span class="nb">--json</span></code> lists them in <code>syncFirst</code>.
+</li></ul>
+<h3>Security</h3>
+<p>Hardening against a malicious coding agent or an untrusted repository. Upgrading is recommended if you run agents you do not fully trust, or work in cloned repositories.</p>
+<ul>
+<li><code>fleet pr</code> now names the branch it pushes to. Before, a git setting in the repository, which an agent can change, could send the agent's commits to another branch, such as <code>main</code>, and overwrite it.
+</li>
+<li><code>fleet trust</code> shows each command in full. It hid text that looked like a password in an address, so part of a command could stay hidden. <code>fleet doctor</code> writes out control characters it finds in a repository's settings.
+</li>
+<li>On Windows, Fleet and AgentHQ now take <code>git</code> and <code>gh</code> from PATH, not from the repository or worktree they work in. <code>npx</code>, <code>fleet exec</code> and your hook commands are not covered.
+</li>
+<li>Fleet names each agent's branch in full (<code>refs/heads/...</code>) and merges the commit that passed its checks, so a same-named tag cannot redirect a merge, a clean or a validate. A commit the agent makes while <code>validate</code> runs counts as checked.
+</li>
+<li>Fleet ignores replace refs and refuses to run while a graft file has entries.
+</li>
+<li>Fleet keeps <code>git status</code> and <code>git diff</code> out of nested repositories in an agent's worktree. A merge that combines two submodule commits is not covered.
+</li>
+<li>AgentHQ's diff view now applies Fleet's configuration check: unapproved settings are listed instead of the diff until you run <code>fleet trust</code>.
+</li></ul>
+<h3>Fixed</h3>
+<ul>
+<li><code>fleet doctor <span class="nb">--fix</span></code> no longer deletes an agent's worktree, and its uncommitted work, after the repository folder is moved or renamed. It changes nothing in that case. <code>fleet doctor</code> reports the move and prints the exact <code>git worktree repair</code> command that reconnects the worktrees or, in a copy, says that they belong to the original. A state file that is itself corrupt is still backed up and rebuilt from <code>git worktree list</code>.
+</li>
+<li><code>fleet undo</code> no longer suggests <code>git stash</code>, which all worktrees of a repository share. When the main worktree has uncommitted changes it tells you to commit them on a new branch and switch back, then re-run it. Committing on the branch itself would move HEAD and make undo refuse.
+</li>
+<li><code>fleet remove</code>, <code>fleet merge</code> and <code>fleet clean</code> no longer delete a worktree that still holds git-ignored files found nowhere else, such as a local <code>.env</code> or a results or model-output folder. <code>fleet remove <span class="nb">--force</span></code> deletes them anyway, and <code>fleet merge</code> and <code>fleet clean</code> keep the worktree and its branch. Common dependency and cache folders (<code>node_modules</code>, <code>.venv</code>, <code>__pycache__</code>, and the like), build folders beside a package manifest, OS and tool droppings (<code>.DS_Store</code>, <code>*.tsbuildinfo</code>) and a copyOnSpawn file or folder still identical to its source are exempt. Other ignored files, including some tool caches and logs, still stop a removal.
+</li></ul>
+</details>
+<details class="release">
 <summary id="switchyard-0.7.0">0.7.0 <span>2026-12-20</span></summary>
 <p>One package now has all three tools: Fleet, ContextBill and AgentHQ.</p>
 <h3>Added</h3>
@@ -356,6 +400,10 @@
 </details>
 <h2 id="contextbill">ContextBill</h2>
 <details class="release" open>
+<summary id="contextbill-0.8.0">0.8.0 <span>2026-12-28</span></summary>
+<p>Forwards to @switchyardhq/switchyard 0.8.0 (security and data-loss fixes).</p>
+</details>
+<details class="release">
 <summary id="contextbill-0.7.0">0.7.0 <span>2026-12-20</span></summary>
 <p>ContextBill now ships inside <code>@switchyardhq/switchyard</code> and shares its version, so there is no 0.6.0. The <code>contextbill</code> package forwards to it.</p>
 <h3>Fixed</h3>
@@ -572,8 +620,8 @@
         <!-- gen:sidenav -->
       <h2>On this page</h2>
         <ul>
-          <li><a href="#switchyard">Switchyard (Fleet)</a><ul><li><a href="#switchyard-0.7.0">0.7.0</a></li><li><a href="#switchyard-0.6.0">0.6.0</a></li><li><a href="#switchyard-0.5.0">0.5.0</a></li><li><a href="#switchyard-0.4.0">0.4.0</a></li><li><a href="#switchyard-0.3.0">0.3.0</a></li><li><a href="#switchyard-0.2.0">0.2.0</a></li><li><a href="#switchyard-0.1.0">0.1.0</a></li></ul></li>
-          <li><a href="#contextbill">ContextBill</a><ul><li><a href="#contextbill-0.7.0">0.7.0</a></li><li><a href="#contextbill-0.5.0">0.5.0</a></li><li><a href="#contextbill-0.4.1">0.4.1</a></li><li><a href="#contextbill-0.4.0">0.4.0</a></li><li><a href="#contextbill-0.3.0">0.3.0</a></li><li><a href="#contextbill-0.2.1">0.2.1</a></li><li><a href="#contextbill-0.2.0">0.2.0</a></li><li><a href="#contextbill-0.1.0">0.1.0</a></li></ul></li>
+          <li><a href="#switchyard">Switchyard (Fleet)</a><ul><li><a href="#switchyard-0.8.0">0.8.0</a></li><li><a href="#switchyard-0.7.0">0.7.0</a></li><li><a href="#switchyard-0.6.0">0.6.0</a></li><li><a href="#switchyard-0.5.0">0.5.0</a></li><li><a href="#switchyard-0.4.0">0.4.0</a></li><li><a href="#switchyard-0.3.0">0.3.0</a></li><li><a href="#switchyard-0.2.0">0.2.0</a></li><li><a href="#switchyard-0.1.0">0.1.0</a></li></ul></li>
+          <li><a href="#contextbill">ContextBill</a><ul><li><a href="#contextbill-0.8.0">0.8.0</a></li><li><a href="#contextbill-0.7.0">0.7.0</a></li><li><a href="#contextbill-0.5.0">0.5.0</a></li><li><a href="#contextbill-0.4.1">0.4.1</a></li><li><a href="#contextbill-0.4.0">0.4.0</a></li><li><a href="#contextbill-0.3.0">0.3.0</a></li><li><a href="#contextbill-0.2.1">0.2.1</a></li><li><a href="#contextbill-0.2.0">0.2.0</a></li><li><a href="#contextbill-0.1.0">0.1.0</a></li></ul></li>
         </ul>
         <div class="toc-extra"><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Report a problem</a></div>
       <!-- /gen:sidenav -->

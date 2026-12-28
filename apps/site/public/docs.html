@@ -99,7 +99,7 @@
         <h1>Documentation</h1>
         <p class="summary">Switchyard is a set of local tools for running coding agents on a Git repository. Anything not released yet is marked.</p>
         <!-- gen:pagetools -->
-      <div class="page-tools"><span>Describes <code>@switchyardhq/switchyard</code> 0.7.0, the version on npm.</span><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Report a problem with this page</a></div>
+      <div class="page-tools"><span>Describes <code>@switchyardhq/switchyard</code> 0.8.0, the version on npm.</span><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Report a problem with this page</a></div>
       <!-- /gen:pagetools -->
 
           <h2 id="which">Which tool do you need?</h2>
@@ -122,7 +122,7 @@
                 <tr><th scope="col">Part</th><th scope="col">Status</th><th scope="col">How to get it</th></tr>
               </thead>
               <tbody>
-                <tr><td data-label="Part"><a href="/fleet">Fleet</a> (<code>fleet</code>)</td><td data-label="Status">Released, before 1.0</td><td data-label="How to get it">npm, version <!-- v:switchyard -->0.7.0<!-- /v --></td></tr>
+                <tr><td data-label="Part"><a href="/fleet">Fleet</a> (<code>fleet</code>)</td><td data-label="Status">Released, before 1.0</td><td data-label="How to get it">npm, version <!-- v:switchyard -->0.8.0<!-- /v --></td></tr>
                 <tr><td data-label="Part"><a href="/contextbill">ContextBill</a> (<code>switchyard cost</code>)</td><td data-label="Status">Released, before 1.0</td><td data-label="How to get it">The same package</td></tr>
                 <tr><td data-label="Part"><a href="/agenthq">AgentHQ</a> (<code>switchyard hq</code>)</td><td data-label="Status">Released, before 1.0</td><td data-label="How to get it">The same package. Needs Node.js 22.12 or later</td></tr>
                 <tr><td data-label="Part"><a href="/review">Review viewer</a></td><td data-label="Status">Available</td><td data-label="How to get it">Runs in your browser on this site</td></tr>
@@ -145,9 +145,9 @@
           <p>The commands are the same in PowerShell, macOS Terminal and Linux shells.</p>
           <p>Made by Mohammed Alkindi. The package has four dependencies and no install scripts, and is <a class="ext" href="https://www.npmjs.com/package/@switchyardhq/switchyard">published on npm</a> with provenance, so you can see which source it was built from.</p>
           <div class="callout warning" role="note">
-        <h3><span class="state conflict">Upgrade Fleet from 0.5.0 or earlier</span></h3>
+        <h3><span class="state conflict">Upgrade Fleet from 0.7.0 or earlier</span></h3>
             <p>
-              Those versions can delete files outside an agent's folder, drop commits, and report no conflicts when there are some. Run <code>npm install <span class="nb">-g</span> @switchyardhq/switchyard@latest</code>. Some commands now ask for approval or refuse where they used to go ahead. The <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/switchyard/CHANGELOG.md">changelog</a> lists them.
+              Versions up to 0.7.0 can run a program or push to a branch that an untrusted repository or agent chose, and can delete uncommitted work. Run <code>npm install <span class="nb">-g</span> @switchyardhq/switchyard@latest</code>. Some commands now ask for approval or refuse where they used to go ahead. The <a class="ext" href="https://github.com/MohammedAlkindi/switchyard/blob/main/packages/switchyard/CHANGELOG.md">changelog</a> lists them.
             </p>
           </div>
 

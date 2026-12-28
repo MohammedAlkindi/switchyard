@@ -99,7 +99,7 @@
         <h1>ContextBill</h1>
         <p class="summary">ContextBill estimates what your coding-agent sessions would cost at published API prices. It works without Fleet and comes in the same npm package.</p>
         <!-- gen:pagetools -->
-      <div class="page-tools"><span>Describes <code>@switchyardhq/switchyard</code> 0.7.0, the version on npm.</span><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Report a problem with this page</a></div>
+      <div class="page-tools"><span>Describes <code>@switchyardhq/switchyard</code> 0.8.0, the version on npm.</span><a class="ext" href="https://github.com/MohammedAlkindi/switchyard/issues/new/choose">Report a problem with this page</a></div>
       <!-- /gen:pagetools -->
 
           <div class="code">
@@ -146,7 +146,7 @@
             <li><strong>Projected per 30 days</strong> is the total divided by the days your logs cover, times 30. With only a few days of logs it is a rough guess.</li>
             <li><strong>Tokens loaded before you type</strong> is what a session starts with: the system prompt, tool definitions, <code>CLAUDE.md</code> files and connectors. The count is the median of your main sessions. The dollar amount is what loading it, and reading it again on every turn, adds to the total.</li>
             <li><strong>Died on startup</strong> counts Claude Code logs under 32 KB with two turns or fewer.</li>
-            <li>Version <!-- v:switchyard -->0.7.0<!-- /v --> has prices for Anthropic and OpenAI models, last read in full on 2026-12-14. It names any model it has no price for and leaves it out of the total, so a total can be too low.</li>
+            <li>Version <!-- v:switchyard -->0.8.0<!-- /v --> has prices for Anthropic and OpenAI models, last read in full on 2026-12-14. It names any model it has no price for and leaves it out of the total, so a total can be too low.</li>
             <li>Cache writes are priced at the 5-minute or 1-hour rate your log records. Older logs do not record it, and those use the 5-minute rate unless you pass <code><span class="nb">--cache-ttl</span> 1h</code>.</li>
             <li>Codex Fast mode is priced from the tier the session asked for, because the log does not record the tier it got. The report says how much this added.</li>
           </ul>
