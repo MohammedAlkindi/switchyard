@@ -8,6 +8,10 @@ version is `0.x`, a minor bump may contain breaking changes; those are listed fi
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
+Forwards to @switchyardhq/switchyard 0.8.0 (security and data-loss fixes).
+
 ## [0.7.0] - 2026-12-20
 
 ContextBill now ships inside `@switchyardhq/switchyard` and shares its version, so there is

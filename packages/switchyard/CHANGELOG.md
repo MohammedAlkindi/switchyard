@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 See [docs/deployment.md](../../docs/deployment.md) for what patch/minor/major mean for
 this package.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-28
 
 Security hardening against a malicious coding agent or an untrusted repository,
 with data-loss fixes.
